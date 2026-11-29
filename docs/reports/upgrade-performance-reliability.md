@@ -1,7 +1,7 @@
 # Performance & reliability upgrade — measurement report
 
 **Date:** 2026-11-26<br>
-**Last updated:** 2026-11-28 (release verification: 277 tests, frontend build, secret audit, rollback drills, EA compile, bounded dry-run)<br>
+**Last updated:** 2026-11-29 (release verification: 289 tests, frontend build, secret audit, rollback drills, EA compile, EA handshake/whitelist/UTC fix, bounded dry-run)<br>
 **Branch:** `upgrade/performance-reliability`<br>
 **Scope:** XAUUSD-first signal reliability, broker-accurate sizing/execution,
 real-data funnel analytics, and a causal research backtest. No live promotion.
@@ -444,20 +444,21 @@ for parameter changes.
   cost-aware exits measured through the live funnel, not another promotion
   attempt.
 
-## 12. Release verification (2026-11-28)
+## 12. Release verification (2026-11-28/29)
 
 All checks below were run on this branch. MT5 was connected to the demo account
 (login 5057915388, equity 100,142.95) and the system stayed in PAPER/dry-run.
 
 | Check | Command | Result |
 |---|---|---|
-| Python suite | `python -m pytest` | **277 passed** in 16.5s |
+| Python suite | `python -m pytest` | **289 passed** (277 regression + 12 smoke-classification tests) |
 | Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **62% total**; risk/execution modules 67–94%, funnel service 93% |
 | Frontend suite | `npm run test:run` (web/) | **30 passed** |
 | Frontend build | `npm run build` (web/) | **pass** (2,074 modules) |
-| Secret audit | `python scripts/audit_secrets.py` | 20 commits, 282 tracked files, 8 logs; **0 credential hits**, 0 sensitive tracked files |
+| Secret audit | `python scripts/audit_secrets.py` | **0 credential hits**, 0 sensitive tracked files across full history |
 | Rollback drills | `pytest tests/test_rollback.py` | config backup and guardian SQLite restore pass |
-| EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** (10 includes + EA copied) |
+| EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the UTC-offset fix |
+| EA PAPER handshake | `scripts/ea_live_smoke.py` + bridge | hello: account 5057915388, XAUUSD, PERIOD_M15, `mode=PAPER`, `dry_run=true`, `utc_offset_seconds=7200`; reconcile: **0 mismatches, 0 unknown keys** |
 | EA bridge | `python main.py ea-server --seconds 10` | bound `127.0.0.1:8765`, stopped cleanly, exit 0; `ea.enabled=false` |
 | MT5 check | `python main.py check` | exit 0; demo account; XAUUSD, EURUSD, GBPUSD, USDJPY valid |
 | Bounded dry-run | `python main.py run --dry-run --once` | exit 0; 16 funnel rows; no orders sent |
@@ -478,15 +479,60 @@ complete funnel:
 No real orders were sent. This confirms the dashboard funnel is fed by the live
 path, including a real quote quarantine on the primary symbol.
 
-### Still open (requires MT5/EA or additional tooling)
+### EA handshake, whitelist persistence and single-instance cleanup
 
-* Attach `TradingAgentsEA` to XAUUSD M15 (`InpMode=PAPER`) and run
-  `scripts/ea_live_smoke.py`; the bridge has not had an EA client since
-  2026-11-13.
-* Verify the MT5 `127.0.0.1` WebRequest entry survives a terminal restart, then
-  re-test the handshake/whitelist.
-* Demo live reconciliation and a mid-trade rollback drill need an attached EA
-  and an open position.
+The EA was attached to XAUUSD M15 in PAPER mode on terminal build 6361. The
+bridge hello reported `mode=PAPER`, `dry_run=true`, `symbol=XAUUSD`,
+`period=PERIOD_M15`, and `utc_offset_seconds=7200`; reconciliation returned no
+mismatches and no unknown keys.
+
+MT5 stores the WebRequest list encrypted in `common.ini`. The working procedure
+is: **Tools → Options → Expert Advisors**, enable **Allow WebRequest for listed
+URL**, add host-only `127.0.0.1` (optionally also `http://127.0.0.1:8765`),
+press **Tab** to commit the row, then click **OK**. In testing, pressing Enter
+alone closed the dialog without saving. The saved hash changed from
+`5C3499E4…` to `5C348BD4…` at 13:55:28 and survived both a normal launch and a
+`/config` restart whose start file had no `[Experts]` section. A start file that
+contains `[Experts] WebRequestUrl=…` can override the saved list and reproduce
+`4014`; use a `[StartUp]`-only file such as `TradingAgentsEA.restart.ini`. With
+the whitelist active but the bridge stopped, the EA logs `5272`; with the bridge
+running it connects.
+
+The saved `Default` profile also restored an H1 chart with a second
+`TradingAgentsEA`. To avoid two bridge clients, only the `<expert>` block was
+removed from `chart81.chr`; the chart and its objects were preserved. The
+profile and original chart were backed up locally under `state/` (ignored by
+git). After restart the journal showed only `expert TradingAgentsEA
+(XAUUSD,M15) loaded`, and the hello/reconcile above came from that single
+instance.
+
+### UTC offset fix
+
+`Features.mqh` computed the server offset with `TimeCurrent() - TimeGMT()`. When
+the market is closed, `TimeCurrent()` freezes at the last tick, which produced
+`-29700` over the weekend and skewed session detection. The calculation now uses
+`TimeTradeServer() - TimeGMT()`; both running EAs then reported
+`utc_offset=7200`. The EA was recompiled with 0 errors and 0 warnings.
+
+### Smoke-test safety classification
+
+`scripts/ea_live_smoke.py` now classifies pre-trade safety rejections (session
+outside, spread above the hard limit, market closed, retcodes 10017/10018) as
+`SKIP` with exit 2 instead of failure. `tests/test_ea_live_smoke.py` covers 12
+cases. On Saturday 2026-11-28 the EA rejected the smoke intent with
+`spread 262 pts exceeds limit 80`; on Sunday it rejected the same test with
+`outside london/overlap/newyork`. Both runs exited 2. The full
+`dry_run` → duplicate → bridge-restart lifecycle still requires an open market.
+
+### Still open (requires an open market or additional tooling)
+
+* On Monday during London/overlap/New York, run
+  `python scripts/ea_live_smoke.py --timeout 120` to verify the PAPER
+  `dry_run` ack, duplicate rejection, bridge restart/reconnect and zero-mismatch
+  reconciliation.
+* Demo live reconciliation and a mid-trade rollback drill need an open position.
 * Total coverage is 62%; `runner.py` (12%) and `main.py` (20%) are exercised
   mainly by the live/CLI paths and have no integration harness yet. Install
   `pytest-cov` before repeating the coverage command.
+* Keep `config.json` unchanged and the system in PAPER/dry-run; do not promote a
+  strategy.

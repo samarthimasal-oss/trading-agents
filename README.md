@@ -398,19 +398,20 @@ Before the first attach, allow loopback sockets in the terminal:
 1. **Tools → Options → Expert Advisors**.
 2. Enable **Allow WebRequest for listed URL**.
 3. Add `127.0.0.1` (host only, no scheme or port; this is the address passed to
-   `SocketConnect`). On build 6316, adding only `http://127.0.0.1:8765` did
+   `SocketConnect`). On build 6361, adding only `http://127.0.0.1:8765` did
    not authorize `SocketConnect`; the host-only row is required.
 4. Double-click the empty row below the last entry, type `127.0.0.1`, press
-   **Enter**, then click **OK**. The entry is active immediately, but build
-   6316 does not persist it across a clean restart.
+   **Tab** to commit the row, then click **OK**. In testing, pressing Enter
+   alone closed the dialog without saving.
 
 MT5 stores the list encrypted in `common.ini`; hand-editing the file with a
-plaintext URL has no effect, and a startup INI with
-`[Experts] WebRequestUrl=127.0.0.1` did not seed the list either. In testing,
-the UI-added host-only entry worked immediately but did not survive a clean
-terminal restart and `common.ini` was not rewritten. Re-add `127.0.0.1` after
-every terminal restart. `SocketConnect` fails with **4014** when the host is
-not allowed, and with **5272** when the whitelist is fine but the bridge is
+plaintext URL has no effect. With **Tab** then **OK**, the host-only entry was
+written (the saved hash changed at 2026-11-28 13:55) and survived a normal
+launch and a `[StartUp]`-only `/config` restart. A `/config` file that contains
+`[Experts] WebRequestUrl=127.0.0.1` can override the saved list and reproduce
+**4014**; use a start file without `[Experts]`, such as
+`TradingAgentsEA.restart.ini`. `SocketConnect` fails with **4014** when the host
+is not allowed, and with **5272** when the whitelist is fine but the bridge is
 down.
 
 EA inputs of interest:
@@ -457,7 +458,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (277 tests)
+python -m pytest                           # regression suite (289 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -476,11 +477,13 @@ unless the EA reports `mode=PAPER`.
 On 2026-11-28 the bounded dry-run wrote 16 funnel rows in one cycle: XAUUSD was
 quarantined for a 262-point spread, EURUSD had no consensus, and GBPUSD/USDJPY
 stopped at `execution/skip: dry run`; no orders were sent. The same pass had
-277 Python tests and 30 frontend tests green, a passing web build, 62% reported
+289 Python tests and 30 frontend tests green, a passing web build, 62% reported
 coverage (risk/execution modules 67–94%), a clean EA compile (0 errors, 0
-warnings), and a clean secret audit (20 commits, 282 tracked files, 8 logs, 0
-hits). The EA has not been attached since 2026-11-13, so handshake/whitelist
-persistence and demo reconciliation remain open.
+warnings), and a clean secret audit (0 credential hits). The EA is attached to
+XAUUSD M15 in PAPER; the bridge hello reports `utc_offset=7200`, the duplicate
+H1 EA was removed, and reconciliation has zero mismatches. The full
+`dry_run`/duplicate lifecycle and demo live reconciliation still need an open
+market/position.
 
 Then:
 

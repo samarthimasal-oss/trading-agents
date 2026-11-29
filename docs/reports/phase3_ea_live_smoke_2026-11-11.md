@@ -18,6 +18,12 @@ order was sent and the account stayed flat.
 
 Raw transcript: [`phase3_ea_live_smoke_2026-11-11.txt`](phase3_ea_live_smoke_2026-11-11.txt).
 
+> **Follow-up (2026-11-28/29):** on terminal build 6361 the whitelist persisted
+> after committing the host-only row with **Tab** then **OK**. The EA reconnected
+> in PAPER with `utc_offset_seconds=7200`, and reconciliation returned zero
+> mismatches. The build-6316 finding above is retained as history; see
+> [`upgrade-performance-reliability.md`](upgrade-performance-reliability.md).
+
 ## Environment
 
 | Item | Value |

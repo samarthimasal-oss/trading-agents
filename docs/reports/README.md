@@ -118,9 +118,9 @@ The same pass also:
 3. Run `terminal64.exe /config:<ini>` with the dates/model above.
 4. Read `%APPDATA%\MetaQuotes\Terminal\Common\Files\TradingAgents\`.
 
-## Release checks (2026-11-28)
+## Release checks (2026-11-28/29)
 
-- `python -m pytest`: **277 passed**.
+- `python -m pytest`: **289 passed** (277 regression + 12 smoke-classification tests).
 - Coverage: **62% total**; risk/execution modules 67–94%, funnel service 93%.
   `runner.py` (12%) and `main.py` (20%) remain integration-only.
 - `npm run test:run` (web/): **30 passed**; `npm run build`: **pass**.
@@ -129,10 +129,15 @@ The same pass also:
 - `python main.py run --dry-run --once`: one real cycle, 16 funnel rows, no
   orders. XAUUSD was quarantined (`spread 262pts > 80pts`), EURUSD had no
   consensus, and GBPUSD/USDJPY stopped at `execution/skip: dry run`.
-- `scripts\install_ea.ps1 -Compile`: **0 errors, 0 warnings**. The bridge binds
-  and stops cleanly with `ea-server --seconds 10`.
-- `python scripts/audit_secrets.py`: 20 commits, 282 tracked files, 8 logs,
-  **0 credential hits**.
+- `scripts\install_ea.ps1 -Compile`: **0 errors, 0 warnings** after the
+  UTC-offset fix. The bridge binds and stops cleanly with
+  `ea-server --seconds 10`.
+- PAPER EA handshake: `XAUUSD`, `PERIOD_M15`, `mode=PAPER`, `dry_run=true`,
+  `utc_offset_seconds=7200`; reconciliation returned zero mismatches and zero
+  unknown keys. The duplicate H1 EA was removed from the saved profile, leaving
+  only the M15 instance.
+- `python scripts/audit_secrets.py`: **0 credential hits**, 0 sensitive tracked
+  files across the full history.
 - Rollback drills cover config backup restore and guardian SQLite restore
   (`tests/test_rollback.py`, runbook in `../ROLLBACK.md`).
 
@@ -147,6 +152,8 @@ The same pass also:
   `dry_run` ack, EA-side duplicate rejection, bridge restart/reconnect and
   zero-mismatch reconciliation. Evidence:
   [`phase3_ea_live_smoke_2026-11-11.md`](phase3_ea_live_smoke_2026-11-11.md).
-  Still open: mid-trade kill/recovery drills, an EA attach after 2026-11-13,
-  and the per-restart socket whitelist on terminal build 6316.
+  The handshake was re-verified on 2026-11-28/29; the WebRequest whitelist now
+  persists across restarts. Still open: the Monday open-market PAPER lifecycle
+  (`dry_run`/duplicate/reconnect), mid-trade kill/recovery drills, and demo
+  live reconciliation with an open position.
 - Only after those pass should any engine be considered for live execution.

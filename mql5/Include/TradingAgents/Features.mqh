@@ -661,7 +661,10 @@ public:
       }
       else
       {
-         int offset = (int)((long)TimeCurrent() - (long)TimeGMT());
+         // TimeCurrent() freezes at the last tick when the market is closed,
+         // which can produce a bogus offset over the weekend. TimeTradeServer()
+         // keeps ticking and gives the true server-vs-GMT offset.
+         int offset = (int)((long)TimeTradeServer() - (long)TimeGMT());
          offset = (int)(MathRound((double)offset / 900.0) * 900.0);
          if(offset < -12 * 3600 || offset > 14 * 3600)
             offset = 0;

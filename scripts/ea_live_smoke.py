@@ -36,6 +36,36 @@ def _log(message: str) -> None:
     print(message, flush=True)
 
 
+_SAFETY_RETCODES = {
+    10017,  # TRADE_RETCODE_TRADE_DISABLED
+    10018,  # TRADE_RETCODE_MARKET_CLOSED
+}
+
+
+def _safety_rejection_reason(message: str, retcode: int) -> Optional[str]:
+    """Return a reason when a rejection is a market/safety guard.
+
+    The smoke test needs an open market with normal spread to exercise the
+    PAPER ``dry_run`` -> ``duplicate`` lifecycle. When the EA refuses the
+    intent because of a hard safety guard (session, spread, market closed),
+    that is a valid skip: no order was sent and the guard did its job.
+    """
+    msg = (message or "").strip().lower()
+    if "outside" in msg and any(
+        token in msg for token in ("session", "london", "overlap", "newyork")
+    ):
+        return "outside the allowed trading session"
+    if "spread" in msg and ("exceed" in msg or "limit" in msg):
+        return "spread above the EA's hard limit"
+    if "market" in msg and "closed" in msg:
+        return "market is closed"
+    if "trade" in msg and "disabled" in msg:
+        return "trading is disabled for this account/symbol"
+    if retcode in _SAFETY_RETCODES:
+        return "broker reports the market is closed or trading is disabled"
+    return None
+
+
 def _start_bridge(token: str, port: int, retries: int = 5) -> EAOrderBridge:
     last: Optional[BaseException] = None
     for attempt in range(1, retries + 1):
@@ -139,11 +169,13 @@ def main(argv: Optional[list[str]] = None) -> int:
             raise SystemExit("FAIL: no ack for the first intent")
         _log(f"ACK1 {ack1.status} ticket {ack1.ticket} retcode {ack1.retcode} "
              f"name {ack1.retcode_name} message {ack1.message}")
-        if ack1.status == "rejected" and "outside" in ack1.message.lower():
-            _log("SKIP: the EA rejected the intent because the market is outside")
-            _log("      its allowed sessions (London/overlap/New York).")
-            _log("      Rerun during an allowed session.")
-            return 2
+        if ack1.status == "rejected":
+            reason = _safety_rejection_reason(ack1.message, ack1.retcode)
+            if reason:
+                _log(f"SKIP: the EA rejected the intent: {reason}.")
+                _log(f"      message: {ack1.message}")
+                _log("      Rerun during an open session with normal spread.")
+                return 2
         if ack1.status != "dry_run":
             raise SystemExit(f"FAIL: expected dry_run, got {ack1.status}")
 
