@@ -129,6 +129,10 @@ The same pass also:
 - `python main.py run --dry-run --once`: one real cycle, 16 funnel rows, no
   orders. XAUUSD was quarantined (`spread 262pts > 80pts`), EURUSD had no
   consensus, and GBPUSD/USDJPY stopped at `execution/skip: dry run`.
+- `python main.py run --dry-run --once` with the M15 EA attached (2026-11-29):
+  exit 0; XAUUSD quarantined, EURUSD no consensus, GBPUSD/USDJPY produced
+  dry-run plans; no orders. On the closed market `python main.py check` exited
+  1 only because XAUUSD was quarantined; the other three symbols were valid.
 - `scripts\install_ea.ps1 -Compile`: **0 errors, 0 warnings** after the
   UTC-offset fix. The bridge binds and stops cleanly with
   `ea-server --seconds 10`.

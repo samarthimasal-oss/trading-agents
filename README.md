@@ -476,10 +476,13 @@ unless the EA reports `mode=PAPER`.
 
 On 2026-11-28 the bounded dry-run wrote 16 funnel rows in one cycle: XAUUSD was
 quarantined for a 262-point spread, EURUSD had no consensus, and GBPUSD/USDJPY
-stopped at `execution/skip: dry run`; no orders were sent. The same pass had
-289 Python tests and 30 frontend tests green, a passing web build, 62% reported
-coverage (risk/execution modules 67–94%), a clean EA compile (0 errors, 0
-warnings), and a clean secret audit (0 credential hits). The EA is attached to
+stopped at `execution/skip: dry run`; no orders were sent. A second `--once` run
+on 2026-11-29 with the M15 EA attached also exited 0: XAUUSD was quarantined,
+EURUSD had no consensus, and GBPUSD/USDJPY produced dry-run plans; no orders
+were sent. The same pass had 289 Python tests and 30 frontend tests green, a
+passing web build, 62% reported coverage (risk/execution modules 67–94%), a
+clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
+hits). The EA is attached to
 XAUUSD M15 in PAPER; the bridge hello reports `utc_offset=7200`, the duplicate
 H1 EA was removed, and reconciliation has zero mismatches. The full
 `dry_run`/duplicate lifecycle and demo live reconciliation still need an open

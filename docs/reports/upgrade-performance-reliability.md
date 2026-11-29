@@ -452,7 +452,7 @@ All checks below were run on this branch. MT5 was connected to the demo account
 | Check | Command | Result |
 |---|---|---|
 | Python suite | `python -m pytest` | **289 passed** (277 regression + 12 smoke-classification tests) |
-| Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **62% total**; risk/execution modules 67–94%, funnel service 93% |
+| Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **62% total** (reconfirmed 2026-11-29: 289 passed in 28.57s); risk/execution modules 67–94%, funnel service 93% |
 | Frontend suite | `npm run test:run` (web/) | **30 passed** |
 | Frontend build | `npm run build` (web/) | **pass** (2,074 modules) |
 | Secret audit | `python scripts/audit_secrets.py` | **0 credential hits**, 0 sensitive tracked files across full history |
@@ -460,8 +460,9 @@ All checks below were run on this branch. MT5 was connected to the demo account
 | EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the UTC-offset fix |
 | EA PAPER handshake | `scripts/ea_live_smoke.py` + bridge | hello: account 5057915388, XAUUSD, PERIOD_M15, `mode=PAPER`, `dry_run=true`, `utc_offset_seconds=7200`; reconcile: **0 mismatches, 0 unknown keys** |
 | EA bridge | `python main.py ea-server --seconds 10` | bound `127.0.0.1:8765`, stopped cleanly, exit 0; `ea.enabled=false` |
-| MT5 check | `python main.py check` | exit 0; demo account; XAUUSD, EURUSD, GBPUSD, USDJPY valid |
+| MT5 check | `python main.py check` | 2026-11-28: exit 0; demo account; all four symbols valid. 2026-11-29 closed market: exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD/GBPUSD/USDJPY valid |
 | Bounded dry-run | `python main.py run --dry-run --once` | exit 0; 16 funnel rows; no orders sent |
+| Dry-run with EA attached | `python main.py run --dry-run --once` | exit 0; XAUUSD quarantined; EURUSD no consensus; GBPUSD/USDJPY dry-run plans; no orders |
 
 ### Bounded dry-run evidence
 
@@ -478,6 +479,13 @@ complete funnel:
 
 No real orders were sent. This confirms the dashboard funnel is fed by the live
 path, including a real quote quarantine on the primary symbol.
+
+A second `--once` cycle on 2026-11-29, with the single M15 EA attached, also
+exited 0: XAUUSD was `blocked` by the 262-point quote quarantine, EURUSD was
+`flat` with no consensus, GBPUSD produced a `dry-run sell`, and USDJPY produced
+a `dry-run buy`. No orders were sent. On the same closed market
+`python main.py check` exited 1 solely because XAUUSD was quarantined; the other
+three configured symbols had valid quotes.
 
 ### EA handshake, whitelist persistence and single-instance cleanup
 
