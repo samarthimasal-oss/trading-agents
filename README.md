@@ -458,7 +458,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (289 tests)
+python -m pytest                           # regression suite (302 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -479,8 +479,9 @@ quarantined for a 262-point spread, EURUSD had no consensus, and GBPUSD/USDJPY
 stopped at `execution/skip: dry run`; no orders were sent. A second `--once` run
 on 2026-11-29 with the M15 EA attached also exited 0: XAUUSD was quarantined,
 EURUSD had no consensus, and GBPUSD/USDJPY produced dry-run plans; no orders
-were sent. The same pass had 289 Python tests and 30 frontend tests green, a
-passing web build, 62% reported coverage (risk/execution modules 67–94%), a
+were sent. The same pass had 302 Python tests and 30 frontend tests green, a
+passing web build, 64% reported coverage (risk/execution modules 67–94%, with
+new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
 hits). The EA is attached to
 XAUUSD M15 in PAPER; the bridge hello reports `utc_offset=7200`, the duplicate

@@ -120,9 +120,9 @@ The same pass also:
 
 ## Release checks (2026-11-28/29)
 
-- `python -m pytest`: **289 passed** (277 regression + 12 smoke-classification tests).
-- Coverage: **62% total**; risk/execution modules 67–94%, funnel service 93%.
-  `runner.py` (12%) and `main.py` (20%) remain integration-only.
+- `python -m pytest`: **302 passed** (277 regression + 12 smoke-classification + 13 CLI/startup guard tests).
+- Coverage: **64% total**; risk/execution modules 67–94%, funnel service 93%.
+  `runner.py` is 21% and `main.py` 37% after new guard/startup tests.
 - `npm run test:run` (web/): **30 passed**; `npm run build`: **pass**.
 - `python main.py check`: exit 0 on the demo account; XAUUSD, EURUSD, GBPUSD
   and USDJPY valid.

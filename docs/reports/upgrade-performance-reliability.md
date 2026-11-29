@@ -1,7 +1,7 @@
 # Performance & reliability upgrade — measurement report
 
 **Date:** 2026-11-26<br>
-**Last updated:** 2026-11-29 (release verification: 289 tests, frontend build, secret audit, rollback drills, EA compile, EA handshake/whitelist/UTC fix, bounded dry-run)<br>
+**Last updated:** 2026-11-29 (release verification: 302 tests, frontend build, secret audit, rollback drills, EA compile, EA handshake/whitelist/UTC fix, bounded dry-run)<br>
 **Branch:** `upgrade/performance-reliability`<br>
 **Scope:** XAUUSD-first signal reliability, broker-accurate sizing/execution,
 real-data funnel analytics, and a causal research backtest. No live promotion.
@@ -451,8 +451,8 @@ All checks below were run on this branch. MT5 was connected to the demo account
 
 | Check | Command | Result |
 |---|---|---|
-| Python suite | `python -m pytest` | **289 passed** (277 regression + 12 smoke-classification tests) |
-| Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **62% total** (reconfirmed 2026-11-29: 289 passed in 28.57s); risk/execution modules 67–94%, funnel service 93% |
+| Python suite | `python -m pytest` | **302 passed** in 16.68s (277 regression + 12 smoke-classification + 13 CLI/startup guard tests) |
+| Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **64% total**; risk/execution modules 67–94%, funnel service 93%; `main.py` 37% and `runner.py` 21% after the new guard/startup tests |
 | Frontend suite | `npm run test:run` (web/) | **30 passed** |
 | Frontend build | `npm run build` (web/) | **pass** (2,074 modules) |
 | Secret audit | `python scripts/audit_secrets.py` | **0 credential hits**, 0 sensitive tracked files across full history |
@@ -539,8 +539,9 @@ cases. On Saturday 2026-11-28 the EA rejected the smoke intent with
   `dry_run` ack, duplicate rejection, bridge restart/reconnect and zero-mismatch
   reconciliation.
 * Demo live reconciliation and a mid-trade rollback drill need an open position.
-* Total coverage is 62%; `runner.py` (12%) and `main.py` (20%) are exercised
-  mainly by the live/CLI paths and have no integration harness yet. Install
-  `pytest-cov` before repeating the coverage command.
+* Total coverage is 64%; `runner.py` (21%) and `main.py` (37%) are still
+  exercised mainly by the live/CLI paths. The new tests cover the `check`
+  quote guards, loopback-only bridge/dashboard binds, runner symbol
+  resolution, and the Kronos forecast-cache restart path.
 * Keep `config.json` unchanged and the system in PAPER/dry-run; do not promote a
   strategy.
