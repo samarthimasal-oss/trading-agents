@@ -483,11 +483,15 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits). The EA is attached to
-XAUUSD M15 in PAPER; the bridge hello reports `utc_offset=7200`, the duplicate
-H1 EA was removed, and reconciliation has zero mismatches. The full
-`dry_run`/duplicate lifecycle and demo live reconciliation still need an open
-market/position.
+hits).
+
+On Monday 2026-11-30, with the market open, the PAPER lifecycle passed:
+`ea_live_smoke.py --timeout 120` returned `ACK1 dry_run`, `ACK2 duplicate`
+(retcode 10025), a clean bridge restart/reconnect, and zero reconciliation
+mismatches. `check` exited 0 with XAUUSD at 15 points, and a `--once` dry-run
+exited 0 with all four symbols flat; no orders were sent. The EA remains on
+XAUUSD M15 in PAPER, the hello reports `utc_offset=7200`, and demo live
+reconciliation plus the mid-trade drill still need an open position.
 
 Then:
 

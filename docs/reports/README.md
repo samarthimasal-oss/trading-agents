@@ -118,14 +118,15 @@ The same pass also:
 3. Run `terminal64.exe /config:<ini>` with the dates/model above.
 4. Read `%APPDATA%\MetaQuotes\Terminal\Common\Files\TradingAgents\`.
 
-## Release checks (2026-11-28/29)
+## Release checks (2026-11-28/30)
 
 - `python -m pytest`: **302 passed** (277 regression + 12 smoke-classification + 13 CLI/startup guard tests).
 - Coverage: **64% total**; risk/execution modules 67–94%, funnel service 93%.
   `runner.py` is 21% and `main.py` 37% after new guard/startup tests.
 - `npm run test:run` (web/): **30 passed**; `npm run build`: **pass**.
 - `python main.py check`: exit 0 on the demo account; XAUUSD, EURUSD, GBPUSD
-  and USDJPY valid.
+  and USDJPY valid. On 2026-11-30 XAUUSD was 15 pts and the other three were
+  3/4/5 pts.
 - `python main.py run --dry-run --once`: one real cycle, 16 funnel rows, no
   orders. XAUUSD was quarantined (`spread 262pts > 80pts`), EURUSD had no
   consensus, and GBPUSD/USDJPY stopped at `execution/skip: dry run`.
@@ -133,6 +134,10 @@ The same pass also:
   exit 0; XAUUSD quarantined, EURUSD no consensus, GBPUSD/USDJPY produced
   dry-run plans; no orders. On the closed market `python main.py check` exited
   1 only because XAUUSD was quarantined; the other three symbols were valid.
+- `scripts\ea_live_smoke.py --timeout 120` (2026-11-30, open market): exit 0;
+  `ACK1 dry_run`, `ACK2 duplicate` 10025, bridge restart/reconnect, and
+  `mismatches: []`. `check` exited 0; the `--once` dry-run was flat on all four
+  symbols and sent no orders.
 - `scripts\install_ea.ps1 -Compile`: **0 errors, 0 warnings** after the
   UTC-offset fix. The bridge binds and stops cleanly with
   `ea-server --seconds 10`.
@@ -157,7 +162,8 @@ The same pass also:
   zero-mismatch reconciliation. Evidence:
   [`phase3_ea_live_smoke_2026-11-11.md`](phase3_ea_live_smoke_2026-11-11.md).
   The handshake was re-verified on 2026-11-28/29; the WebRequest whitelist now
-  persists across restarts. Still open: the Monday open-market PAPER lifecycle
-  (`dry_run`/duplicate/reconnect), mid-trade kill/recovery drills, and demo
-  live reconciliation with an open position.
+  persists across restarts. The open-market PAPER lifecycle passed on
+  2026-11-30 (`ACK1 dry_run`, `ACK2 duplicate` 10025, bridge
+  restart/reconnect, zero mismatches). Still open: mid-trade kill/recovery
+  drills and demo live reconciliation with an open position.
 - Only after those pass should any engine be considered for live execution.

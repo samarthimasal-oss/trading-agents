@@ -1,7 +1,7 @@
 # Performance & reliability upgrade — measurement report
 
 **Date:** 2026-11-26<br>
-**Last updated:** 2026-11-29 (release verification: 302 tests, frontend build, secret audit, rollback drills, EA compile, EA handshake/whitelist/UTC fix, bounded dry-run)<br>
+**Last updated:** 2026-11-30 (release verification: 302 tests, frontend build, secret audit, rollback drills, EA compile, EA handshake/whitelist/UTC fix, bounded dry-run, open-market PAPER lifecycle)<br>
 **Branch:** `upgrade/performance-reliability`<br>
 **Scope:** XAUUSD-first signal reliability, broker-accurate sizing/execution,
 real-data funnel analytics, and a causal research backtest. No live promotion.
@@ -458,11 +458,12 @@ All checks below were run on this branch. MT5 was connected to the demo account
 | Secret audit | `python scripts/audit_secrets.py` | **0 credential hits**, 0 sensitive tracked files across full history |
 | Rollback drills | `pytest tests/test_rollback.py` | config backup and guardian SQLite restore pass |
 | EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the UTC-offset fix |
-| EA PAPER handshake | `scripts/ea_live_smoke.py` + bridge | hello: account 5057915388, XAUUSD, PERIOD_M15, `mode=PAPER`, `dry_run=true`, `utc_offset_seconds=7200`; reconcile: **0 mismatches, 0 unknown keys** |
+| EA PAPER handshake | `scripts/ea_live_smoke.py` + bridge | hello: account 5057915388, XAUUSD, PERIOD_M15, `mode=PAPER`, `dry_run=true`, `utc_offset_seconds=7200`; reconcile: **0 mismatches, 0 unknown keys**. 2026-11-30 open market: `ACK1 dry_run`, `ACK2 duplicate` 10025, bridge2 reconnect, same zero-mismatch reconcile |
 | EA bridge | `python main.py ea-server --seconds 10` | bound `127.0.0.1:8765`, stopped cleanly, exit 0; `ea.enabled=false` |
-| MT5 check | `python main.py check` | 2026-11-28: exit 0; demo account; all four symbols valid. 2026-11-29 closed market: exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD/GBPUSD/USDJPY valid |
+| MT5 check | `python main.py check` | 2026-11-28: exit 0; demo account; all four symbols valid. 2026-11-29 closed market: exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD/GBPUSD/USDJPY valid. 2026-11-30 open market: exit 0; XAUUSD 15 pts, EURUSD/GBPUSD/USDJPY 3/4/5 pts |
 | Bounded dry-run | `python main.py run --dry-run --once` | exit 0; 16 funnel rows; no orders sent |
 | Dry-run with EA attached | `python main.py run --dry-run --once` | exit 0; XAUUSD quarantined; EURUSD no consensus; GBPUSD/USDJPY dry-run plans; no orders |
+| Open-market dry-run | `python main.py run --dry-run --once` | 2026-11-30: exit 0; XAUUSD/EURUSD/GBPUSD/USDJPY all `flat` (no consensus); no orders; account flat |
 
 ### Bounded dry-run evidence
 
@@ -529,15 +530,26 @@ outside, spread above the hard limit, market closed, retcodes 10017/10018) as
 `SKIP` with exit 2 instead of failure. `tests/test_ea_live_smoke.py` covers 12
 cases. On Saturday 2026-11-28 the EA rejected the smoke intent with
 `spread 262 pts exceeds limit 80`; on Sunday it rejected the same test with
-`outside london/overlap/newyork`. Both runs exited 2. The full
-`dry_run` → duplicate → bridge-restart lifecycle still requires an open market.
+`outside london/overlap/newyork`. Both runs exited 2. That left the full
+`dry_run` → duplicate → bridge-restart lifecycle pending an open market.
 
-### Still open (requires an open market or additional tooling)
+On Monday 2026-11-30 the open-market window closed that gap. The terminal was
+restarted with the `[StartUp]`-only `TradingAgentsEA.restart.ini` and a
+dedicated `TradingAgentsEA.paper_m15.set` preset (`InpMode=2`,
+`InpUtcOffsetOverride=-99`, `InpMaxTotalLots=0.3`, `InpHistoryBars=900`). The
+EA initialized as `XAUUSD`/`PERIOD_M15`/`mode=PAPER` with `token=ok` and
+`utc_offset=7200`. `python scripts\ea_live_smoke.py --timeout 120` exited 0:
+`ACK1 dry_run` (`retcode 0`, no order sent), `ACK2 duplicate`
+(`retcode 10025`, `TRADE_RETCODE_NO_CHANGES`), bridge2 reconnect with the same
+PAPER hello, and `RECONCILE` with `mismatches: []` and `unknown_keys: []` on a
+flat account (equity/balance 100,142.95). `python main.py check` then exited 0
+with XAUUSD at 15 points and EURUSD/GBPUSD/USDJPY at 3/4/5 points. A subsequent
+`python main.py run --dry-run --once` exited 0 with all four symbols `flat`
+(no consensus) and sent no orders. The account remained flat (0 positions,
+0 orders).
 
-* On Monday during London/overlap/New York, run
-  `python scripts/ea_live_smoke.py --timeout 120` to verify the PAPER
-  `dry_run` ack, duplicate rejection, bridge restart/reconnect and zero-mismatch
-  reconciliation.
+### Still open (requires an open position or additional tooling)
+
 * Demo live reconciliation and a mid-trade rollback drill need an open position.
 * Total coverage is 64%; `runner.py` (21%) and `main.py` (37%) are still
   exercised mainly by the live/CLI paths. The new tests cover the `check`
