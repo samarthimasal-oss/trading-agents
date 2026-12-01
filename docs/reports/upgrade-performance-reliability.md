@@ -548,9 +548,72 @@ with XAUUSD at 15 points and EURUSD/GBPUSD/USDJPY at 3/4/5 points. A subsequent
 (no consensus) and sent no orders. The account remained flat (0 positions,
 0 orders).
 
+### Normal-launch EA persistence (2026-12-01)
+
+The saved `Default` profile did not load the M15 EA on a normal launch; only the
+`[StartUp]`-only `TradingAgentsEA.restart.ini` path reattached it. The profile
+now contains `chart82.chr` (XAUUSD, M15, PAPER EA) and `order.wnd` lists it, so
+a plain `terminal64.exe` launch loads the EA. The first hand-built chart failed
+because every newline was written as `\r\r\n`; MT5 loaded the M15 chart but
+dropped the `<expert>` block. Writing the chart as UTF-16 LE with single CRLF
+fixed it. `chart82.chr` kept the expert block across clean shutdowns.
+
+Startup warmup also had a race. While the terminal was still connecting,
+`TimeTradeServer() - TimeGMT()` could return 0, and the EA cached
+`utc_offset=0` for the rest of the session. `TAFeatures::RefreshAutoOffset()`
+now re-evaluates the auto offset on every refresh, but only while the terminal
+(or tester) clock is usable; `EnsureFeatures()` waits for
+`TERMINAL_CONNECTED` before warming up. Three normal launches on 2026-12-01
+logged:
+
+- `TA: waiting for terminal connection before feature warmup` on a slow connect
+- `TAFeatures warmup: bars=900 utc_offset=7200 swings=(...) session=...`
+- `TA init: symbol=XAUUSD tf=PERIOD_M15 mode=PAPER magic=20261102 ... token=ok`
+- `TA: Python bridge unavailable: SocketConnect(127.0.0.1:8765) failed: 5272`
+  with the bridge intentionally down
+
+The account stayed flat at 100,142.95 (0 positions, 0 orders). Compile:
+**0 errors, 0 warnings**. Evidence:
+`state/ea_persist_normal_launch_20261201.txt` (local, git-ignored) plus the
+build-6361 journal and expert logs.
+
+### Open issue: session clock convention (2026-12-01)
+
+The persistence work exposed a timezone inconsistency that predates this
+change. MT5 bar and tick times are server time; on this demo server that is
+UTC+2 (`symbol_info_tick.time` decoded to 20:15 when Python UTC was 18:15, a
+7,198-second difference). The EA adds `utc_offset=7200` to server time, so its
+`session` labels and `CurrentSession()` use UTC+4. At 23:45 local on 2026-12-01
+(18:15 UTC) the EA logged `new entries blocked: outside
+london/overlap/newyork`, although 18:15 UTC is the New York session.
+
+The components do not share one convention:
+
+* Python `market/features.py` calls the MT5 timestamp `hour_utc`, and
+  `server_utc_offset_minutes` defaults to 0, so backtests use server time
+  (UTC+2).
+* The dashboard's `MarketService.overview` uses `datetime.now(timezone.utc)`,
+  i.e. true UTC.
+
+EA session gating is therefore UTC+4, backtests are UTC+2 and the dashboard is
+UTC. The 2026-11-30 PAPER evidence remains valid for the handshake,
+idempotency, reconnect and reconciliation paths, but session-filtered
+statistics and the live session gate need a coordinated fix before any
+promotion. The correct change is to subtract the server offset (server→UTC) and
+normalise backtest timestamps, then rerun the walk-forward/holdout study; that
+changes strategy behaviour, so it was **not** applied in this release.
+`config.json` is unchanged and the system remains PAPER/dry-run.
+
 ### Still open (requires an open position or additional tooling)
 
 * Demo live reconciliation and a mid-trade rollback drill need an open position.
+* Align the UTC session convention across the EA, backtests and dashboard (see
+  the open issue above) and rerun the walk-forward/holdout study after the
+  change; the current session gate is UTC+4 while backtests are UTC+2 and the
+  dashboard is UTC.
+* Real tick data with variable spread and realistic commission has not yet been
+  acquired; the archived tester runs use OHLC/M1-derived ticks and zero
+  commission.
 * Total coverage is 64%; `runner.py` (21%) and `main.py` (37%) are still
   exercised mainly by the live/CLI paths. The new tests cover the `check`
   quote guards, loopback-only bridge/dashboard binds, runner symbol

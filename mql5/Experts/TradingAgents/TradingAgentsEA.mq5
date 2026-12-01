@@ -92,6 +92,7 @@ TASocket          g_socket;
 
 bool              g_features_ready = false;
 bool              g_warmup_failed_logged = false;
+bool              g_connection_wait_logged = false;
 bool              g_token_ok = false;
 string            g_token = "";
 datetime          g_last_bar = 0;
@@ -841,6 +842,16 @@ bool EnsureFeatures()
 {
    if(g_features_ready)
       return true;
+   if(!MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_OPTIMIZATION) &&
+      !TerminalInfoInteger(TERMINAL_CONNECTED))
+   {
+      if(!g_connection_wait_logged)
+      {
+         Print("TA: waiting for terminal connection before feature warmup");
+         g_connection_wait_logged = true;
+      }
+      return false;
+   }
    TASnapshot snapshot;
    if(!g_features.Warmup(snapshot))
    {
@@ -1165,6 +1176,7 @@ void OnTimer()
    if(g_cfg.mode == TA_MODE_TESTER)
       return;
    PumpSocket();
+   EnsureFeatures();
    if(g_features_ready)
    {
       TASnapshot snapshot;

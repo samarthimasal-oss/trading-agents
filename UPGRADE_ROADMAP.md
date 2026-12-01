@@ -369,6 +369,18 @@ real-tick/variable-spread/commission tester data.
 The Phase 2 walk-forward/holdout gate is complete and **FAILED**; it does not
 block the PAPER EA smoke work, but it blocks any live promotion.
 
+On 2026-12-01 the saved `Default` profile gained `chart82.chr` (XAUUSD, M15,
+PAPER EA) with a valid entry in `order.wnd`, so a plain `terminal64.exe` launch
+loads the EA without `/config`. A hand-built chart with doubled CR characters
+was the original failure; UTF-16 LE with single CRLF fixed it, and the expert
+block survives clean shutdowns. Startup warmup now waits for
+`TERMINAL_CONNECTED` and re-evaluates the auto UTC offset, so a slow reconnect
+cannot cache `utc_offset=0`; normal launches logged the wait, then
+`utc_offset=7200`, `TA init ... token=ok`, and the expected `5272` with the
+bridge down. Compile: 0 errors, 0 warnings. The persistence work also exposed a
+separate session-clock mismatch (EA UTC+4, backtests UTC+2, dashboard UTC);
+it is recorded in the performance report and blocks promotion until aligned.
+
 #### 3.1 EA responsibilities
 
 - Receive authenticated JSON intents over localhost (or a file/named-pipe fallback).
@@ -637,6 +649,8 @@ A strategy/config/model change is promoted only if:
 - [x] EA compiles clean; Strategy Tester report archived. (2026-11-28 compile: 0 errors, 0 warnings; the UTC-offset fix recompiled 0/0. Tester reports and caveats are in `docs/reports/`.)
 - [x] PAPER EA handshake and reconciliation verified. (2026-11-28/29: hello `XAUUSD`/`PERIOD_M15`/`mode=PAPER`/`dry_run=true`/`utc_offset=7200`; zero mismatches and unknown keys. Re-verified 2026-11-30 on the open market with the full `dry_run`/duplicate/reconnect lifecycle.)
 - [x] PAPER dry-run and open-market lifecycle verified; reconciliation matches. (2026-11-30: `ea_live_smoke.py --timeout 120` exited 0 with `ACK1 dry_run`, `ACK2 duplicate` 10025, bridge restart/reconnect and `mismatches: []`; `check` exited 0 with XAUUSD at 15 points; `run --dry-run --once` exited 0 with all four symbols flat and no orders.)
+- [x] EA survives a normal terminal launch and startup reconnects. (2026-12-01: `chart82.chr` in the `Default` profile plus `order.wnd` loads the M15 PAPER EA without `/config`; the expert block survives clean shutdowns. Warmup waits for `TERMINAL_CONNECTED` and then reports `utc_offset=7200`; three normal launches logged `TA init ... token=ok` and the expected `5272`. Compile 0/0.)
+- [ ] Session clock aligned across EA, backtests and dashboard. (2026-12-01: the EA adds the full server offset to already-server-time bars, so its session gate is UTC+4; Python backtests use server time (UTC+2) and the dashboard uses UTC. See the performance report. This changes strategy behaviour, so it is deferred until the study can be rerun.)
 - [ ] Demo live verified; reconciliation matches. (Requires an open position and the demo live execution path; the PAPER lifecycle above did not send real orders.)
 - [x] Dashboard controls verified; live mode gated. (30 frontend tests and the production build pass; `POST /runner/start` rejects live mode with `live_disabled` and `ea.enabled` remains false.)
 - [x] No secrets in git history or logs. (`scripts/audit_secrets.py`: 0 credential hits and 0 sensitive tracked files across the full history, 2026-11-28/29.)

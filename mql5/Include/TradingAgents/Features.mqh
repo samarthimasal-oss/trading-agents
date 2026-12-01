@@ -43,6 +43,7 @@ private:
    int               m_requested;
    int               m_len;
    int               m_utc_offset;
+   bool              m_auto_offset;
    datetime          m_last_processed;
 
    MqlRates          m_rates[];
@@ -596,6 +597,24 @@ private:
       m_history_count++;
    }
 
+   void RefreshAutoOffset()
+   {
+      if(!m_auto_offset)
+         return;
+      if(!MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_OPTIMIZATION) &&
+         !TerminalInfoInteger(TERMINAL_CONNECTED))
+         return;
+      long server = (long)TimeTradeServer();
+      long gmt = (long)TimeGMT();
+      if(server <= 0 || gmt <= 0)
+         return;
+      int offset = (int)(server - gmt);
+      offset = (int)(MathRound((double)offset / 900.0) * 900.0);
+      if(offset < -12 * 3600 || offset > 14 * 3600)
+         return;
+      m_utc_offset = offset;
+   }
+
 public:
    TAFeatures()
    {
@@ -604,6 +623,7 @@ public:
       m_requested = 900;
       m_len = 0;
       m_utc_offset = 0;
+      m_auto_offset = false;
       m_last_processed = 0;
       m_h_ema12 = INVALID_HANDLE;
       m_h_ema20 = INVALID_HANDLE;
@@ -655,20 +675,19 @@ public:
       m_symbol = symbol;
       m_tf = tf;
       m_requested = MathMax(400, history_bars);
-      if(utc_offset_override != -99)
+      m_auto_offset = (utc_offset_override == -99);
+      if(!m_auto_offset)
       {
          m_utc_offset = utc_offset_override * 3600;
       }
       else
       {
-         // TimeCurrent() freezes at the last tick when the market is closed,
-         // which can produce a bogus offset over the weekend. TimeTradeServer()
-         // keeps ticking and gives the true server-vs-GMT offset.
-         int offset = (int)((long)TimeTradeServer() - (long)TimeGMT());
-         offset = (int)(MathRound((double)offset / 900.0) * 900.0);
-         if(offset < -12 * 3600 || offset > 14 * 3600)
-            offset = 0;
-         m_utc_offset = offset;
+         // Never cache a startup-time guess. Before the terminal finishes
+         // connecting, TimeTradeServer() can be unreliable, so the derived
+         // offset may be 0 or wrong. RefreshAutoOffset() re-evaluates on
+         // every refresh once the terminal (or tester) clock is available.
+         m_utc_offset = 0;
+         RefreshAutoOffset();
       }
 
       m_h_ema12 = iMA(m_symbol, m_tf, 12, 0, MODE_EMA, PRICE_CLOSE);
@@ -698,6 +717,7 @@ public:
 
    bool Refresh()
    {
+      RefreshAutoOffset();
       int copied = CopyRates(m_symbol, m_tf, 0, m_requested, m_rates);
       if(copied < 250)
       {

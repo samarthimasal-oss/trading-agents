@@ -414,6 +414,16 @@ launch and a `[StartUp]`-only `/config` restart. A `/config` file that contains
 is not allowed, and with **5272** when the whitelist is fine but the bridge is
 down.
 
+On 2026-12-01 the saved `Default` profile was extended with `chart82.chr`
+(XAUUSD, M15, PAPER EA) and `order.wnd` lists it. A plain `terminal64.exe`
+launch now loads the EA without a `/config` start file, and the `<expert>` block
+survives clean shutdowns. On a slow reconnect the EA logs
+`waiting for terminal connection before feature warmup` and only then reports
+`utc_offset=7200`; it no longer caches a startup-time `utc_offset=0`. The
+`[StartUp]`-only `TradingAgentsEA.restart.ini` path remains a fallback. See the
+normal-launch evidence in
+[`docs/reports/upgrade-performance-reliability.md`](docs/reports/upgrade-performance-reliability.md).
+
 EA inputs of interest:
 
 | Input | Default | Meaning |

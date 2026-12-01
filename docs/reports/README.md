@@ -145,6 +145,11 @@ The same pass also:
   `utc_offset_seconds=7200`; reconciliation returned zero mismatches and zero
   unknown keys. The duplicate H1 EA was removed from the saved profile, leaving
   only the M15 instance.
+- Normal-launch persistence (2026-12-01): `chart82.chr` in the `Default` profile
+  plus `order.wnd` loads the M15 PAPER EA without `/config`; the `<expert>` block
+  survives clean shutdowns. Warmup waits for `TERMINAL_CONNECTED`, then reports
+  `utc_offset=7200`; three normal launches logged `TA init ... token=ok` and the
+  expected `5272` with the bridge down. Compile: 0 errors, 0 warnings.
 - `python scripts/audit_secrets.py`: **0 credential hits**, 0 sensitive tracked
   files across the full history.
 - Rollback drills cover config backup restore and guardian SQLite restore
@@ -157,6 +162,11 @@ The same pass also:
 - Monte Carlo / parameter-stability checks: **completed in the same run**;
   median bootstrap negative and 1/10 variants positive.
 - Real tick data with variable spread and realistic commission.
+- Session clock alignment (2026-12-01): the EA session gate runs at UTC+4
+  (server time plus the full server offset), backtests at UTC+2 and the
+  dashboard at UTC. Fixing it changes strategy behaviour, so it is recorded in
+  the performance report and deferred until the walk-forward/holdout study can
+  be rerun. No strategy is promoted in the meantime.
 - Python↔EA demo verification: **passed on 2026-11-11** — `hello`, PAPER
   `dry_run` ack, EA-side duplicate rejection, bridge restart/reconnect and
   zero-mismatch reconciliation. Evidence:
