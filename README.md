@@ -516,10 +516,13 @@ exited 0 with all four symbols flat; no orders were sent.
 On 2026-12-03 a supervised demo-only drill placed one 0.01-lot XAUUSD order
 (ticket 59652569715, SL/TP attached), reconciled it, restarting the Python
 bridge while the EA stayed attached, reconciled again, closed through the EA
-(retcode 10009), and confirmed the account flat with zero mismatches. The
-two-way reconciliation fix also detects a phantom Python ticket as
-`missing_at_broker`; the reverse live case needs a second demo order and is
-covered by a regression test instead. The EA remains on XAUUSD M15 in PAPER,
+(retcode 10009), and confirmed the account flat with zero mismatches. The EA was
+then reloaded by a graceful terminal restart and checked with a raw loopback
+harness: the `{}` bootstrap snapshot returns `[]`, a phantom Python ticket
+returns `missing_at_broker`, and an explicit flat view returns `[]`. The full
+PAPER smoke passed again on the reloaded binary. The reverse live case
+(`missing_in_python` with a real broker position) needs a second demo order and
+is covered by a regression test instead. The EA remains on XAUUSD M15 in PAPER,
 the hello reports `utc_offset=7200`, and the system remains PAPER/dry-run.
 
 Then:

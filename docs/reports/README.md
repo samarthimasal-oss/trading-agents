@@ -163,9 +163,11 @@ The same pass also:
   ticket with `mismatches: []`; the EA close returned retcode 10009; the final
   reconcile was flat with zero mismatches and 0 positions/0 orders. A phantom
   Python ticket was detected as `missing_at_broker`. The EA's one-sided
-  `SendReconcile` was fixed and compiles 0/0; the running instance picks it up on
-  the next reload. Live `missing_in_python` needs a second order and is covered
-  by a regression test.
+  `SendReconcile` was fixed, compiled 0/0, and reloaded by a graceful terminal
+  restart; a raw harness then confirmed the EA's own `{}`→`[]`, phantom→
+  `missing_at_broker`, and explicit-flat→`[]`, and the PAPER smoke passed again.
+  Live `missing_in_python` needs a second order and is covered by a regression
+  test.
 - `python scripts/audit_secrets.py`: **0 credential hits**, 0 sensitive tracked
   files across the full history.
 - Rollback drills cover config backup restore and guardian SQLite restore

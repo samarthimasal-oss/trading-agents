@@ -124,8 +124,9 @@ Scope and limits: this proves a Python bridge restart mid-trade, EA
 reconnection/reconciliation, and EA-side close on a demo account. It does **not**
 prove a full terminal/EA restart with an open position, or live
 `missing_in_python` with a real position (that needs a second demo order and is
-covered by a regression test). The recompiled EA's two-way `SendReconcile` fix
-takes effect on the next EA reload/restart.
+covered by a regression test). The recompiled two-way `SendReconcile` was
+activated by a graceful terminal restart while flat; a raw loopback harness
+confirmed the EA's own bootstrap/flat `[]` and phantom `missing_at_broker`.
 
 A rollback during an open position should therefore still follow sections 1–5:
 stop/halt new entries, flatten through the EA or Risk Centre, verify flat, then
