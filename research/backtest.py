@@ -40,6 +40,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from agents import quant                                     # noqa: E402
 from agents.kronos_agent import forecast_signal              # noqa: E402
+from market import clock as market_clock                     # noqa: E402
+from market.data_engine import epoch_seconds, normalize_epoch  # noqa: E402
 from research import manifest as repro                        # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -78,6 +80,95 @@ def signals_path(symbol: str, timeframe: str = "M15") -> str:
     return os.path.join(STATE, f"bt_sig_{symbol}{suffix}.pkl")
 
 
+def bars_meta_path(symbol: str, timeframe: str = "M15") -> str:
+    """Sidecar that records whether the bar cache is UTC or legacy server time."""
+    return os.path.splitext(bars_path(symbol, timeframe))[0] + ".meta.json"
+
+
+def _read_meta(path: str) -> dict:
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+        return payload if isinstance(payload, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_meta(path: str, payload: dict) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=1, sort_keys=True)
+        handle.write("\n")
+    os.replace(tmp, path)
+
+
+def _stored_offset_seconds() -> int | None:
+    return market_clock.load_server_offset_seconds(STATE)
+
+
+def _stored_timezone() -> str | None:
+    return market_clock.load_server_timezone(STATE)
+
+
+def _server_series_to_utc(values, offset: int,
+                          timezone_name: str | None) -> pd.Series:
+    """Convert a server-time column to UTC, honouring DST when a zone is set."""
+    original = pd.Series(values)
+    if pd.api.types.is_numeric_dtype(original):
+        seconds = normalize_epoch(original.dropna())
+    else:
+        ts = pd.to_datetime(original, errors="coerce")
+        if getattr(ts.dt, "tz", None) is not None:
+            # Keep the wall-clock components: these are server time, not UTC.
+            ts = ts.dt.tz_localize(None)
+        seconds = epoch_seconds(ts.dropna())
+    converted = [market_clock.to_utc_epoch(value, offset, timezone_name)
+                 for value in seconds]
+    out = pd.Series(pd.to_datetime(converted, unit="s"), index=seconds.index)
+    return out.reindex(original.index)
+
+
+def _normalise_legacy_bars(df: pd.DataFrame, path: str, symbol: str,
+                           timeframe: str, offline: bool) -> pd.DataFrame:
+    """Convert a pre-UTC CSV cache once, then mark it so it is not shifted twice."""
+    meta_path = bars_meta_path(symbol, timeframe)
+    meta = _read_meta(meta_path)
+    if meta.get("time_basis") == "utc":
+        return df
+    offset = meta.get("server_utc_offset_seconds")
+    if offset is None:
+        offset = _stored_offset_seconds()
+    if offset is None and not offline:
+        detected = market_clock.detect_server_offset_seconds()
+        if detected is not None:
+            offset = detected
+            market_clock.save_server_offset_seconds(
+                detected, source="research_migration", directory=STATE)
+    if offset is None:
+        print(f"warning: {path} is server time and no server offset is recorded; "
+              f"run a live fetch once before offline research", file=sys.stderr)
+        return df
+
+    offset = int(offset)
+    timezone_name = meta.get("server_timezone") or _stored_timezone()
+    out = df.copy()
+    if pd.api.types.is_numeric_dtype(out["time"]):
+        out["time"] = pd.to_datetime(out["time"], unit="s")
+    out["time"] = _server_series_to_utc(out["time"], offset, timezone_name)
+    out = out.dropna(subset=["time"]).sort_values("time").reset_index(drop=True)
+    out.to_csv(path, index=False)
+    _write_meta(meta_path, {
+        "time_basis": "utc",
+        "server_utc_offset_seconds": offset,
+        "server_utc_offset_minutes": offset / 60.0,
+        "server_timezone": timezone_name,
+        "source": "legacy_cache_migration",
+    })
+    print(f"normalised {os.path.basename(path)} from server time "
+          f"(offset {offset:+d}s)", flush=True)
+    return out
+
+
 # ================================================================== data
 def load_bars(symbol: str, days: int, timeframe: str = "M15",
               force: bool = False, offline: bool = False) -> pd.DataFrame:
@@ -100,6 +191,7 @@ def load_bars(symbol: str, days: int, timeframe: str = "M15",
                 df["spread"] = 0.0
             if "tick_volume" not in df.columns:
                 df["tick_volume"] = 0.0
+            df = _normalise_legacy_bars(df, path, symbol, tf, offline)
             if offline or len(df) >= days * per_day * 0.9:
                 return df
     if offline:
@@ -109,18 +201,38 @@ def load_bars(symbol: str, days: int, timeframe: str = "M15",
     tf_const = getattr(mt5, f"TIMEFRAME_{tf}", None)
     if tf_const is None:
         raise SystemExit(f"MT5 does not expose TIMEFRAME_{tf}")
-    mt5.initialize()
+    if not mt5.initialize():
+        raise SystemExit(f"MT5 initialize failed: {mt5.last_error()}")
     try:
+        offset = market_clock.detect_server_offset_seconds(mt5)
+        if offset is not None:
+            market_clock.save_server_offset_seconds(
+                offset, source="research_fetch", directory=STATE)
+        else:
+            offset = _stored_offset_seconds()
         rates = mt5.copy_rates_from_pos(symbol, tf_const, 1, need)
     finally:
         mt5.shutdown()
     if rates is None or len(rates) < 700:
         raise SystemExit(f"no history for {symbol} {tf}: got "
                          f"{0 if rates is None else len(rates)} bars")
+    if offset is None:
+        print("warning: could not detect the MT5 server offset; treating the "
+              "bar cache as UTC (session labels may be wrong)", file=sys.stderr)
+        offset = 0
+    offset = int(offset)
+    timezone_name = _stored_timezone()
     df = pd.DataFrame(rates)[["time", "open", "high", "low", "close", "spread", "tick_volume"]]
-    df["time"] = pd.to_datetime(df["time"], unit="s")
+    df["time"] = _server_series_to_utc(df["time"], offset, timezone_name)
     df = df.sort_values("time").reset_index(drop=True)
     df.to_csv(path, index=False)
+    _write_meta(bars_meta_path(symbol, tf), {
+        "time_basis": "utc",
+        "server_utc_offset_seconds": offset,
+        "server_utc_offset_minutes": offset / 60.0,
+        "server_timezone": timezone_name,
+        "source": "mt5_fetch",
+    })
     return df
 
 
@@ -249,6 +361,11 @@ def dump_signals(symbols: list[str], days: int, timeframe: str = "M15",
     a = cfg["agents"]
     for symbol in symbols:
         df = load_bars(symbol, days, timeframe=timeframe, offline=offline)
+        meta = _read_meta(bars_meta_path(symbol, timeframe))
+        if meta.get("time_basis") != "utc":
+            raise SystemExit(
+                f"bar cache for {symbol} {timeframe} is not UTC-normalised; "
+                f"run one live fetch before --dump-signals")
         full = quant.enrich(df.rename(columns={"tick_volume": "volume"}), a)
         names = [ag.name for ag in quant.AGENTS]
         votes = np.zeros((len(full), len(names)), dtype=np.int8)
@@ -260,10 +377,43 @@ def dump_signals(symbols: list[str], days: int, timeframe: str = "M15",
                 s = ag.analyze(full.iloc[max(0, i - (DEFAULT_BARS_HISTORY - 1)): i + 1], a)
                 votes[i, k], confs[i, k] = s.direction, s.confidence
         pickle.dump({"df": full, "agents": names, "votes": votes, "confs": confs,
-                     "timeframe": str(timeframe).upper()},
+                     "timeframe": str(timeframe).upper(),
+                     "time_basis": "utc", "cache_schema": 2,
+                     "server_utc_offset_seconds": meta.get(
+                         "server_utc_offset_seconds"),
+                     "server_timezone": meta.get("server_timezone")},
                     open(signals_path(symbol, timeframe), "wb"))
         print(f"cached signals for {symbol} {timeframe}: "
               f"{len(full)} bars x {len(names)} agents", flush=True)
+
+
+def _migrate_signal_cache(cache: dict, path: str) -> dict:
+    """Shift a pre-UTC signal cache's frame once and stamp it as UTC."""
+    offset = _stored_offset_seconds()
+    if offset is None:
+        raise SystemExit(
+            f"signal cache {path} predates UTC normalisation and no server "
+            f"offset is recorded; delete it and rerun --dump-signals")
+    timezone_name = cache.get("server_timezone") or _stored_timezone()
+    frame = cache.get("df")
+    if isinstance(frame, pd.DataFrame) and "time" in frame.columns:
+        frame = frame.copy()
+        if pd.api.types.is_numeric_dtype(frame["time"]):
+            frame["time"] = pd.to_datetime(frame["time"], unit="s")
+        frame["time"] = _server_series_to_utc(
+            frame["time"], int(offset), timezone_name)
+        cache["df"] = frame
+    cache["time_basis"] = "utc"
+    cache["cache_schema"] = 2
+    cache["server_utc_offset_seconds"] = int(offset)
+    cache["server_timezone"] = timezone_name
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as handle:
+        pickle.dump(cache, handle)
+    os.replace(tmp, path)
+    print(f"normalised signal cache {os.path.basename(path)} to UTC "
+          f"(offset {int(offset):+d}s)", flush=True)
+    return cache
 
 
 def load_signals(symbol: str, timeframe: str = "M15") -> dict:
@@ -271,7 +421,11 @@ def load_signals(symbol: str, timeframe: str = "M15") -> dict:
     if not os.path.exists(path):
         raise SystemExit(f"no signal cache for {symbol} {timeframe} — "
                          f"run with --dump-signals first")
-    return pickle.load(open(path, "rb"))
+    with open(path, "rb") as handle:
+        cache = pickle.load(handle)
+    if cache.get("time_basis") != "utc":
+        cache = _migrate_signal_cache(cache, path)
+    return cache
 
 
 # ================================================================== replay core

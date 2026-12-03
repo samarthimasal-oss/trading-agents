@@ -150,6 +150,13 @@ The same pass also:
   survives clean shutdowns. Warmup waits for `TERMINAL_CONNECTED`, then reports
   `utc_offset=7200`; three normal launches logged `TA init ... token=ok` and the
   expected `5272` with the bridge down. Compile: 0 errors, 0 warnings.
+- UTC session-clock fix (2026-12-03): `market/clock.py` detects/persists the
+  server offset and broker zone; `MT5Client` returns UTC bars/quotes; the EA
+  subtracts the offset in features, `CurrentSession()`/`CurrentDayId()` and
+  `TradeManager::SessionForTime()`. Research caches were migrated once with
+  DST-aware conversion. The live 14:00 UTC bar now logs `overlap` instead of
+  `newyork`; compile 0/0; 317 Python tests green. The study was rerun without
+  `--apply` and still returned **NO CHANGE**; `config.json` is untouched.
 - `python scripts/audit_secrets.py`: **0 credential hits**, 0 sensitive tracked
   files across the full history.
 - Rollback drills cover config backup restore and guardian SQLite restore
@@ -158,15 +165,12 @@ The same pass also:
 ## Gates still open
 
 - Walk-forward, out-of-sample and holdout validation: **completed and FAILED**
-  on 2026-11-12 (see above). No engine may be promoted on this evidence.
+  on 2026-11-12 (see above). The study was rerun after the 2026-12-03 UTC
+  session-clock fix and still returned **NO CHANGE**; no engine may be promoted
+  on this evidence.
 - Monte Carlo / parameter-stability checks: **completed in the same run**;
   median bootstrap negative and 1/10 variants positive.
 - Real tick data with variable spread and realistic commission.
-- Session clock alignment (2026-12-01): the EA session gate runs at UTC+4
-  (server time plus the full server offset), backtests at UTC+2 and the
-  dashboard at UTC. Fixing it changes strategy behaviour, so it is recorded in
-  the performance report and deferred until the walk-forward/holdout study can
-  be rerun. No strategy is promoted in the meantime.
 - Python↔EA demo verification: **passed on 2026-11-11** — `hello`, PAPER
   `dry_run` ack, EA-side duplicate rejection, bridge restart/reconnect and
   zero-mismatch reconciliation. Evidence:

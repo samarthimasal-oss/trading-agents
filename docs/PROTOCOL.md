@@ -114,6 +114,10 @@ Rules:
 
 Sent by both sides immediately after connecting. The EA includes account and
 build information. Python replies with its role and session id.
+`utc_offset_seconds` is the broker server offset from UTC (`server - UTC`;
+`7200` here), so clients convert server timestamps with
+`utc = server - utc_offset_seconds`. Python's `server_time` and the EA heartbeat
+`server_time` are Unix UTC epochs.
 
 ```json
 {"role":"ea","version":"1.0.0","account":5057915388,

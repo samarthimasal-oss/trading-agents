@@ -42,6 +42,8 @@ private:
    ENUM_TIMEFRAMES   m_tf;
    int               m_requested;
    int               m_len;
+   // Server clock offset from UTC in seconds (server - UTC, e.g. +7200).
+   // All session and day labels subtract this from server timestamps.
    int               m_utc_offset;
    bool              m_auto_offset;
    datetime          m_last_processed;
@@ -293,7 +295,7 @@ private:
       if(!TA_Finite(atr) || atr <= 0.0)
          atr = 0.0;
 
-      long utc_seconds = (long)bar.time + (long)m_utc_offset;
+      long utc_seconds = ServerToUtcSeconds(bar.time);
       long day_id = utc_seconds / 86400;
       if(utc_seconds < 0 && (utc_seconds % 86400) != 0)
          day_id--;
@@ -946,6 +948,22 @@ public:
    int UtcOffsetSeconds() const
    {
       return m_utc_offset;
+   }
+
+   // Convert one broker server timestamp to UTC epoch seconds.
+   long ServerToUtcSeconds(const datetime value) const
+   {
+      return (long)value - (long)m_utc_offset;
+   }
+
+   // Current UTC epoch from the server clock. Falls back to the last tick
+   // only if the terminal has not reported a server time yet.
+   long UtcNowSeconds() const
+   {
+      long server = (long)TimeTradeServer();
+      if(server <= 0)
+         server = (long)TimeCurrent();
+      return ServerToUtcSeconds((datetime)server);
    }
 };
 

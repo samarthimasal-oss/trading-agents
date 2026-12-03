@@ -1,7 +1,7 @@
 # Performance & reliability upgrade — measurement report
 
 **Date:** 2026-11-26<br>
-**Last updated:** 2026-11-30 (release verification: 302 tests, frontend build, secret audit, rollback drills, EA compile, EA handshake/whitelist/UTC fix, bounded dry-run, open-market PAPER lifecycle)<br>
+**Last updated:** 2026-12-03 (UTC session-clock fix verified live; 317 Python tests, 30 frontend tests, production build; study rerun remains **NO CHANGE**)<br>
 **Branch:** `upgrade/performance-reliability`<br>
 **Scope:** XAUUSD-first signal reliability, broker-accurate sizing/execution,
 real-data funnel analytics, and a causal research backtest. No live promotion.
@@ -324,9 +324,14 @@ Split (XAUUSD dates shown; all symbols use the same bar indices):
 
 | Window | Dates | Bars per symbol |
 |---|---|---:|
-| Train | 2026-06-25 12:15 → 2026-08-26 06:15 | 3,838 |
-| Validation | 2026-08-26 06:30 → 2026-09-25 03:15 | 1,918 |
-| Holdout | 2026-09-25 03:30 → 2026-10-26 19:45 | 1,918 |
+| Train | 2026-06-25 09:15 → 2026-08-26 03:15 | 3,838 |
+| Validation | 2026-08-26 03:30 → 2026-09-25 00:15 | 1,918 |
+| Holdout | 2026-09-25 00:30 → 2026-10-26 17:45 | 1,918 |
+
+These are UTC labels after the 2026-12-03 server-clock fix (the earlier report
+showed server time, three hours ahead in the summer segment). The cached bars
+were replayed after a one-time, DST-aware migration; bar indices, trades and
+P&L were unchanged, so the selection and gate results below still stand.
 
 The 300-bar warmup and the last 6 bars are outside the three windows. The
 search grid is fixed in advance: 5 weight presets (live plus trend-heavy,
@@ -444,20 +449,20 @@ for parameter changes.
   cost-aware exits measured through the live funnel, not another promotion
   attempt.
 
-## 12. Release verification (2026-11-28/29)
+## 12. Release verification (2026-11-28/29, updated 2026-12-03)
 
 All checks below were run on this branch. MT5 was connected to the demo account
 (login 5057915388, equity 100,142.95) and the system stayed in PAPER/dry-run.
 
 | Check | Command | Result |
 |---|---|---|
-| Python suite | `python -m pytest` | **302 passed** in 16.68s (277 regression + 12 smoke-classification + 13 CLI/startup guard tests) |
+| Python suite | `python -m pytest` | **317 passed** on 2026-12-03 (302 previously, plus 15 server-clock/session-parity tests) |
 | Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **64% total**; risk/execution modules 67–94%, funnel service 93%; `main.py` 37% and `runner.py` 21% after the new guard/startup tests |
 | Frontend suite | `npm run test:run` (web/) | **30 passed** |
 | Frontend build | `npm run build` (web/) | **pass** (2,074 modules) |
 | Secret audit | `python scripts/audit_secrets.py` | **0 credential hits**, 0 sensitive tracked files across full history |
 | Rollback drills | `pytest tests/test_rollback.py` | config backup and guardian SQLite restore pass |
-| EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the UTC-offset fix |
+| EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the server→UTC session fix (recompiled 2026-12-03) |
 | EA PAPER handshake | `scripts/ea_live_smoke.py` + bridge | hello: account 5057915388, XAUUSD, PERIOD_M15, `mode=PAPER`, `dry_run=true`, `utc_offset_seconds=7200`; reconcile: **0 mismatches, 0 unknown keys**. 2026-11-30 open market: `ACK1 dry_run`, `ACK2 duplicate` 10025, bridge2 reconnect, same zero-mismatch reconcile |
 | EA bridge | `python main.py ea-server --seconds 10` | bound `127.0.0.1:8765`, stopped cleanly, exit 0; `ea.enabled=false` |
 | MT5 check | `python main.py check` | 2026-11-28: exit 0; demo account; all four symbols valid. 2026-11-29 closed market: exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD/GBPUSD/USDJPY valid. 2026-11-30 open market: exit 0; XAUUSD 15 pts, EURUSD/GBPUSD/USDJPY 3/4/5 pts |
@@ -577,40 +582,52 @@ The account stayed flat at 100,142.95 (0 positions, 0 orders). Compile:
 `state/ea_persist_normal_launch_20261201.txt` (local, git-ignored) plus the
 build-6361 journal and expert logs.
 
-### Open issue: session clock convention (2026-12-01)
+### UTC session clock fix (2026-12-03)
 
-The persistence work exposed a timezone inconsistency that predates this
-change. MT5 bar and tick times are server time; on this demo server that is
-UTC+2 (`symbol_info_tick.time` decoded to 20:15 when Python UTC was 18:15, a
-7,198-second difference). The EA adds `utc_offset=7200` to server time, so its
-`session` labels and `CurrentSession()` use UTC+4. At 23:45 local on 2026-12-01
-(18:15 UTC) the EA logged `new entries blocked: outside
-london/overlap/newyork`, although 18:15 UTC is the New York session.
+The 2026-12-01 persistence work exposed three clocks: the EA added the full
+server offset to already-server-time bars (UTC+4), Python backtests treated
+server epochs as UTC (UTC+2), and the dashboard used true UTC. Session-filtered
+statistics and the live session gate therefore disagreed.
 
-The components do not share one convention:
+The fix normalises once at each data boundary and uses one convention
+everywhere: `utc = server - server_utc_offset`, where the offset is
+`server - UTC` (+7,200 s on this demo server, `Europe/Athens`).
 
-* Python `market/features.py` calls the MT5 timestamp `hour_utc`, and
-  `server_utc_offset_minutes` defaults to 0, so backtests use server time
-  (UTC+2).
-* The dashboard's `MarketService.overview` uses `datetime.now(timezone.utc)`,
-  i.e. true UTC.
+* `market/clock.py` detects the offset from a fresh tick, rejects stale or
+  ragged ticks, rounds to 15 minutes and persists `state/server_clock.json`.
+  It also infers the broker IANA zone (`Europe/Athens` here), so a cache
+  spanning a DST change converts each bar with the correct summer/winter
+  offset instead of applying a fixed +2.
+* `MT5Client.copy_bars` and quote times now return UTC epochs; the client
+  refreshes the offset every five minutes and falls back to the persisted
+  value when no market is open.
+* `BarSeries.from_dataframe` subtracts `server_utc_offset_minutes` (it
+  previously added it); production callers pass already-UTC bars.
+* Research CSV and signal caches were migrated exactly once, with a
+  `time_basis=utc` sidecar/marker so a rerun cannot shift them twice.
+* The EA subtracts the offset in `Features.mqh` (`ServerToUtcSeconds`);
+  `CurrentSession()`/`CurrentDayId()` use `UtcNowSeconds()`, and
+  `TradeManager::SessionForTime()` subtracts. `InpUtcOffsetOverride` is now
+  labelled the server offset.
 
-EA session gating is therefore UTC+4, backtests are UTC+2 and the dashboard is
-UTC. The 2026-11-30 PAPER evidence remains valid for the handshake,
-idempotency, reconnect and reconciliation paths, but session-filtered
-statistics and the live session gate need a coordinated fix before any
-promotion. The correct change is to subtract the server offset (server→UTC) and
-normalise backtest timestamps, then rerun the walk-forward/holdout study; that
-changes strategy behaviour, so it was **not** applied in this release.
-`config.json` is unchanged and the system remains PAPER/dry-run.
+Live evidence on 2026-12-03: `python main.py check` exited 0 with
+`utc_offset=+7200s`; the Python path's last closed bar moved from 16:15 server
+to 14:15 UTC and was labelled `overlap`. The old EA logged `newyork` for the
+16:00 server bar; the recompiled EA logs `overlap`, the correct label for
+14:00 UTC. Warmup reported `utc_offset=7200`, and
+`state/server_clock.json` recorded `source=mt5_tick`. The study was rerun
+without `--apply`: the same trades and P&L were produced, and the verdict
+remains **NO CHANGE** (section 10). `config.json` is unchanged and the system
+remains PAPER/dry-run.
+
+Regression coverage lives in `tests/test_session_clock.py` (15 tests): offset
+rounding and stale-tick rejection, persistence, DST conversion, bar/quote
+normalisation, one-time cache migration, and a parser that pins the MQL5
+session thresholds to Python's `_session_label`.
 
 ### Still open (requires an open position or additional tooling)
 
 * Demo live reconciliation and a mid-trade rollback drill need an open position.
-* Align the UTC session convention across the EA, backtests and dashboard (see
-  the open issue above) and rerun the walk-forward/holdout study after the
-  change; the current session gate is UTC+4 while backtests are UTC+2 and the
-  dashboard is UTC.
 * Real tick data with variable spread and realistic commission has not yet been
   acquired; the archived tester runs use OHLC/M1-derived ticks and zero
   commission.

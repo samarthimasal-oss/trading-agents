@@ -18,6 +18,7 @@ except ImportError:
     MT5_AVAILABLE = False
 
 from core.models import Candle, MarketContext, AccountSnapshot
+from market import clock as market_clock
 
 log = logging.getLogger("mt5_client")
 
@@ -37,6 +38,9 @@ class MT5Client:
             )
         self.cfg = cfg
         self.connected = False
+        self.server_offset_seconds = 0
+        self.server_timezone = market_clock.load_server_timezone()
+        self._offset_checked_at = 0.0
 
     # ------------------------------------------------------------------ setup
     def connect(self) -> bool:
@@ -61,14 +65,43 @@ class MT5Client:
             raise MT5Error(f"MT5 initialize failed: {failed}.{hint}")
 
         self.connected = True
+        self.refresh_server_offset()
         acc = mt5.account_info()
         log.info(
-            "Connected to MT5: login=%s server=%s terminal=%s",
+            "Connected to MT5: login=%s server=%s terminal=%s utc_offset=%+ds",
             acc.login if acc else "?",
             acc.server if acc else "?",
             mt5.version(),
+            self.server_offset_seconds,
         )
         return True
+
+    def refresh_server_offset(self) -> int:
+        """Refresh the server->UTC offset from a fresh tick when possible.
+
+        The offset is recomputed periodically so a DST change or a reconnect
+        does not leave the process two hours off for the rest of the day.  When
+        no market is open, the last persisted value is reused.
+        """
+        now = time.time()
+        detected = market_clock.detect_server_offset_seconds(mt5, now=now)
+        if detected is not None:
+            self.server_offset_seconds = detected
+            market_clock.save_server_offset_seconds(
+                detected, source="mt5_tick",
+                timezone_name=self.server_timezone)
+        else:
+            cached = market_clock.load_server_offset_seconds()
+            if cached is not None:
+                self.server_offset_seconds = cached
+        self.server_timezone = market_clock.load_server_timezone()
+        self._offset_checked_at = now
+        return self.server_offset_seconds
+
+    def to_utc(self, server_epoch: float) -> float:
+        """Convert one broker server timestamp to UTC epoch seconds."""
+        return market_clock.to_utc_epoch(
+            server_epoch, self.server_offset_seconds, self.server_timezone)
 
     def shutdown(self):
         try:
@@ -108,12 +141,16 @@ class MT5Client:
 
     def copy_bars(self, symbol: str, tf_label: str, count: int) -> list[Candle]:
         self.ensure()
+        if time.time() - self._offset_checked_at > 300:
+            self.refresh_server_offset()
         tf = getattr(mt5, f"TIMEFRAME_{tf_label}", mt5.TIMEFRAME_M15)
         rates = mt5.copy_rates_from_pos(symbol, tf, 0, count)
         if rates is None or len(rates) == 0:
             raise MT5Error(f"copy_rates failed for {symbol}: {mt5.last_error()}")
         return [
-            Candle(r["time"], r["open"], r["high"], r["low"], r["close"], r["tick_volume"])
+            Candle(market_clock.to_utc_epoch(
+                       r["time"], self.server_offset_seconds, self.server_timezone),
+                   r["open"], r["high"], r["low"], r["close"], r["tick_volume"])
             for r in rates
         ]
 

@@ -165,8 +165,15 @@ class BarSeries:
         *,
         now: Optional[float] = None,
         assume_closed: bool = True,
-        utc_offset_minutes: float = 0.0,
+        server_utc_offset_minutes: float = 0.0,
     ) -> "BarSeries":
+        """Build a series from rows whose ``time`` is server or UTC epoch.
+
+        ``server_utc_offset_minutes`` is the server clock's offset from UTC
+        (server - UTC).  It converts server timestamps to UTC.  ``MT5Client``
+        already normalises at its boundary, so the default of 0 is correct for
+        production data; the parameter exists for raw clients and tests.
+        """
         if df is None or len(df) == 0:
             return cls(symbol, timeframe, [], ["fatal: empty dataframe"])
 
@@ -190,7 +197,8 @@ class BarSeries:
         frame = frame[[
             "time", "open", "high", "low", "close", "tick_volume", "spread",
         ]].copy()
-        frame["time"] = normalize_epoch(frame["time"]) + utc_offset_minutes * 60.0
+        frame["time"] = (normalize_epoch(frame["time"])
+                         - server_utc_offset_minutes * 60.0)
         frame = frame.dropna(subset=["time"]).sort_values("time", kind="stable")
 
         issues: list[str] = []
@@ -231,7 +239,7 @@ class BarSeries:
         *,
         now: Optional[float] = None,
         assume_closed: bool = False,
-        utc_offset_minutes: float = 0.0,
+        server_utc_offset_minutes: float = 0.0,
     ) -> "BarSeries":
         rows = []
         for candle in candles or []:
@@ -247,7 +255,7 @@ class BarSeries:
         return cls.from_dataframe(
             pd.DataFrame(rows), symbol, timeframe,
             now=now, assume_closed=assume_closed,
-            utc_offset_minutes=utc_offset_minutes,
+            server_utc_offset_minutes=server_utc_offset_minutes,
         )
 
     # --------------------------------------------------------------- validate
@@ -304,7 +312,10 @@ class MarketDataEngine:
         self.cache_seconds = float(self.config.get("cache_seconds", 5))
         self.retries = max(1, int(self.config.get("retries", 3)))
         self.retry_sleep = max(0.0, float(self.config.get("retry_sleep_seconds", 0.5)))
-        self.utc_offset_minutes = float(self.config.get("server_utc_offset_minutes", 0))
+        # MT5Client returns UTC epochs, so this stays 0 in production.  A raw
+        # client that returns server time can set it to the server offset.
+        self.server_utc_offset_minutes = float(
+            self.config.get("server_utc_offset_minutes", 0))
         self._cache: dict[tuple[str, str], tuple[float, BarSeries]] = {}
 
     def clear_cache(self, symbol: Optional[str] = None,
@@ -342,7 +353,7 @@ class MarketDataEngine:
                 series = BarSeries.from_candles(
                     candles, symbol, timeframe,
                     now=now, assume_closed=False,
-                    utc_offset_minutes=self.utc_offset_minutes,
+                    server_utc_offset_minutes=self.server_utc_offset_minutes,
                 )
                 fatal = series.fatal_issues()
                 if fatal:

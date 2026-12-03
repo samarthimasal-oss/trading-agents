@@ -154,6 +154,10 @@ class MT5Adapter:
         ask = float(getattr(tick, "ask", 0.0) or 0.0)
         point = float(getattr(info, "point", 0.0) or 0.0)
         spread = (ask - bid) / point if point and bid and ask else 0.0
+        tick_time = int(getattr(tick, "time", 0) or 0)
+        to_utc = getattr(self.client, "to_utc", None)
+        if tick_time and callable(to_utc):
+            tick_time = int(to_utc(tick_time))
         return {
             "symbol": resolved,
             "requested_symbol": symbol,
@@ -162,7 +166,7 @@ class MT5Adapter:
             "digits": int(getattr(info, "digits", 0) or 0),
             "point": point,
             "spread_points": spread,
-            "time": int(getattr(tick, "time", 0) or 0),
+            "time": tick_time,
         }
 
     def candles(self, symbol: str, timeframe: str = "M15",

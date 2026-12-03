@@ -65,7 +65,7 @@ input bool            InpAllowOpposite        = false;       // Allow long and s
 //--- features
 input int             InpWarmupBars           = 300;         // Warmup bars
 input int             InpHistoryBars          = 900;         // History bars requested
-input int             InpUtcOffsetOverride    = -99;         // UTC offset hours (-99 = auto)
+input int             InpUtcOffsetOverride    = -99;         // Server UTC offset hours (-99 = auto)
 
 //--- protocol
 input string          InpHost                 = "127.0.0.1"; // Python bridge host
@@ -125,8 +125,7 @@ datetime          g_started_at = 0;
 //+------------------------------------------------------------------+
 long CurrentDayId()
 {
-   long offset = (long)g_features.UtcOffsetSeconds();
-   long seconds = (long)TimeCurrent() + offset;
+   long seconds = g_features.UtcNowSeconds();
    long day = seconds / 86400;
    if(seconds < 0 && (seconds % 86400) != 0)
       day--;
@@ -135,8 +134,7 @@ long CurrentDayId()
 
 int CurrentSession()
 {
-   long offset = (long)g_features.UtcOffsetSeconds();
-   long seconds = (long)TimeCurrent() + offset;
+   long seconds = g_features.UtcNowSeconds();
    long day = seconds / 86400;
    if(seconds < 0 && (seconds % 86400) != 0)
       day--;

@@ -424,6 +424,16 @@ survives clean shutdowns. On a slow reconnect the EA logs
 normal-launch evidence in
 [`docs/reports/upgrade-performance-reliability.md`](docs/reports/upgrade-performance-reliability.md).
 
+MT5 bars and ticks are broker **server time**, not UTC. The Python client
+converts them once at the data boundary (`utc = server - offset`); the offset
+is detected from a fresh tick, rounded to 15 minutes and cached in the ignored
+`state/server_clock.json` with the inferred broker zone (`Europe/Athens` for
+this demo). Research CSV/signal caches carry a `time_basis=utc` sidecar and are
+migrated once, DST included. The EA subtracts the same offset for session and
+daily labels, so the EA, backtests and dashboard now agree. If no live tick is
+available, the cached offset is used; `TRADING_AGENTS_SERVER_TZ` can pin the
+zone explicitly.
+
 EA inputs of interest:
 
 | Input | Default | Meaning |
@@ -468,7 +478,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (302 tests)
+python -m pytest                           # regression suite (317 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -493,7 +503,8 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits).
+hits). On 2026-12-03 the suite grew to 317 tests with 15 server-clock/session
+parity tests; the frontend suite (30) and production build still pass.
 
 On Monday 2026-11-30, with the market open, the PAPER lifecycle passed:
 `ea_live_smoke.py --timeout 120` returned `ACK1 dry_run`, `ACK2 duplicate`

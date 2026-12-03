@@ -22,7 +22,8 @@ private:
 
    int SessionForTime(const datetime value, const int utc_offset) const
    {
-      long seconds = (long)value + (long)utc_offset;
+      // Position times are server time; utc_offset is server - UTC.
+      long seconds = (long)value - (long)utc_offset;
       long day_id = seconds / 86400;
       if(seconds < 0 && (seconds % 86400) != 0)
          day_id--;
