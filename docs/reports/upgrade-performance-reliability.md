@@ -1,7 +1,7 @@
 # Performance & reliability upgrade — measurement report
 
 **Date:** 2026-11-26<br>
-**Last updated:** 2026-12-03 (UTC session-clock fix verified live; 317 Python tests, 30 frontend tests, production build; study rerun remains **NO CHANGE**)<br>
+**Last updated:** 2026-12-03 (UTC session-clock fix and supervised demo open-position drill verified live; two-way reconciliation fixed; 321 Python tests, 30 frontend tests, production build; study rerun remains **NO CHANGE**)<br>
 **Branch:** `upgrade/performance-reliability`<br>
 **Scope:** XAUUSD-first signal reliability, broker-accurate sizing/execution,
 real-data funnel analytics, and a causal research backtest. No live promotion.
@@ -456,13 +456,13 @@ All checks below were run on this branch. MT5 was connected to the demo account
 
 | Check | Command | Result |
 |---|---|---|
-| Python suite | `python -m pytest` | **317 passed** on 2026-12-03 (302 previously, plus 15 server-clock/session-parity tests) |
+| Python suite | `python -m pytest` | **321 passed** on 2026-12-03 (302 previously, plus 15 server-clock/session-parity tests and 4 reconciliation/coalescing regressions) |
 | Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **64% total**; risk/execution modules 67–94%, funnel service 93%; `main.py` 37% and `runner.py` 21% after the new guard/startup tests |
 | Frontend suite | `npm run test:run` (web/) | **30 passed** |
 | Frontend build | `npm run build` (web/) | **pass** (2,074 modules) |
 | Secret audit | `python scripts/audit_secrets.py` | **0 credential hits**, 0 sensitive tracked files across full history |
 | Rollback drills | `pytest tests/test_rollback.py` | config backup and guardian SQLite restore pass |
-| EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the server→UTC session fix (recompiled 2026-12-03) |
+| EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the server→UTC session fix and the two-way reconciliation fix (recompiled 2026-12-03) |
 | EA PAPER handshake | `scripts/ea_live_smoke.py` + bridge | hello: account 5057915388, XAUUSD, PERIOD_M15, `mode=PAPER`, `dry_run=true`, `utc_offset_seconds=7200`; reconcile: **0 mismatches, 0 unknown keys**. 2026-11-30 open market: `ACK1 dry_run`, `ACK2 duplicate` 10025, bridge2 reconnect, same zero-mismatch reconcile |
 | EA bridge | `python main.py ea-server --seconds 10` | bound `127.0.0.1:8765`, stopped cleanly, exit 0; `ea.enabled=false` |
 | MT5 check | `python main.py check` | 2026-11-28: exit 0; demo account; all four symbols valid. 2026-11-29 closed market: exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD/GBPUSD/USDJPY valid. 2026-11-30 open market: exit 0; XAUUSD 15 pts, EURUSD/GBPUSD/USDJPY 3/4/5 pts |
@@ -625,9 +625,57 @@ rounding and stale-tick rejection, persistence, DST conversion, bar/quote
 normalisation, one-time cache migration, and a parser that pins the MQL5
 session thresholds to Python's `_session_label`.
 
-### Still open (requires an open position or additional tooling)
+### Two-way reconciliation fix and demo open-position drill (2026-12-03)
 
-* Demo live reconciliation and a mid-trade rollback drill need an open position.
+The reconciliation path had two defects. The EA's `SendReconcile()` built its
+`positions` array from the broker snapshot and then compared broker tickets
+against that same array, so `missing_in_python` could never fire. The Python
+bridge trusted that one-sided list, `reconcile(positions=[])` silently fell back
+to its cached positions, and position snapshots were merged instead of replaced,
+so a closed ticket could survive as a phantom. The bridge also discarded any
+frame that shared a TCP packet with `hello`.
+
+The fix makes the request's `positions` array the authoritative Python view:
+the EA compares broker tickets against it (and skips checks for the `{}`
+bootstrap snapshot), while `EAOrderBridge.reconcile()` independently derives
+both `missing_in_python` and `missing_at_broker`, treats an explicit `[]` as
+flat, serializes concurrent reconciles, ignores unsolicited snapshots when no
+waiter is armed, replaces its cache from each full snapshot, and preserves
+frames coalesced with `hello`. Regression coverage is in
+`tests/test_ea_client.py` (both mismatch directions, stale-snapshot replacement,
+and hello/snapshot coalescing).
+
+A supervised demo-only drill then exercised the live path with one 0.01-lot
+XAUUSD order (account 5057915388, `MetaQuotes-Demo`, EA magic 20261102). The
+account started flat at 100,142.95 and the quote was 3764.98/3765.13 (15 pts).
+
+| Step | Evidence |
+|---|---|
+| Open | BUY 0.01 XAUUSD at 3762.70, SL 3760.13, TP 3773.13; ticket 59652569715; EA hello `mode=PAPER`, `dry_run=true`, `utc_offset=7200` |
+| Reconcile 1 | Broker and EA state both contained ticket 59652569715; `mismatches: []`, `unknown_keys: []` |
+| Bridge restart mid-trade | Bridge stopped while the EA stayed attached; EA reconnected in ~6 s with the same PAPER/dry-run hello and magic |
+| Reconcile 2 | Same ticket and SL/TP; `mismatches: []`, `unknown_keys: []` |
+| Close through the EA | `filled`, retcode `10009` (`TRADE_RETCODE_DONE`), message “close request accepted” |
+| Reconcile 3 | `broker_positions: []`, `mismatches: []`; account flat, 0 positions, 0 orders; balance 100,143.08 |
+
+A separate live check sent a phantom ticket (999999999) that existed only in
+Python's view: the bridge reported `{"kind":"missing_at_broker","ticket":999999999}`.
+An explicit `positions=[]` view then returned zero mismatches. The recompiled EA
+was installed with **0 errors, 0 warnings**.
+
+Limits: the attached EA instance was not reloaded after the recompile, so the
+live EA still reports its old one-sided `mismatches` field; the Python bridge's
+authoritative synthesis is what the drill verified, and the unit regression
+covers `missing_in_python` with a broker position absent from Python's view. A
+live `missing_in_python` case would need a second demo order, which was outside
+the approved drill. The full terminal/EA restart with an open position and
+real-tick/variable-spread data also remain open.
+
+### Still open (requires additional tooling)
+
+* A full terminal/EA restart with an open position, and a live
+  `missing_in_python` case (needs a second demo order), are not exercised.
+  The recompiled EA's `SendReconcile` activates on the next reload/restart.
 * Real tick data with variable spread and realistic commission has not yet been
   acquired; the archived tester runs use OHLC/M1-derived ticks and zero
   commission.

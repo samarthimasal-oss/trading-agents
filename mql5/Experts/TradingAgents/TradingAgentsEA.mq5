@@ -399,53 +399,94 @@ void SendReconcile(const string request)
       ticket_count++;
    }
 
+   // The request carries Python's view. The old code compared broker
+   // tickets against the broker snapshot above, so missing_in_python could
+   // never fire. A hello/bootstrap snapshot ("{}") carries no view and must
+   // report no mismatches; an explicit "positions":[] means Python is flat.
+   string requested_positions = TA_JsonGetArray(request, "positions", "");
+   bool has_view = (StringLen(requested_positions) >= 2);
+   long requested_tickets[];
+   int requested_count = 0;
+   if(has_view)
+   {
+      int search = 0;
+      int n = StringLen(requested_positions);
+      while(true)
+      {
+         int found = StringFind(requested_positions, "\"ticket\":", search);
+         if(found < 0)
+            break;
+         int begin = found + 9;
+         int end = begin;
+         while(end < n && StringGetCharacter(requested_positions, end) >= '0' &&
+               StringGetCharacter(requested_positions, end) <= '9')
+            end++;
+         string digits = StringSubstr(requested_positions, begin, end - begin);
+         search = end;
+         if(StringLen(digits) == 0)
+            continue;
+         long ticket_value = StringToInteger(digits);
+         bool duplicate = false;
+         for(int i = 0; i < requested_count; i++)
+         {
+            if(requested_tickets[i] == ticket_value)
+            {
+               duplicate = true;
+               break;
+            }
+         }
+         if(duplicate)
+            continue;
+         ArrayResize(requested_tickets, requested_count + 1);
+         requested_tickets[requested_count] = ticket_value;
+         requested_count++;
+      }
+   }
+
    string mismatches = "[";
    bool first_mismatch = true;
-   for(int i = 0; i < ticket_count; i++)
+   if(has_view)
    {
-      string needle = "\"ticket\":" + StringFormat("%I64d", (long)tickets[i]);
-      if(StringFind(positions, needle) >= 0)
-         continue;
-      if(!first_mismatch)
-         mismatches += ",";
-      first_mismatch = false;
-      mismatches += StringFormat(
-         "{\"kind\":\"missing_in_python\",\"ticket\":%I64d}",
-         (long)tickets[i]);
-   }
-   int search = 0;
-   while(true)
-   {
-      int found = StringFind(request, "\"ticket\":", search);
-      if(found < 0)
-         break;
-      int begin = found + 9;
-      int end = begin;
-      int n = StringLen(request);
-      while(end < n && StringGetCharacter(request, end) >= '0' &&
-            StringGetCharacter(request, end) <= '9')
-         end++;
-      string digits = StringSubstr(request, begin, end - begin);
-      search = end;
-      if(StringLen(digits) == 0)
-         continue;
-      long requested = StringToInteger(digits);
-      bool present = false;
       for(int i = 0; i < ticket_count; i++)
       {
-         if((long)tickets[i] == requested)
+         bool present = false;
+         for(int j = 0; j < requested_count; j++)
          {
-            present = true;
-            break;
+            if(requested_tickets[j] == (long)tickets[i])
+            {
+               present = true;
+               break;
+            }
          }
+         if(present)
+            continue;
+         if(!first_mismatch)
+            mismatches += ",";
+         first_mismatch = false;
+         mismatches += StringFormat(
+            "{\"kind\":\"missing_in_python\",\"ticket\":%I64d}",
+            (long)tickets[i]);
       }
-      if(present)
-         continue;
-      if(!first_mismatch)
-         mismatches += ",";
-      first_mismatch = false;
-      mismatches += StringFormat(
-         "{\"kind\":\"missing_at_broker\",\"ticket\":%I64d}", requested);
+      for(int i = 0; i < requested_count; i++)
+      {
+         bool present = false;
+         for(int j = 0; j < ticket_count; j++)
+         {
+            if((long)tickets[j] == requested_tickets[i])
+            {
+               present = true;
+               break;
+            }
+         }
+         if(present)
+            continue;
+         if(!first_mismatch)
+            mismatches += ",";
+         first_mismatch = false;
+         mismatches += StringFormat(
+            "{\"kind\":\"missing_at_broker\",\"ticket\":%I64d}",
+            requested_tickets[i]);
+      }
    }
    mismatches += "]";
 

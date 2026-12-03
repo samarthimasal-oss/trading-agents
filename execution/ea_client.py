@@ -41,6 +41,58 @@ _CLOSED_BEFORE_HELLO = object()
 log = logging.getLogger("ea_client")
 
 
+def _merge_reconcile_mismatches(
+        reported: Any, python_positions: Iterable[Mapping[str, Any]],
+        broker_positions: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """Return a de-duplicated two-way position mismatch list.
+
+    The EA sees broker truth but cannot see the full Python view.  The bridge
+    knows exactly which positions it sent, so it can close that gap instead of
+    trusting the EA's one-sided comparison.
+    """
+    out: list[dict] = []
+    seen: set[tuple[str, int]] = set()
+
+    def add(kind: Any, ticket: Any) -> None:
+        try:
+            ticket_int = int(ticket)
+        except (TypeError, ValueError):
+            return
+        kind_text = str(kind or "").strip()
+        if ticket_int <= 0 or not kind_text:
+            return
+        key = (kind_text, ticket_int)
+        if key in seen:
+            return
+        seen.add(key)
+        out.append({"kind": kind_text, "ticket": ticket_int})
+
+    for item in reported or []:
+        if isinstance(item, Mapping):
+            add(item.get("kind", ""), item.get("ticket", 0))
+
+    def tickets(rows: Iterable[Mapping[str, Any]]) -> set[int]:
+        found: set[int] = set()
+        for row in rows:
+            if not isinstance(row, Mapping):
+                continue
+            try:
+                ticket = int(row.get("ticket", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            if ticket > 0:
+                found.add(ticket)
+        return found
+
+    python_tickets = tickets(python_positions)
+    broker_tickets = tickets(broker_positions)
+    for ticket in sorted(broker_tickets - python_tickets):
+        add("missing_in_python", ticket)
+    for ticket in sorted(python_tickets - broker_tickets):
+        add("missing_at_broker", ticket)
+    return out
+
+
 class EAError(RuntimeError):
     """Base class for bridge errors."""
 
@@ -130,6 +182,8 @@ class EAOrderBridge:
         self._positions: dict[int, dict] = {}
         self._reconcile_event = threading.Event()
         self._reconcile_result: dict = {}
+        self._reconcile_pending = False
+        self._reconcile_lock = threading.Lock()
         self._stale = False
         self._started = False
 
@@ -243,6 +297,10 @@ class EAOrderBridge:
         deadline = time.time() + float(timeout)
         while time.time() < deadline:
             if self.connected:
+                # The EA sends position_update and reconcile_result snapshots
+                # immediately after hello. Let those drain so an unsolicited
+                # startup snapshot cannot satisfy the first explicit reconcile.
+                time.sleep(0.25)
                 return True
             time.sleep(0.05)
         return False
@@ -324,20 +382,42 @@ class EAOrderBridge:
                   since: float = 0.0, timeout: float = 10.0) -> dict:
         if not self.connected:
             raise EAUnavailable("EA is not connected")
-        self._reconcile_event.clear()
-        self._reconcile_result = {}
-        payload = {
-            "since": float(since),
-            "positions": [{"ticket": int(p.get("ticket", 0)),
-                           "volume": float(p.get("volume", 0.0))}
-                          for p in (positions or self.positions())],
-            "pending_keys": sorted(self._unknown_keys),
-        }
-        self._send("reconcile_request", payload)
-        if not self._reconcile_event.wait(timeout):
-            raise EATimeout("reconciliation timed out; broker state is unknown")
-        with self._lock:
-            return dict(self._reconcile_result)
+        # Serialize calls so two waiters cannot consume each other's result.
+        with self._reconcile_lock:
+            self._reconcile_event.clear()
+            self._reconcile_result = {}
+            self._reconcile_pending = True
+            # An explicit empty list means "Python believes it is flat"; only
+            # an omitted argument falls back to the EA's last snapshot.
+            requested = [dict(p) for p in
+                         (self.positions() if positions is None else positions)]
+            payload = {
+                "since": float(since),
+                "positions": [{"ticket": int(p.get("ticket", 0)),
+                               "volume": float(p.get("volume", 0.0))}
+                              for p in requested],
+                "pending_keys": sorted(self._unknown_keys),
+            }
+            try:
+                self._send("reconcile_request", payload)
+                if not self._reconcile_event.wait(timeout):
+                    raise EATimeout(
+                        "reconciliation timed out; broker state is unknown")
+            finally:
+                with self._lock:
+                    self._reconcile_pending = False
+            with self._lock:
+                result = dict(self._reconcile_result)
+            # The bridge knows the exact view it sent, so derive both mismatch
+            # directions here. This also keeps the result correct against EA
+            # builds that still compare broker tickets to the broker snapshot.
+            result["mismatches"] = _merge_reconcile_mismatches(
+                result.get("mismatches"), requested,
+                result.get("broker_positions") or [])
+            if result["mismatches"]:
+                self.log.warning("EA reconciliation: %s mismatch(es): %s",
+                                 len(result["mismatches"]), result["mismatches"])
+            return result
 
     # ------------------------------------------------------------------ send path
     def _send(self, msg_type: str, payload: Mapping[str, Any]) -> Envelope:
@@ -380,6 +460,9 @@ class EAOrderBridge:
         conn = _Connection(sock=sock, address=address)
         try:
             first = self._read_line(sock, deadline=time.time() + 5.0)
+            leftover = b""
+            if isinstance(first, tuple):
+                first, leftover = first
             if first is _CLOSED_BEFORE_HELLO:
                 # Liveness probes (dashboard health checks) dial the port and
                 # close without speaking the protocol; normal, not an EA fault.
@@ -432,7 +515,7 @@ class EAOrderBridge:
             })
             self._notify_stale(False)
 
-            self._read_loop(conn)
+            self._read_loop(conn, initial=leftover)
         except Exception as exc:  # pragma: no cover - defensive network path
             self.log.exception("EA connection error: %s", exc)
         finally:
@@ -442,21 +525,11 @@ class EAOrderBridge:
             except OSError:
                 pass
 
-    def _read_loop(self, conn: _Connection) -> None:
-        buffer = b""
+    def _read_loop(self, conn: _Connection, *, initial: bytes = b"") -> None:
+        # Any frames that arrived in the same TCP packet as hello were already
+        # consumed from the socket, so process them before reading more.
+        buffer = initial
         while not self._stop.is_set() and self._conn is conn:
-            try:
-                chunk = conn.sock.recv(8192)
-            except socket.timeout:
-                continue
-            except OSError:
-                break
-            if not chunk:
-                break
-            buffer += chunk
-            if len(buffer) > MAX_FRAME_BYTES and b"\n" not in buffer:
-                self.log.warning("EA frame exceeds limit; closing connection")
-                break
             while b"\n" in buffer:
                 line, buffer = buffer.split(b"\n", 1)
                 line = line.strip()
@@ -466,6 +539,18 @@ class EAOrderBridge:
                     self.log.warning("EA frame exceeds limit; dropping line")
                     continue
                 self._handle_line(conn, line)
+            if len(buffer) > MAX_FRAME_BYTES:
+                self.log.warning("EA frame exceeds limit; closing connection")
+                break
+            try:
+                chunk = conn.sock.recv(8192)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if not chunk:
+                break
+            buffer += chunk
 
     def _handle_line(self, conn: _Connection, line: bytes) -> None:
         try:
@@ -509,11 +594,13 @@ class EAOrderBridge:
             self._handle_positions(payload)
         elif msg_type == "reconcile_result":
             with self._lock:
-                self._reconcile_result = dict(payload)
-            self._reconcile_event.set()
+                if self._reconcile_pending:
+                    self._reconcile_result = dict(payload)
+                    self._reconcile_event.set()
+                else:
+                    self.log.debug("ignoring unsolicited reconciliation snapshot")
             self._handle_positions(payload)
-            self.log.info("EA reconciliation: %s mismatches",
-                          len(payload.get("mismatches") or []))
+            self.log.info("EA reconciliation result received")
         elif msg_type in ("error", "resync"):
             self.log.warning("EA %s: %s", msg_type, payload)
         else:
@@ -571,21 +658,22 @@ class EAOrderBridge:
         positions = payload.get("positions")
         if not isinstance(positions, list):
             return
+        snapshot: dict[int, dict] = {}
+        for item in positions:
+            if not isinstance(item, Mapping):
+                continue
+            try:
+                ticket = int(item.get("ticket", 0))
+            except (TypeError, ValueError):
+                continue
+            if not ticket or item.get("status") in ("closed", "missing"):
+                continue
+            snapshot[ticket] = dict(item)
         with self._lock:
-            for item in positions:
-                if not isinstance(item, Mapping):
-                    continue
-                try:
-                    ticket = int(item.get("ticket", 0))
-                except (TypeError, ValueError):
-                    continue
-                if not ticket:
-                    continue
-                self._positions[ticket] = dict(item)
-            self._positions = {
-                ticket: item for ticket, item in self._positions.items()
-                if item.get("status") not in ("closed", "missing")
-            }
+            # position_update/reconcile_result are full snapshots from the EA,
+            # not deltas. Replacing prevents a closed ticket from surviving
+            # forever and being sent back as a phantom Python position.
+            self._positions = snapshot
         if self.on_positions:
             try:
                 self.on_positions(self.positions())
@@ -673,9 +761,11 @@ class EAOrderBridge:
     def _read_line(sock: socket.socket, *, deadline: float) -> Any:
         """Read one newline-terminated line before ``deadline``.
 
-        Returns the line bytes, ``None`` on an abnormal end (recv error,
-        oversized frame, deadline reached), or ``_CLOSED_BEFORE_HELLO`` when the
-        peer performed a clean close without sending any data.
+        Returns ``(line, remainder)`` when a frame arrives, where ``remainder``
+        holds any bytes after its newline (the EA commonly coalesces its
+        startup snapshot with hello). Returns ``None`` on an abnormal end (recv
+        error, oversized frame, deadline reached), or ``_CLOSED_BEFORE_HELLO``
+        when the peer performed a clean close without sending any data.
         """
         buffer = b""
         while time.time() < deadline:
@@ -689,7 +779,8 @@ class EAOrderBridge:
                 return _CLOSED_BEFORE_HELLO
             buffer += chunk
             if b"\n" in buffer:
-                return buffer.split(b"\n", 1)[0].strip()
+                line, remainder = buffer.split(b"\n", 1)
+                return line.strip(), remainder
             if len(buffer) > MAX_FRAME_BYTES:
                 return None
         return None

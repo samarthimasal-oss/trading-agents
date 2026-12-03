@@ -478,7 +478,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (317 tests)
+python -m pytest                           # regression suite (321 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -503,16 +503,24 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits). On 2026-12-03 the suite grew to 317 tests with 15 server-clock/session
-parity tests; the frontend suite (30) and production build still pass.
+hits). On 2026-12-03 the suite grew to 321 tests with 15 server-clock/session
+parity tests and 4 two-way reconciliation/coalescing regressions; the frontend
+suite (30) and production build still pass.
 
 On Monday 2026-11-30, with the market open, the PAPER lifecycle passed:
 `ea_live_smoke.py --timeout 120` returned `ACK1 dry_run`, `ACK2 duplicate`
 (retcode 10025), a clean bridge restart/reconnect, and zero reconciliation
 mismatches. `check` exited 0 with XAUUSD at 15 points, and a `--once` dry-run
-exited 0 with all four symbols flat; no orders were sent. The EA remains on
-XAUUSD M15 in PAPER, the hello reports `utc_offset=7200`, and demo live
-reconciliation plus the mid-trade drill still need an open position.
+exited 0 with all four symbols flat; no orders were sent.
+
+On 2026-12-03 a supervised demo-only drill placed one 0.01-lot XAUUSD order
+(ticket 59652569715, SL/TP attached), reconciled it, restarting the Python
+bridge while the EA stayed attached, reconciled again, closed through the EA
+(retcode 10009), and confirmed the account flat with zero mismatches. The
+two-way reconciliation fix also detects a phantom Python ticket as
+`missing_at_broker`; the reverse live case needs a second demo order and is
+covered by a regression test instead. The EA remains on XAUUSD M15 in PAPER,
+the hello reports `utc_offset=7200`, and the system remains PAPER/dry-run.
 
 Then:
 

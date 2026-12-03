@@ -105,6 +105,29 @@ def test_handshake_reports_peer_and_hello(bridge, ea):
     assert status["authenticated"] and status["positions"] == 0
 
 
+def test_hello_coalesced_with_snapshot_keeps_the_snapshot(bridge):
+    sock = socket.create_connection(("127.0.0.1", bridge.bound_port), timeout=5.0)
+    try:
+        hello = make_envelope("hello", {
+            "role": "ea", "version": "1.0.0", "account": 5057915388,
+            "symbol": "XAUUSD", "mode": "PAPER", "dry_run": True,
+        }, TOKEN, 1)
+        snapshot = make_envelope("position_update", {"positions": [{
+            "ticket": 123456, "symbol": "XAUUSD", "direction": 1,
+            "volume": 0.10, "entry": 3948.10, "sl": 3935.20, "tp": 3975.40,
+            "price": 3952.00, "profit": 39.0, "swap": 0.0,
+            "opened_at": 1793633404, "strategy": "trend",
+        }]}, TOKEN, 2)
+        # One TCP write so both frames can share a single recv().
+        sock.sendall(hello.to_bytes() + snapshot.to_bytes())
+        deadline = time.time() + 2.0
+        while time.time() < deadline and not bridge.positions():
+            time.sleep(0.02)
+        assert [p["ticket"] for p in bridge.positions()] == [123456]
+    finally:
+        sock.close()
+
+
 def test_send_intent_receives_ack_and_caches_duplicate(bridge, ea):
     sent = {}
 
@@ -180,10 +203,87 @@ def test_reconcile_roundtrip(bridge, ea):
 
     thread = threading.Thread(target=respond)
     thread.start()
-    result = bridge.reconcile(timeout=2.0)
+    result = bridge.reconcile(
+        positions=[{"ticket": 123456, "volume": 0.10}], timeout=2.0)
     thread.join(timeout=2.0)
     assert result["broker_positions"][0]["ticket"] == 123456
     assert result["mismatches"] == []
+
+
+def test_position_update_replaces_stale_snapshot(bridge, ea):
+    ea.send("position_update", {"positions": [{
+        "ticket": 123456, "symbol": "XAUUSD", "direction": 1,
+        "volume": 0.10, "entry": 3948.10, "sl": 3935.20, "tp": 3975.40,
+        "price": 3952.00, "profit": 39.0, "swap": 0.0,
+        "opened_at": 1793633404, "strategy": "trend",
+    }]})
+    deadline = time.time() + 2.0
+    while time.time() < deadline and not bridge.positions():
+        time.sleep(0.02)
+    assert [p["ticket"] for p in bridge.positions()] == [123456]
+
+    ea.send("position_update", {"positions": []})
+    deadline = time.time() + 2.0
+    while time.time() < deadline and bridge.positions():
+        time.sleep(0.02)
+    assert bridge.positions() == []
+
+
+def test_reconcile_detects_broker_position_missing_from_python(bridge, ea):
+    sent = {}
+    ea.send("position_update", {"positions": [{
+        "ticket": 123456, "symbol": "XAUUSD", "direction": 1,
+        "volume": 0.10, "entry": 3948.10, "sl": 3935.20, "tp": 3975.40,
+        "price": 3952.00, "profit": 39.0, "swap": 0.0,
+        "opened_at": 1793633404, "strategy": "trend",
+    }]})
+    deadline = time.time() + 2.0
+    while time.time() < deadline and not bridge.positions():
+        time.sleep(0.02)
+    assert bridge.positions()
+
+    def respond():
+        envelope = ea.expect("reconcile_request")
+        sent.update(envelope.payload)
+        ea.send("reconcile_result", {
+            "broker_positions": [{"ticket": 123456, "volume": 0.10}],
+            "broker_orders": [],
+            "account": {"equity": 100000.0},
+            "mismatches": [],
+            "unknown_keys": [],
+            "server_time": time.time(),
+        })
+
+    thread = threading.Thread(target=respond)
+    thread.start()
+    result = bridge.reconcile(positions=[], timeout=2.0)
+    thread.join(timeout=2.0)
+    assert sent["positions"] == []
+    assert {"kind": "missing_in_python", "ticket": 123456} in result["mismatches"]
+
+
+def test_reconcile_detects_python_position_missing_at_broker(bridge, ea):
+    sent = {}
+
+    def respond():
+        envelope = ea.expect("reconcile_request")
+        sent.update(envelope.payload)
+        ea.send("reconcile_result", {
+            "broker_positions": [],
+            "broker_orders": [],
+            "account": {"equity": 100000.0},
+            "mismatches": [],
+            "unknown_keys": [],
+            "server_time": time.time(),
+        })
+
+    thread = threading.Thread(target=respond)
+    thread.start()
+    result = bridge.reconcile(
+        positions=[{"ticket": 999999, "volume": 0.10}], timeout=2.0)
+    thread.join(timeout=2.0)
+    assert sent["positions"] == [{"ticket": 999999, "volume": 0.10}]
+    assert {"kind": "missing_at_broker", "ticket": 999999} in result["mismatches"]
 
 
 def test_close_position_ack(bridge, ea):

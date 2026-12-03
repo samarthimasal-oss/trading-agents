@@ -363,9 +363,13 @@ returns `SKIP`/exit 2 on the safety guards (262-point spread on Saturday,
 session outside on Sunday).
 
 The Monday 2026-11-30 open-market PAPER lifecycle passed (`dry_run` ack,
-duplicate rejection, bridge restart/reconnect, zero mismatches). Still open
-before this phase exits: mid-trade kill/recovery drills and
-real-tick/variable-spread/commission tester data.
+duplicate rejection, bridge restart/reconnect, zero mismatches). On 2026-12-03 a
+supervised demo drill placed one 0.01-lot XAUUSD order with SL/TP, reconciled it,
+restarted the Python bridge mid-trade, reconciled again, closed through the EA
+(retcode 10009), and confirmed the account flat with zero mismatches. Two-way
+reconciliation now reports both `missing_in_python` and `missing_at_broker`.
+Still open before this phase exits: a full terminal/EA restart with an open
+position and real-tick/variable-spread/commission tester data.
 The Phase 2 walk-forward/holdout gate is complete and **FAILED**; it does not
 block the PAPER EA smoke work, but it blocks any live promotion.
 
@@ -648,19 +652,19 @@ A strategy/config/model change is promoted only if:
 #### Release checklist
 
 - [x] `python main.py check` passes; XAUUSD valid; invalid symbols quarantined. (2026-11-28: exit 0 on the demo account; all four configured symbols valid. The same day's dry-run rejected XAUUSD with `quote quarantined: spread 262pts > 80pts`, exercising the invalid-quote path. On 2026-11-29 the closed market made `check` exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD, GBPUSD and USDJPY were valid.)
-- [x] `pytest` green; coverage reported for critical modules. (317 tests green on 2026-12-03: the 302-test release set plus 15 server-clock/session-parity tests. Coverage on the 302-test run: 64% total; `api/services/funnel_service.py` 93%, `api/routers/control.py` 91%, `execution/guardian.py` 84%, `execution/ea_protocol.py` 83%, `execution/ea_client.py` 77%, `execution/executor.py` 67%. New tests cover the `check` quote guards, loopback-only binds, runner symbol resolution, the Kronos cache restart path, offset detection/persistence, DST conversion, bar/quote conversion, live-fetch and one-time cache migration, and EA/Python session thresholds.)
+- [x] `pytest` green; coverage reported for critical modules. (321 tests green on 2026-12-03: the 302-test release set, 15 server-clock/session-parity tests, and 4 two-way reconciliation/coalescing regressions. Coverage on the 302-test run: 64% total; `api/services/funnel_service.py` 93%, `api/routers/control.py` 91%, `execution/guardian.py` 84%, `execution/ea_protocol.py` 83%, `execution/ea_client.py` 77%, `execution/executor.py` 67%. New tests cover the `check` quote guards, loopback-only binds, runner symbol resolution, the Kronos cache restart path, offset detection/persistence, DST conversion, bar/quote conversion, live-fetch and one-time cache migration, EA/Python session thresholds, both reconcile mismatch directions, stale-snapshot replacement, and hello/frame coalescing.)
 - [x] Backtest report reproducible from a manifest (data hash, config hash, code hash). Reports from `research/backtest.py`, `research/tune.py` and `research/measure_upgrade.py` embed a `manifest` with content hashes, config SHA-256, signal-cache/input hashes, git commit + dirty source-tree hash, costs, split and environment; config values and absolute paths are never written.
 - [x] Walk-forward and holdout results documented, including failures. (Sections 9–10 of the performance report; every holdout gate failed and no setting was applied.)
-- [x] EA compiles clean; Strategy Tester report archived. (2026-11-28 compile: 0 errors, 0 warnings; recompiled 0/0 after the 2026-12-03 server→UTC session fix. Tester reports and caveats are in `docs/reports/`.)
+- [x] EA compiles clean; Strategy Tester report archived. (2026-11-28 compile: 0 errors, 0 warnings; recompiled 0/0 after the 2026-12-03 server→UTC session fix and the two-way reconciliation fix. Tester reports and caveats are in `docs/reports/`.)
 - [x] PAPER EA handshake and reconciliation verified. (2026-11-28/29: hello `XAUUSD`/`PERIOD_M15`/`mode=PAPER`/`dry_run=true`/`utc_offset=7200`; zero mismatches and unknown keys. Re-verified 2026-11-30 on the open market with the full `dry_run`/duplicate/reconnect lifecycle.)
 - [x] PAPER dry-run and open-market lifecycle verified; reconciliation matches. (2026-11-30: `ea_live_smoke.py --timeout 120` exited 0 with `ACK1 dry_run`, `ACK2 duplicate` 10025, bridge restart/reconnect and `mismatches: []`; `check` exited 0 with XAUUSD at 15 points; `run --dry-run --once` exited 0 with all four symbols flat and no orders.)
 - [x] EA survives a normal terminal launch and startup reconnects. (2026-12-01: `chart82.chr` in the `Default` profile plus `order.wnd` loads the M15 PAPER EA without `/config`; the expert block survives clean shutdowns. Warmup waits for `TERMINAL_CONNECTED` and then reports `utc_offset=7200`; three normal launches logged `TA init ... token=ok` and the expected `5272`. Compile 0/0.)
 - [x] Session clock aligned across EA, backtests and dashboard. (2026-12-03: `market/clock.py` detects/persists the server offset, infers the broker zone for DST-correct conversion, and rejects stale ticks; `MT5Client` returns UTC bars/quotes; `BarSeries.from_dataframe` subtracts the offset; the EA subtracts it in `Features.mqh`, `CurrentSession()`/`CurrentDayId()` and `TradeManager::SessionForTime()`. Research CSV/signal caches were migrated exactly once; the study rerun kept the **NO CHANGE** verdict and `config.json` is untouched. Live 14:00 UTC bar now logs `overlap` instead of `newyork`.)
-- [ ] Demo live verified; reconciliation matches. (Requires an open position and the demo live execution path; the PAPER lifecycle above did not send real orders.)
+- [x] Demo live verified; reconciliation matches. (2026-12-03 supervised demo drill: one 0.01-lot XAUUSD BUY at 3762.70 with SL 3760.13/TP 3773.13, ticket 59652569715. reconcile 1 and post-bridge-restart reconcile 2 both contained the ticket with `mismatches: []`; EA close returned retcode 10009; final reconcile was flat with zero mismatches and the account had 0 positions/0 orders. Scope: one order, no strategy promotion, `config.json` unchanged. A phantom Python ticket was detected as `missing_at_broker`; live `missing_in_python` needs a second order and is covered by a regression test.)
 - [x] Dashboard controls verified; live mode gated. (30 frontend tests and the production build pass; `POST /runner/start` rejects live mode with `live_disabled` and `ea.enabled` remains false.)
 - [x] No secrets in git history or logs. (`scripts/audit_secrets.py`: 0 credential hits and 0 sensitive tracked files across the full history, 2026-11-28/29.)
-- [x] Rollback instructions tested. (`docs/ROLLBACK.md`; config backup and guardian SQLite restore are covered by `tests/test_rollback.py`. The MT5 mid-trade drill remains open.)
-- [x] README and subsystem docs updated. (Performance report, roadmap, rollback runbook and README carry the 2026-11-28/29 evidence, the 2026-11-30 open-market PAPER lifecycle, the 2026-12-01 normal-launch persistence work, and the 2026-12-03 UTC session-clock fix with the unchanged **NO CHANGE** study verdict.)
+- [x] Rollback instructions tested. (`docs/ROLLBACK.md`; config backup and guardian SQLite restore are covered by `tests/test_rollback.py`. The 2026-12-03 demo drill stopped and restarted the Python bridge mid-trade while the EA kept SL/TP attached. A full terminal/EA restart with an open position remains open.)
+- [x] README and subsystem docs updated. (Performance report, roadmap, rollback runbook and README carry the 2026-11-28/29 evidence, the 2026-11-30 open-market PAPER lifecycle, the 2026-12-01 normal-launch persistence work, the 2026-12-03 UTC session-clock fix and demo open-position drill, and the unchanged **NO CHANGE** study verdict.)
 
 ---
 

@@ -155,12 +155,23 @@ The same pass also:
   subtracts the offset in features, `CurrentSession()`/`CurrentDayId()` and
   `TradeManager::SessionForTime()`. Research caches were migrated once with
   DST-aware conversion. The live 14:00 UTC bar now logs `overlap` instead of
-  `newyork`; compile 0/0; 317 Python tests green. The study was rerun without
+  `newyork`; compile 0/0; 321 Python tests green. The study was rerun without
   `--apply` and still returned **NO CHANGE**; `config.json` is untouched.
+- Demo open-position drill and two-way reconciliation (2026-12-03): one 0.01-lot
+  XAUUSD BUY (ticket 59652569715, SL 3760.13/TP 3773.13) opened on demo account
+  5057915388. Reconcile 1 and post-bridge-restart reconcile 2 both contained the
+  ticket with `mismatches: []`; the EA close returned retcode 10009; the final
+  reconcile was flat with zero mismatches and 0 positions/0 orders. A phantom
+  Python ticket was detected as `missing_at_broker`. The EA's one-sided
+  `SendReconcile` was fixed and compiles 0/0; the running instance picks it up on
+  the next reload. Live `missing_in_python` needs a second order and is covered
+  by a regression test.
 - `python scripts/audit_secrets.py`: **0 credential hits**, 0 sensitive tracked
   files across the full history.
 - Rollback drills cover config backup restore and guardian SQLite restore
-  (`tests/test_rollback.py`, runbook in `../ROLLBACK.md`).
+  (`tests/test_rollback.py`, runbook in `../ROLLBACK.md`), plus a 2026-12-03
+  demo drill that stopped/restarted the Python bridge mid-trade and flattened
+  through the EA.
 
 ## Gates still open
 
@@ -178,6 +189,8 @@ The same pass also:
   The handshake was re-verified on 2026-11-28/29; the WebRequest whitelist now
   persists across restarts. The open-market PAPER lifecycle passed on
   2026-11-30 (`ACK1 dry_run`, `ACK2 duplicate` 10025, bridge
-  restart/reconnect, zero mismatches). Still open: mid-trade kill/recovery
-  drills and demo live reconciliation with an open position.
+  restart/reconnect, zero mismatches). The 2026-12-03 demo drill opened and
+  reconciled a real position, restarted the Python bridge mid-trade, and
+  flattened through the EA. Still open: a full terminal/EA restart with an open
+  position and live `missing_in_python`.
 - Only after those pass should any engine be considered for live execution.

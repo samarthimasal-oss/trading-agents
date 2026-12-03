@@ -100,5 +100,34 @@ the funnel before considering any live mode.
 The config and guardian-state restore paths are covered by
 `tests/test_rollback.py` (2026-11-28): a patched config is restored byte-for-byte
 from `config.json.bak_pre_tune`, and a guardian lockout is restored from a
-copied `agents.sqlite`. The MT5/EA mid-trade rollback drill still requires the
-terminal and an attached `TradingAgentsEA`; it is not claimed as tested.
+copied `agents.sqlite`.
+
+On 2026-12-03 a supervised demo-only open-position drill exercised the
+Python-bridge side of a mid-trade rollback. The drill refused to run unless MT5
+reported a demo account and the EA reported `mode=PAPER`, `dry_run=true`; it
+left `config.json`, the strategy selection and the EA magic unchanged. Sequence:
+
+1. Account 5057915388 (`MetaQuotes-Demo`) flat at 100,142.95; XAUUSD
+   3764.98/3765.13 (15 pts).
+2. Halted new EA entries, then placed one 0.01-lot BUY at 3762.70 with SL
+   3760.13 and TP 3773.13 (ticket 59652569715).
+3. Reconciled: broker and EA state both had the ticket, zero mismatches/unknown
+   keys.
+4. Stopped the Python bridge while the EA stayed attached; restarted it; the EA
+   reconnected in ~6 s with the same PAPER/dry-run hello and magic (20261102).
+5. Reconciled again: same ticket, SL/TP intact, zero mismatches.
+6. Closed through the EA: `filled`, retcode `10009`
+   (`TRADE_RETCODE_DONE`), then reconciled flat (0 positions, 0 orders,
+   balance 100,143.08).
+
+Scope and limits: this proves a Python bridge restart mid-trade, EA
+reconnection/reconciliation, and EA-side close on a demo account. It does **not**
+prove a full terminal/EA restart with an open position, or live
+`missing_in_python` with a real position (that needs a second demo order and is
+covered by a regression test). The recompiled EA's two-way `SendReconcile` fix
+takes effect on the next EA reload/restart.
+
+A rollback during an open position should therefore still follow sections 1–5:
+stop/halt new entries, flatten through the EA or Risk Centre, verify flat, then
+restore state. Do not rely on a terminal restart to preserve an open position
+until that drill has been run.

@@ -243,7 +243,21 @@ Python sends its view; the EA returns broker truth.
  "unknown_keys":["..."],"server_time":1793633405}
 ```
 
-The EA also messages `position_update` after reconciliation.
+`positions` is Python's **complete** view for the EA's symbol/magic. It is not
+a delta. An explicit `[]` means "Python believes it is flat"; omitting the key
+(the EA's `{}` startup snapshot) means "no view", and mismatch checks are
+skipped. The EA reports both directions:
+
+| Kind | Meaning | Python action |
+|---|---|---|
+| `missing_in_python` | broker position absent from the request | adopt or investigate; alert |
+| `missing_at_broker` | requested ticket no longer at the broker | mark closed; fetch deal history |
+
+The Python bridge also derives both mismatch kinds from the request and the
+returned `broker_positions`, so the result stays correct even against an older
+EA. `position_update` and `reconcile_result` are full snapshots: Python
+replaces its cached position set with them, so a closed ticket cannot survive
+as a phantom position.
 
 ### `halt` / `resume` (Python → EA)
 
