@@ -1,7 +1,7 @@
 # Performance & reliability upgrade — measurement report
 
 **Date:** 2026-11-26<br>
-**Last updated:** 2026-12-04 (second supervised demo drill: MT5 restart with an open position, live `missing_in_python`, SL/TP survival, EA close and flat reconciliation; closed-ticket frame bug fixed and EA reloaded; 322 Python tests, 30 frontend tests, production build; study rerun remains **NO CHANGE**)<br>
+**Last updated:** 2026-12-04 (second supervised demo drill passed; closed-ticket frame bug fixed and EA reloaded; holdout replayed with 10.1M real XAUUSD ticks at 100% bar coverage, and tick spreads make the result more negative; 330 Python tests, 30 frontend tests, production build; study remains **NO CHANGE**)<br>
 **Branch:** `upgrade/performance-reliability`<br>
 **Scope:** XAUUSD-first signal reliability, broker-accurate sizing/execution,
 real-data funnel analytics, and a causal research backtest. No live promotion.
@@ -457,7 +457,7 @@ in PAPER/dry-run.
 
 | Check | Command | Result |
 |---|---|---|
-| Python suite | `python -m pytest` | **322 passed** on 2026-12-04 (321 previously, plus a redacted malformed-frame/connection-survival regression) |
+| Python suite | `python -m pytest` | **330 passed** on 2026-12-04 (322 previously, plus 8 tick-spread audit tests) |
 | Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **64% total**; risk/execution modules 67–94%, funnel service 93%; `main.py` 37% and `runner.py` 21% after the new guard/startup tests |
 | Frontend suite | `npm run test:run` (web/) | **30 passed** |
 | Frontend build | `npm run build` (web/) | **pass** (2,074 modules) |
@@ -716,14 +716,53 @@ unparsed frames.
 
 Both live reconciliation directions (`missing_at_broker` and
 `missing_in_python`) and a full terminal/EA restart with an open position are
-now exercised in PAPER. Real-tick/variable-spread data remains the open
-validation item.
+now exercised in PAPER.
+
+### Real-tick holdout validation (2026-12-04)
+
+The remaining validation gap was real tick data with variable spread and
+commission. `scripts/tick_spread_audit.py` reads the study holdout
+(2026-09-25 00:30 → 2026-10-26 17:45 UTC, 1,918 M15 bars), fetches
+**10,091,114 XAUUSD ticks** from MT5 (100% bar coverage, no missing chunks),
+converts each UTC bar to its server-time M15 slot (Europe/Athens, DST-aware)
+and aggregates per-bar median, mean, p90, p99, max, first/last and
+time-weighted spread. It then replays the live baseline with each spread
+source while keeping the study's $7/lot round-turn commission, 2-point
+slippage and 20-point floor.
+
+| Spread source | Trades | Net P/L | PF | Expectancy | Max DD |
+|---|---:|---:|---:|---:|---:|
+| Recorded bar spread | 314 | −8,151.12 | 0.89 | −25.96 | 17,391.95 |
+| Tick median | 318 | −14,185.46 | 0.82 | −44.61 | 20,002.24 |
+| Tick time-weighted | 316 | −14,119.52 | 0.82 | −44.68 | 19,877.78 |
+| Tick bar-close | 319 | −14,601.65 | 0.82 | −45.77 | 20,061.46 |
+| Tick p90 | 320 | −18,092.81 | 0.78 | −56.54 | 22,907.78 |
+| Tick p99 | 323 | −27,227.64 | 0.67 | −84.30 | 30,677.35 |
+| Tick max (stress) | 330 | −39,557.38 | 0.55 | −119.87 | 41,460.42 |
+
+The recorded bar spread (median 10, p90 17, max 43 points) is not a typical
+spread: per-bar tick medians (median 37, p90 52) differ by about 27 points and
+correlate only 0.52 with the recorded field. The 80-point live gate would have
+blocked only 0.16% of bars at the tick median and 1.25% at p90, so the
+median/p90 replays are representative; the max scenario is an upper bound
+(22 bars contained >1,000-point rollover spikes, up to 8,966 points). Every
+tick scenario is more negative than the recorded replay, so the XAUUSD primary
+gate fails more strongly and the verdict remains **NO CHANGE**. No config or
+strategy was changed.
+
+This is a per-bar variable-spread validation, not a tick-by-tick fill engine:
+SL/TP still use bar OHLC with the existing conservative rules. Train and
+validation months predate the broker's August 2026 tick retention, so only the
+holdout is tick-validated. The EA Strategy Tester reports still use OHLC/M1
+ticks and zero commission; they remain implementation evidence, not edge
+evidence.
 
 ### Still open (requires additional tooling)
 
-* Real tick data with variable spread and realistic commission has not yet been
-  acquired; the archived tester runs use OHLC/M1-derived ticks and zero
-  commission.
+* The Python holdout is now tick-validated, but the EA Strategy Tester reports
+  still use OHLC/M1-derived ticks and zero commission. Train/validation months
+  predate the broker's August 2026 tick retention, so only the holdout has real
+  ticks.
 * Total coverage is 64%; `runner.py` (21%) and `main.py` (37%) are still
   exercised mainly by the live/CLI paths. The new tests cover the `check`
   quote guards, loopback-only bridge/dashboard binds, runner symbol

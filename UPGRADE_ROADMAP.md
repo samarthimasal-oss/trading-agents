@@ -379,8 +379,16 @@ through the EA (retcode 10009), and the account finished flat at 100,139.60.
 The drill found a post-close `BuildSnapshot()` comma bug (`"positions":[,{...}]`);
 it was fixed, `TASocket::SendLine()` was hardened against short sends, and the
 EA was recompiled 0/0 and reloaded with clean smoke/raw checks.
-Still open before this phase exits: real-tick/variable-spread/commission tester
-data.
+The Python holdout is now tick-validated: on 2026-12-04
+`scripts/tick_spread_audit.py` replayed all 1,918 holdout bars with 10,091,114
+real XAUUSD ticks (100% coverage), variable per-bar spread, $7/lot round-turn
+commission, 2-point slippage and a 20-point floor. Every tick scenario was more
+negative than the recorded-spread replay (tick median −$14,185.46/PF 0.82, p90
+−$18,092.81/PF 0.78, max −$39,557.38/PF 0.55 versus −$8,151.12/PF 0.89), so the
+XAUUSD gate fails more strongly and the verdict stays **NO CHANGE**. Still open:
+the EA Strategy Tester reports use OHLC/M1-derived ticks and zero commission,
+and train/validation months predate the broker's August 2026 tick retention, so
+only the holdout can be tick-validated.
 The Phase 2 walk-forward/holdout gate is complete and **FAILED**; it does not
 block the PAPER EA smoke work, but it blocks any live promotion.
 
@@ -663,7 +671,7 @@ A strategy/config/model change is promoted only if:
 #### Release checklist
 
 - [x] `python main.py check` passes; XAUUSD valid; invalid symbols quarantined. (2026-11-28: exit 0 on the demo account; all four configured symbols valid. The same day's dry-run rejected XAUUSD with `quote quarantined: spread 262pts > 80pts`, exercising the invalid-quote path. On 2026-11-29 the closed market made `check` exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD, GBPUSD and USDJPY were valid.)
-- [x] `pytest` green; coverage reported for critical modules. (322 tests green on 2026-12-04: the 302-test release set, 15 server-clock/session-parity tests, 4 two-way reconciliation/coalescing regressions, and a malformed-frame redaction/connection-survival regression. Coverage on the 302-test run: 64% total; `api/services/funnel_service.py` 93%, `api/routers/control.py` 91%, `execution/guardian.py` 84%, `execution/ea_protocol.py` 83%, `execution/ea_client.py` 77%, `execution/executor.py` 67%. New tests cover the `check` quote guards, loopback-only binds, runner symbol resolution, the Kronos cache restart path, offset detection/persistence, DST conversion, bar/quote conversion, live-fetch and one-time cache migration, EA/Python session thresholds, both reconcile mismatch directions, stale-snapshot replacement, hello/frame coalescing, and token-redacted rejection logging.)
+- [x] `pytest` green; coverage reported for critical modules. (330 tests green on 2026-12-04: the 302-test release set, 15 server-clock/session-parity tests, 4 two-way reconciliation/coalescing regressions, a malformed-frame redaction/connection-survival regression, and 8 tick-spread aggregation/alignment tests. Coverage on the 302-test run: 64% total; `api/services/funnel_service.py` 93%, `api/routers/control.py` 91%, `execution/guardian.py` 84%, `execution/ea_protocol.py` 83%, `execution/ea_client.py` 77%, `execution/executor.py` 67%. New tests cover the `check` quote guards, loopback-only binds, runner symbol resolution, the Kronos cache restart path, offset detection/persistence, DST conversion, bar/quote conversion, live-fetch and one-time cache migration, EA/Python session thresholds, both reconcile mismatch directions, stale-snapshot replacement, hello/frame coalescing, and token-redacted rejection logging.)
 - [x] Backtest report reproducible from a manifest (data hash, config hash, code hash). Reports from `research/backtest.py`, `research/tune.py` and `research/measure_upgrade.py` embed a `manifest` with content hashes, config SHA-256, signal-cache/input hashes, git commit + dirty source-tree hash, costs, split and environment; config values and absolute paths are never written.
 - [x] Walk-forward and holdout results documented, including failures. (Sections 9–10 of the performance report; every holdout gate failed and no setting was applied.)
 - [x] EA compiles clean; Strategy Tester report archived. (2026-11-28 compile: 0 errors, 0 warnings; recompiled 0/0 after the 2026-12-03 server→UTC session fix and two-way reconciliation fix, then 0/0 on 2026-12-04 after the closed-ticket comma fix and short-send hardening. Tester reports and caveats are in `docs/reports/`.)

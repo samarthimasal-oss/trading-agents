@@ -120,7 +120,7 @@ The same pass also:
 
 ## Release checks (2026-11-28/30, updated 2026-12-04)
 
-- `python -m pytest`: **322 passed** on 2026-12-04 (321 before the malformed-frame redaction/connection-survival regression).
+- `python -m pytest`: **330 passed** on 2026-12-04 (322 before the eight tick-spread audit tests).
 - Coverage: **64% total**; risk/execution modules 67–94%, funnel service 93%.
   `runner.py` is 21% and `main.py` 37% after new guard/startup tests.
 - `npm run test:run` (web/): **30 passed**; `npm run build`: **pass**.
@@ -194,7 +194,18 @@ The same pass also:
   on this evidence.
 - Monte Carlo / parameter-stability checks: **completed in the same run**;
   median bootstrap negative and 1/10 variants positive.
-- Real tick data with variable spread and realistic commission.
+- Real tick data with variable spread and realistic commission: **completed for
+  the Python holdout on 2026-12-04**. `scripts/tick_spread_audit.py` replayed
+  the 1,918-bar holdout with 10,091,114 XAUUSD ticks (100% coverage) at the
+  study's $7/lot commission, 2-point slippage and 20-point floor. Recorded bar
+  spread understated the tick median by about 27 points (10 vs 37), and every
+  tick scenario was more negative: tick median −$14,185.46 (PF 0.82), p90
+  −$18,092.81 (PF 0.78), p99 −$27,227.64 (PF 0.67), max −$39,557.38 (PF 0.55)
+  versus the recorded-spread baseline −$8,151.12 (PF 0.89). The primary-symbol
+  gate fails more strongly, so the verdict remains **NO CHANGE**.
+  Remaining limit: the EA Strategy Tester reports still use OHLC/M1-derived
+  ticks and zero commission, and train/validation months predate the broker's
+  August 2026 tick retention, so only the holdout has real ticks.
 - Python↔EA demo verification: **passed on 2026-11-11** — `hello`, PAPER
   `dry_run` ack, EA-side duplicate rejection, bridge restart/reconnect and
   zero-mismatch reconciliation. Evidence:

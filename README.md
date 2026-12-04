@@ -57,7 +57,10 @@ labelled costs, all four symbols are negative (aggregate -$169,409, PF 0.75),
 so nothing is promoted. A follow-up cost-aware train/validation/holdout study
 of 119 challengers also failed every profit gate on the untouched holdout, and
 its aggregate winner worsened XAUUSD, so the tuner now also gates on the
-primary symbol; `config.json` was not changed. Research reports now embed
+primary symbol; `config.json` was not changed. The holdout was then replayed
+with 10.1M real XAUUSD ticks (100% bar coverage) and variable per-bar spread;
+every tick scenario was more negative than the recorded-spread replay, so the
+primary-symbol gate fails more strongly. Research reports now embed
 data/config/code manifests for reproducibility. Full numbers and caveats:
 [`docs/reports/upgrade-performance-reliability.md`](docs/reports/upgrade-performance-reliability.md).
 
@@ -478,7 +481,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (322 tests)
+python -m pytest                           # regression suite (330 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -503,10 +506,11 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits). On 2026-12-04 the suite stands at 322 tests, including 15
+hits). On 2026-12-04 the suite stands at 330 tests, including 15
 server-clock/session parity tests, 4 two-way reconciliation/coalescing
-regressions, and a malformed-frame redaction/connection-survival regression; the
-frontend suite (30) and production build still pass.
+regressions, a malformed-frame redaction/connection-survival regression, and 8
+tick-spread aggregation/alignment tests; the frontend suite (30) and production
+build still pass.
 
 On Monday 2026-11-30, with the market open, the PAPER lifecycle passed:
 `ea_live_smoke.py --timeout 120` returned `ACK1 dry_run`, `ACK2 duplicate`
