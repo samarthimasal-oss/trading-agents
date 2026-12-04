@@ -128,6 +128,33 @@ def test_hello_coalesced_with_snapshot_keeps_the_snapshot(bridge):
         sock.close()
 
 
+def test_malformed_frame_is_logged_redacted_and_connection_survives(bridge, caplog):
+    sock = socket.create_connection(("127.0.0.1", bridge.bound_port), timeout=5.0)
+    try:
+        hello = make_envelope("hello", {
+            "role": "ea", "version": "1.0.0", "account": 5057915388,
+            "symbol": "XAUUSD", "mode": "PAPER", "dry_run": True,
+        }, TOKEN, 1)
+        sock.sendall(hello.to_bytes())
+        assert bridge.wait_connected(2.0)
+        # Invalid JSON that still contains the shared token: the warning must
+        # identify the rejection without leaking the token into the log.
+        sock.sendall(
+            b'{"v":1,"type":"heartbeat","token":"' + TOKEN.encode() +
+            b'","payload":}\n')
+        deadline = time.time() + 2.0
+        while time.time() < deadline and not any(
+                "EA frame rejected" in record.getMessage()
+                for record in caplog.records):
+            time.sleep(0.02)
+        messages = "\n".join(record.getMessage() for record in caplog.records)
+        assert "EA frame rejected" in messages
+        assert TOKEN not in messages
+        assert bridge.connected
+    finally:
+        sock.close()
+
+
 def test_send_intent_receives_ack_and_caches_duplicate(bridge, ea):
     sent = {}
 

@@ -109,10 +109,24 @@ public:
       int length = StringToCharArray(data, buffer, 0, WHOLE_ARRAY, CP_UTF8) - 1;
       if(length <= 0)
          return false;
-      if(!SocketSend(m_socket, buffer, (uint)length))
+      // SocketSend may write fewer bytes than requested. Treating any
+      // non-zero return as a complete frame would truncate the JSON line and
+      // make the peer reject it, so keep sending the remainder until done.
+      int offset = 0;
+      while(offset < length)
       {
-         PrintFormat("EA socket send failed: %d", GetLastError());
-         return false;
+         int remaining = length - offset;
+         uchar chunk[];
+         ArrayResize(chunk, remaining);
+         ArrayCopy(chunk, buffer, 0, offset, remaining);
+         int sent = SocketSend(m_socket, chunk, (uint)remaining);
+         if(sent <= 0)
+         {
+            PrintFormat("EA socket send failed after %d/%d bytes: %d",
+                        offset, length, GetLastError());
+            return false;
+         }
+         offset += sent;
       }
       return true;
    }

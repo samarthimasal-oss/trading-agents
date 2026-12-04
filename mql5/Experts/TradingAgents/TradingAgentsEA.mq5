@@ -242,11 +242,18 @@ bool BuildSnapshot(string &payload)
    if(length < 2 || StringSubstr(payload, length - 2, 2) != "]}")
       return true;
    payload = StringSubstr(payload, 0, length - 2);
+   // The live positions array may be empty (account just went flat); in that
+   // case the first closed record must not start with a comma.
+   bool needs_comma = (StringLen(payload) > 0 &&
+                       StringGetCharacter(payload, StringLen(payload) - 1) != '[');
    for(int i = 0; i < g_closed_count; i++)
    {
+      if(needs_comma)
+         payload += ",";
       payload += StringFormat(
-         ",{\"ticket\":%I64d,\"symbol\":\"%s\",\"status\":\"closed\"}",
+         "{\"ticket\":%I64d,\"symbol\":\"%s\",\"status\":\"closed\"}",
          (long)g_closed_queue[i], TA_JsonEscape(g_cfg.symbol));
+      needs_comma = true;
    }
    payload += "]}";
    return true;

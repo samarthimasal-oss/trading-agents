@@ -1,7 +1,7 @@
 # Performance & reliability upgrade — measurement report
 
 **Date:** 2026-11-26<br>
-**Last updated:** 2026-12-03 (UTC session-clock fix and supervised demo open-position drill verified live; two-way reconciliation fixed, EA reloaded and checked raw; 321 Python tests, 30 frontend tests, production build; study rerun remains **NO CHANGE**)<br>
+**Last updated:** 2026-12-04 (second supervised demo drill: MT5 restart with an open position, live `missing_in_python`, SL/TP survival, EA close and flat reconciliation; closed-ticket frame bug fixed and EA reloaded; 322 Python tests, 30 frontend tests, production build; study rerun remains **NO CHANGE**)<br>
 **Branch:** `upgrade/performance-reliability`<br>
 **Scope:** XAUUSD-first signal reliability, broker-accurate sizing/execution,
 real-data funnel analytics, and a causal research backtest. No live promotion.
@@ -449,25 +449,27 @@ for parameter changes.
   cost-aware exits measured through the live funnel, not another promotion
   attempt.
 
-## 12. Release verification (2026-11-28/29, updated 2026-12-03)
+## 12. Release verification (2026-11-28/29, updated 2026-12-04)
 
 All checks below were run on this branch. MT5 was connected to the demo account
-(login 5057915388, equity 100,142.95) and the system stayed in PAPER/dry-run.
+(login 5057915388, equity 100,139.60 at the final check) and the system stayed
+in PAPER/dry-run.
 
 | Check | Command | Result |
 |---|---|---|
-| Python suite | `python -m pytest` | **321 passed** on 2026-12-03 (302 previously, plus 15 server-clock/session-parity tests and 4 reconciliation/coalescing regressions) |
+| Python suite | `python -m pytest` | **322 passed** on 2026-12-04 (321 previously, plus a redacted malformed-frame/connection-survival regression) |
 | Coverage | `python -m pytest --cov=core --cov=execution --cov=research --cov=api --cov=runner --cov=main` | **64% total**; risk/execution modules 67–94%, funnel service 93%; `main.py` 37% and `runner.py` 21% after the new guard/startup tests |
 | Frontend suite | `npm run test:run` (web/) | **30 passed** |
 | Frontend build | `npm run build` (web/) | **pass** (2,074 modules) |
 | Secret audit | `python scripts/audit_secrets.py` | **0 credential hits**, 0 sensitive tracked files across full history |
 | Rollback drills | `pytest tests/test_rollback.py` | config backup and guardian SQLite restore pass |
-| EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the server→UTC session fix and the two-way reconciliation fix (recompiled 2026-12-03) |
-| EA PAPER handshake | `scripts/ea_live_smoke.py` + bridge | hello: account 5057915388, XAUUSD, PERIOD_M15, `mode=PAPER`, `dry_run=true`, `utc_offset_seconds=7200`; reconcile: **0 mismatches, 0 unknown keys**. 2026-11-30 open market: `ACK1 dry_run`, `ACK2 duplicate` 10025, bridge2 reconnect, same zero-mismatch reconcile. Re-passed after the 2026-12-03 EA reload |
-| EA two-way reconcile (raw) | raw loopback harness | EA restart 21:44:36 loaded the recompiled binary; `{}` bootstrap → `[]`; phantom ticket 999999999 → `missing_at_broker`; explicit `[]` → `[]` |
-| Demo open position | one-off supervised drill | 0.01 XAUUSD ticket 59652569715; SL/TP attached; bridge restarted mid-trade; EA close retcode 10009; flat with zero mismatches |
+| EA compile | `scripts\install_ea.ps1 -Compile` | **0 errors, 0 warnings** after the server→UTC session fix, the two-way reconciliation fix, the closed-ticket comma fix and the short-send hardening (recompiled 2026-12-04) |
+| EA PAPER handshake | `scripts/ea_live_smoke.py` + bridge | hello: account 5057915388, XAUUSD, PERIOD_M15, `mode=PAPER`, `dry_run=true`, `utc_offset_seconds=7200`; reconcile: **0 mismatches, 0 unknown keys**. 2026-11-30 open market: `ACK1 dry_run`, `ACK2 duplicate` 10025, bridge2 reconnect, same zero-mismatch reconcile. Re-passed after the 2026-12-04 EA reload |
+| EA two-way reconcile (raw) | raw loopback harness | 2026-12-04 after the comma fix: `{}` bootstrap → `[]`; phantom ticket 999999999 → `missing_at_broker`; explicit `[]` → `[]` |
+| Demo open position (bridge restart) | one-off supervised drill | 0.01 XAUUSD ticket 59652569715; SL/TP attached; bridge restarted mid-trade; EA close retcode 10009; flat with zero mismatches |
+| Demo open position (terminal restart) | one-off supervised drill | 0.01 XAUUSD ticket 59672931006; MT5 restarted with the position open; EA reattached; raw `missing_in_python` with SL 3720.17/TP 3733.17; EA close retcode 10009; flat at 100,139.60; zero rejected frames |
 | EA bridge | `python main.py ea-server --seconds 10` | bound `127.0.0.1:8765`, stopped cleanly, exit 0; `ea.enabled=false` |
-| MT5 check | `python main.py check` | 2026-11-28: exit 0; demo account; all four symbols valid. 2026-11-29 closed market: exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD/GBPUSD/USDJPY valid. 2026-11-30 open market: exit 0; XAUUSD 15 pts, EURUSD/GBPUSD/USDJPY 3/4/5 pts |
+| MT5 check | `python main.py check` | 2026-11-28: exit 0; demo account; all four symbols valid. 2026-11-29 closed market: exit 1 only because XAUUSD was quarantined at 262 pts; EURUSD/GBPUSD/USDJPY valid. 2026-11-30 open market: exit 0; XAUUSD 15 pts, EURUSD/GBPUSD/USDJPY 3/4/5 pts. 2026-12-04 after the final drill: exit 0, equity 100,139.60, XAUUSD 15 pts |
 | Bounded dry-run | `python main.py run --dry-run --once` | exit 0; 16 funnel rows; no orders sent |
 | Dry-run with EA attached | `python main.py run --dry-run --once` | exit 0; XAUUSD quarantined; EURUSD no consensus; GBPUSD/USDJPY dry-run plans; no orders |
 | Open-market dry-run | `python main.py run --dry-run --once` | 2026-11-30: exit 0; XAUUSD/EURUSD/GBPUSD/USDJPY all `flat` (no consensus); no orders; account flat |
@@ -680,16 +682,45 @@ Python bridge's synthesis:
 The full PAPER smoke then passed again on the reloaded binary (`ACK1 dry_run`,
 `ACK2 duplicate` 10025, bridge2 reconnect, zero mismatches).
 
-Limits: a live `missing_in_python` case (a broker position absent from Python's
-view) still needs a second demo order, so it is covered by the regression test;
-the EA's `missing_at_broker` and no-view/flat cases are verified live. A full
-terminal/EA restart with an **open** position and real-tick/variable-spread data
-remain open.
+### Second drill: full terminal restart with an open position (2026-12-04)
+
+The second approved demo-only drill closed the remaining live gate. One
+0.01-lot XAUUSD position was opened, then the Python bridge and MT5 were stopped
+while it was open. A raw loopback server started on 8765, MT5 was restarted
+gracefully, and the reattached EA was asked for reconciliation with an explicit
+empty Python view. The account started flat at 100,137.61 and the quote was
+3724.90/3725.05 (15 pts).
+
+| Step | Evidence |
+|---|---|
+| Open | BUY 0.01 XAUUSD at 3725.11, SL 3720.17, TP 3733.17; ticket 59672931006 |
+| Reconcile 1 | Ticket present in broker and Python views; `mismatches: []`, `unknown_keys: []` |
+| Restart mid-trade | Bridge stopped, then MT5 closed gracefully with the position open; broker-side SL/TP remained attached |
+| EA reattach | MT5 restarted; EA hello at 20:08:09 reported `mode=PAPER`, `dry_run=true`, magic `20261102`, `utc_offset=7200`, `terminal_build=6369` |
+| Raw `missing_in_python` | Explicit `positions=[]` request returned `{"kind":"missing_in_python","ticket":59672931006}`; the position row retained `SL=3720.17`, `TP=3733.17` |
+| Bridge reconnect | Bridge restarted; hello2 matched the same account/magic/mode; reconcile 2 returned `mismatches: []`, `unknown_keys: []` |
+| Close through the EA | `filled`, retcode `10009` (`TRADE_RETCODE_DONE`), message “close request accepted” |
+| Reconcile 3 | `broker_positions: []`, `mismatches: []`; account flat, 0 positions, 0 orders; balance 100,139.60 |
+
+The drill also exposed a real post-close defect. When the EA closed a position
+and the live positions array was empty, `BuildSnapshot()` appended the queued
+closed ticket with a leading comma, emitting `"positions":[,{...}]`. The bridge
+rejected that one frame and recovered, but the snapshot was invalid JSON.
+`BuildSnapshot()` now inserts the comma only when the array already has an
+element. `TASocket::SendLine()` was also hardened to loop on a short
+`SocketSend()` rather than treating any non-zero return as a complete frame,
+and the bridge logs a token-redacted prefix for any rejected frame. The EA was
+recompiled **0 errors, 0 warnings**, reloaded, and the PAPER smoke and raw
+two-way harness were re-run; the final drill produced zero rejected or
+unparsed frames.
+
+Both live reconciliation directions (`missing_at_broker` and
+`missing_in_python`) and a full terminal/EA restart with an open position are
+now exercised in PAPER. Real-tick/variable-spread data remains the open
+validation item.
 
 ### Still open (requires additional tooling)
 
-* A full terminal/EA restart with an **open** position, and a live
-  `missing_in_python` case (needs a second demo order), are not exercised.
 * Real tick data with variable spread and realistic commission has not yet been
   acquired; the archived tester runs use OHLC/M1-derived ticks and zero
   commission.

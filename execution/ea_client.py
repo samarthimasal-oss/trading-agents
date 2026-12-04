@@ -561,7 +561,9 @@ class EAOrderBridge:
             self._safe_send("reject", {"reason": str(exc), "id": ""})
             return
         except (ProtocolError, AuthenticationError) as exc:
-            self.log.warning("EA frame rejected: %s", exc)
+            text = line.decode("utf-8", "replace")
+            self.log.warning("EA frame rejected: %s | %s",
+                             exc, redact(text, self.token)[:160])
             return
 
         if envelope.seq <= conn.peer_seq:

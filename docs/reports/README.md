@@ -118,9 +118,9 @@ The same pass also:
 3. Run `terminal64.exe /config:<ini>` with the dates/model above.
 4. Read `%APPDATA%\MetaQuotes\Terminal\Common\Files\TradingAgents\`.
 
-## Release checks (2026-11-28/30)
+## Release checks (2026-11-28/30, updated 2026-12-04)
 
-- `python -m pytest`: **302 passed** (277 regression + 12 smoke-classification + 13 CLI/startup guard tests).
+- `python -m pytest`: **322 passed** on 2026-12-04 (321 before the malformed-frame redaction/connection-survival regression).
 - Coverage: **64% total**; risk/execution modules 67–94%, funnel service 93%.
   `runner.py` is 21% and `main.py` 37% after new guard/startup tests.
 - `npm run test:run` (web/): **30 passed**; `npm run build`: **pass**.
@@ -139,7 +139,8 @@ The same pass also:
   `mismatches: []`. `check` exited 0; the `--once` dry-run was flat on all four
   symbols and sent no orders.
 - `scripts\install_ea.ps1 -Compile`: **0 errors, 0 warnings** after the
-  UTC-offset fix. The bridge binds and stops cleanly with
+  UTC-offset fix, the two-way reconciliation fix, the closed-ticket comma fix and
+  the short-send hardening (2026-12-04). The bridge binds and stops cleanly with
   `ea-server --seconds 10`.
 - PAPER EA handshake: `XAUUSD`, `PERIOD_M15`, `mode=PAPER`, `dry_run=true`,
   `utc_offset_seconds=7200`; reconciliation returned zero mismatches and zero
@@ -155,7 +156,7 @@ The same pass also:
   subtracts the offset in features, `CurrentSession()`/`CurrentDayId()` and
   `TradeManager::SessionForTime()`. Research caches were migrated once with
   DST-aware conversion. The live 14:00 UTC bar now logs `overlap` instead of
-  `newyork`; compile 0/0; 321 Python tests green. The study was rerun without
+  `newyork`; compile 0/0; 322 Python tests green. The study was rerun without
   `--apply` and still returned **NO CHANGE**; `config.json` is untouched.
 - Demo open-position drill and two-way reconciliation (2026-12-03): one 0.01-lot
   XAUUSD BUY (ticket 59652569715, SL 3760.13/TP 3773.13) opened on demo account
@@ -166,14 +167,24 @@ The same pass also:
   `SendReconcile` was fixed, compiled 0/0, and reloaded by a graceful terminal
   restart; a raw harness then confirmed the EA's own `{}`→`[]`, phantom→
   `missing_at_broker`, and explicit-flat→`[]`, and the PAPER smoke passed again.
-  Live `missing_in_python` needs a second order and is covered by a regression
-  test.
+- Second demo drill, terminal restart with an open position (2026-12-04): one
+  0.01-lot XAUUSD BUY (ticket 59672931006, SL 3720.17/TP 3733.17) opened on demo
+  account 5057915388. The bridge and MT5 were stopped with the position open;
+  after restarting MT5, the reattached PAPER EA reported `missing_in_python` for
+  the ticket with SL/TP intact. The bridge reconnected, reconciled cleanly, and
+  the EA close returned retcode 10009; final reconcile was flat at 100,139.60
+  with 0 positions/0 orders and zero rejected frames. The drill found and fixed
+  a post-close `BuildSnapshot()` comma bug (`"positions":[,{...}]`), hardened
+  `TASocket::SendLine()` against short sends, and recompiled 0/0; smoke and raw
+  checks re-passed.
 - `python scripts/audit_secrets.py`: **0 credential hits**, 0 sensitive tracked
   files across the full history.
 - Rollback drills cover config backup restore and guardian SQLite restore
   (`tests/test_rollback.py`, runbook in `../ROLLBACK.md`), plus a 2026-12-03
-  demo drill that stopped/restarted the Python bridge mid-trade and flattened
-  through the EA.
+  demo drill that stopped/restarted the Python bridge mid-trade and a 2026-12-04
+  drill that stopped MT5 itself with the position open, verified the EA
+  reattached with SL/TP and reported `missing_in_python`, and flattened through
+  the EA.
 
 ## Gates still open
 
@@ -193,6 +204,9 @@ The same pass also:
   2026-11-30 (`ACK1 dry_run`, `ACK2 duplicate` 10025, bridge
   restart/reconnect, zero mismatches). The 2026-12-03 demo drill opened and
   reconciled a real position, restarted the Python bridge mid-trade, and
-  flattened through the EA. Still open: a full terminal/EA restart with an open
-  position and live `missing_in_python`.
+  flattened through the EA. The 2026-12-04 drill restarted MT5 itself with the
+  position open and verified live `missing_in_python` with SL/TP intact, then
+  reconciled and closed through the EA. Both live mismatch directions and both
+  restart paths are now exercised; see
+  [`upgrade-performance-reliability.md`](upgrade-performance-reliability.md).
 - Only after those pass should any engine be considered for live execution.

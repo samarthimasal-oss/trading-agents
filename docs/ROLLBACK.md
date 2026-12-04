@@ -120,15 +120,37 @@ left `config.json`, the strategy selection and the EA magic unchanged. Sequence:
    (`TRADE_RETCODE_DONE`), then reconciled flat (0 positions, 0 orders,
    balance 100,143.08).
 
-Scope and limits: this proves a Python bridge restart mid-trade, EA
-reconnection/reconciliation, and EA-side close on a demo account. It does **not**
-prove a full terminal/EA restart with an open position, or live
-`missing_in_python` with a real position (that needs a second demo order and is
-covered by a regression test). The recompiled two-way `SendReconcile` was
-activated by a graceful terminal restart while flat; a raw loopback harness
-confirmed the EA's own bootstrap/flat `[]` and phantom `missing_at_broker`.
+On 2026-12-04 a second supervised drill exercised the full terminal-restart
+path and the live `missing_in_python` case:
 
-A rollback during an open position should therefore still follow sections 1–5:
-stop/halt new entries, flatten through the EA or Risk Centre, verify flat, then
-restore state. Do not rely on a terminal restart to preserve an open position
-until that drill has been run.
+1. Account flat at 100,137.61; XAUUSD 3724.90/3725.05 (15 pts). Halted new EA
+   entries and placed one 0.01-lot BUY at 3725.11 with SL 3720.17 and TP
+   3733.17 (ticket 59672931006); reconciliation was clean.
+2. Stopped the Python bridge, then closed MT5 gracefully **with the position
+   open**; the broker-side SL/TP stayed attached.
+3. Started a raw loopback server on 8765 and restarted MT5. The EA reattached
+   with `mode=PAPER`, `dry_run=true`, magic `20261102`, `utc_offset=7200`,
+   `terminal_build=6369`. An explicit empty Python view made the EA report
+   `missing_in_python` for ticket 59672931006, with SL 3720.17 and TP 3733.17
+   intact.
+4. Restarted the bridge; hello2 matched the same account/magic/mode and
+   reconcile 2 returned zero mismatches. Closed through the EA (`filled`,
+   retcode `10009`), reconciled flat (0 positions, 0 orders, balance
+   100,139.60), and resumed entries.
+
+The final run had zero rejected or unparsed frames. The drill found and fixed a
+post-close snapshot defect: with no live positions, `BuildSnapshot()` emitted
+`"positions":[,{...}]` when appending a queued closed ticket. The comma logic
+was corrected, `TASocket::SendLine()` was hardened against short sends, the EA
+was recompiled 0/0 and reloaded, and smoke/raw checks passed again.
+
+Scope and limits: together the two drills prove Python-bridge and full
+terminal/EA restarts with an open position, both reconciliation directions,
+SL/TP survival, and EA-side close on a demo account. Real tick data with
+variable spread and commission remains the open validation item.
+
+A rollback during an open position can now rely on broker SL/TP surviving a
+terminal restart, but still follows sections 1–5: halt new entries, flatten
+through the EA or Risk Centre, verify flat, then restore state. On restart the
+EA adopts the existing broker position before reconciling; verify the hello
+magic and the flat reconciliation before resuming.

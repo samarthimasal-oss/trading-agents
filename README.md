@@ -478,7 +478,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (321 tests)
+python -m pytest                           # regression suite (322 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -503,9 +503,10 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits). On 2026-12-03 the suite grew to 321 tests with 15 server-clock/session
-parity tests and 4 two-way reconciliation/coalescing regressions; the frontend
-suite (30) and production build still pass.
+hits). On 2026-12-04 the suite stands at 322 tests, including 15
+server-clock/session parity tests, 4 two-way reconciliation/coalescing
+regressions, and a malformed-frame redaction/connection-survival regression; the
+frontend suite (30) and production build still pass.
 
 On Monday 2026-11-30, with the market open, the PAPER lifecycle passed:
 `ea_live_smoke.py --timeout 120` returned `ACK1 dry_run`, `ACK2 duplicate`
@@ -519,11 +520,21 @@ bridge while the EA stayed attached, reconciled again, closed through the EA
 (retcode 10009), and confirmed the account flat with zero mismatches. The EA was
 then reloaded by a graceful terminal restart and checked with a raw loopback
 harness: the `{}` bootstrap snapshot returns `[]`, a phantom Python ticket
-returns `missing_at_broker`, and an explicit flat view returns `[]`. The full
-PAPER smoke passed again on the reloaded binary. The reverse live case
-(`missing_in_python` with a real broker position) needs a second demo order and
-is covered by a regression test instead. The EA remains on XAUUSD M15 in PAPER,
-the hello reports `utc_offset=7200`, and the system remains PAPER/dry-run.
+returns `missing_at_broker`, and an explicit flat view returns `[]`.
+
+On 2026-12-04 a second supervised demo drill closed the remaining live gate:
+one 0.01-lot XAUUSD position (ticket 59672931006, entry 3725.11, SL 3720.17,
+TP 3733.17) was opened, then the bridge and MT5 were stopped while it was open.
+MT5 was restarted; the EA reattached in PAPER/dry-run with the same magic
+20261102 and, given an explicit empty Python view, reported
+`missing_in_python` for the ticket with SL/TP intact. The bridge reconnected,
+reconciled cleanly, closed through the EA (retcode 10009), and the account
+finished flat at 100,139.60 with 0 positions/0 orders. The final run had no
+rejected or unparsed frames. The drill exposed a post-close `BuildSnapshot()`
+comma bug (`"positions":[,{...}]`), fixed before the final pass; short socket
+sends now loop to completion and malformed frames are logged with the token
+redacted. The EA was recompiled 0/0 and reloaded; it remains on XAUUSD M15 in
+PAPER, the hello reports `utc_offset=7200`, and the system remains PAPER/dry-run.
 
 Then:
 
