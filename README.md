@@ -181,3 +181,10 @@ and market gaps can all produce outcomes different from the backtest — and
 backtests cannot replay the live Kronos ensemble. This software is
 provided as-is, without warranty; **you** are responsible for every order
 it places on your account. Test on demo first.
+
+## 11. Change log
+
+- **2026-12-06** — LLM (Gemini) review removed. Decisions are now purely
+  quant + Kronos + deterministic risk sizing. Existing `config.json` files
+  may keep an unused `llm` section; it is ignored. Historical journal rows
+  keep their `llm_action` / `llm_comment` columns for audit.
