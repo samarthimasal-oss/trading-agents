@@ -66,16 +66,6 @@ class Consensus:
 
 
 @dataclass
-class LlmReview:
-    approved: bool = True
-    action: str = "approve"     # approve | veto | resize
-    size_multiplier: float = 1.0
-    comment: str = ""
-    used_llm: bool = False
-    error: str = ""
-
-
-@dataclass
 class TradePlan:
     """Final decision of the pipeline, consumed by the executor."""
     symbol: str
@@ -87,7 +77,6 @@ class TradePlan:
     atr: float = 0.0
     entry_hint: float = 0.0
     consensus: Consensus = field(default_factory=Consensus)
-    review: LlmReview = field(default_factory=LlmReview)
     reason: str = ""
     created_at: float = field(default_factory=time.time)
 
@@ -95,8 +84,7 @@ class TradePlan:
         return (
             f"{self.action.upper()} {self.symbol} vol={self.volume} sl={self.sl} "
             f"tp={self.tp} | consensus d={self.consensus.direction} s={self.consensus.strength:+.2f} "
-            f"c={self.consensus.confidence:.2f} | llm={self.review.action}"
-            f"{(' (' + self.review.error + ')') if self.review.error else ''} | {self.reason}"
+            f"c={self.consensus.confidence:.2f} | {self.reason}"
         )
 
     def to_dict(self) -> dict:

@@ -1,5 +1,5 @@
-"""The orchestrator: wires data -> quant agents -> LLM committee -> risk ->
-executor, runs the polling loop, and produces a per-cycle report.
+"""The orchestrator: wires data -> quant agents -> risk -> executor, runs the
+polling loop, and produces a per-cycle report.
 """
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import time
 
 from agents import quant
 from agents import kronos_agent
-from agents.llm_agent import LlmAgent
 from core import kronos_score
 from core.news_filter import NewsGuard
 from core.notifier import Notifier
@@ -34,7 +33,6 @@ class TradingAgentRunner:
 
         self.client = MT5Client(cfg["mt5"])
         self.risk = RiskAgent(cfg, self.client)
-        self.llm = LlmAgent(cfg["llm"])
         self.executor = Executor(
             self.client,
             magic=int(cfg["trading"]["magic"]),
@@ -250,7 +248,7 @@ class TradingAgentRunner:
             report["action"] = "blocked"
             report["why"] = (f"dead market: ATR {atr_now:.6f} is only "
                              f"{atr_ratio:.0%} of 96-bar median")
-            self._record(symbol, "blocked", None, consensus, None,
+            self._record(symbol, "blocked", None, consensus,
                          report["why"], False)
             return report
 
@@ -374,7 +372,7 @@ class TradingAgentRunner:
             report["action"] = "flat"
             report["why"] = f"no consensus (strength {consensus.strength:+.2f})"
             self._record(symbol, "none", plan=None, consensus=consensus,
-                         review=None, reason="no consensus", executed=False)
+                         reason="no consensus", executed=False)
             return report
 
         # ---- news protection: no NEW trades around high-impact releases
@@ -383,37 +381,18 @@ class TradingAgentRunner:
         if news_blocked:
             report["action"] = "blocked"
             report["why"] = news_why
-            self._record(symbol, "blocked", None, consensus, None, news_why, False)
+            self._record(symbol, "blocked", None, consensus, news_why, False)
             return report
 
         gate = self.risk.pre_trade_gate(ctx, account, positions)
         if not gate.ok:
             report["action"] = "blocked"
             report["why"] = gate.reason
-            self._record(symbol, "blocked", None, consensus, None, gate.reason, False)
-            return report
-
-        # ---- AI committee review
-        proposal = {
-            "kind": "market_order",
-            "direction": "long" if consensus.direction > 0 else "short",
-            "sl_atr_mult": a["atr_sl_mult"], "tp_atr_mult": a["atr_tp_mult"],
-            "atr": ctx.atr, "price": round(ctx.bid, ctx.digits),
-            "_df": closed_df,
-        }
-        if report.get("forecast"):
-            proposal["kronos_forecast"] = report["forecast"].get("summary")
-        review = self.llm.review(ctx, consensus, account, positions, proposal)
-        report["llm"] = {"used": review.used_llm, "action": review.action,
-                         "comment": review.comment}
-        if not review.approved and t.get("require_llm_approval", False):
-            report["action"] = "vetoed-by-llm"
-            self._record(symbol, "vetoed", None, consensus, review,
-                         review.comment or "LLM veto", False)
+            self._record(symbol, "blocked", None, consensus, gate.reason, False)
             return report
 
         # ---- risk sizing + execution
-        plan = self.risk.build_plan(ctx, closed_df, a, consensus, review, account)
+        plan = self.risk.build_plan(ctx, closed_df, a, consensus, account)
         executed = False
         if plan.action in ("buy", "sell") and plan.volume > 0:
             if self.dry_run:
@@ -425,7 +404,7 @@ class TradingAgentRunner:
         else:
             report["action"] = "skipped (zero volume)"
         report["plan"] = {"volume": plan.volume, "sl": plan.sl, "tp": plan.tp}
-        self._record(symbol, plan.action, plan, consensus, review,
+        self._record(symbol, plan.action, plan, consensus,
                      plan.reason or "generated", executed)
         return report
 
@@ -517,7 +496,7 @@ class TradingAgentRunner:
             for symbol in self.symbols:
                 # prefer the merged board state: light per-poll reports update
                 # only fresh fields (price/atr/spread) and never wipe the rich
-                # per-bar data (consensus / LLM verdict / Kronos forecast)
+                # per-bar data (consensus / risk verdict / Kronos forecast)
                 rep = self._board_state.get(symbol) or report.get(symbol)
                 if not isinstance(rep, dict):
                     continue
@@ -530,8 +509,6 @@ class TradingAgentRunner:
                     "strength": (rep.get("consensus") or {}).get("strength"),
                     "conf": (rep.get("consensus") or {}).get("confidence"),
                     "agents": (rep.get("consensus") or {}).get("agents", {}),
-                    "llm": (rep.get("llm") or {}).get("action"),
-                    "llm_comment": (rep.get("llm") or {}).get("comment"),
                     "action": rep.get("action", ""),
                     "why": rep.get("why", ""),
                     "kronos_dir": (rep.get("forecast") or {}).get("dir"),
@@ -556,7 +533,7 @@ class TradingAgentRunner:
             log.exception("live board write failed")
 
     # ------------------------------------------------------------------ journal
-    def _record(self, symbol, action, plan, consensus, review, reason, executed):
+    def _record(self, symbol, action, plan, consensus, reason, executed):
         try:
             self.store.decision(
                 symbol=symbol, action=action,
@@ -565,8 +542,6 @@ class TradingAgentRunner:
                 sl=plan.sl if plan else 0.0, tp=plan.tp if plan else 0.0,
                 strength=consensus.strength if consensus else 0.0,
                 confidence=consensus.confidence if consensus else 0.0,
-                llm_action=(review.action if review else "n/a"),
-                llm_comment=(review.comment or "") if review else "",
                 reason=reason, executed=bool(executed),
             )
         except Exception:
@@ -578,8 +553,6 @@ class TradingAgentRunner:
                 self.notify.trade(
                     "fill", f"<b>{symbol}</b> {str(action).upper()} "
                     f"{plan.volume} lots | SL {plan.sl} TP {plan.tp}{conf_txt}")
-            elif action == "vetoed":
-                self.notify.trade("reject", f"{symbol} LLM veto: {reason}")
         except Exception:
             pass
 

@@ -2,7 +2,6 @@
 
 Position sizing: risk a fixed % of equity against the ATR stop distance.
 Filters: spread, position counts, trading hours, cooldown between trades.
-The LLM review's size multiplier is applied here as well.
 """
 from __future__ import annotations
 
@@ -10,7 +9,7 @@ import logging
 import time
 from dataclasses import dataclass
 
-from core.models import MarketContext, AccountSnapshot, Consensus, LlmReview, TradePlan
+from core.models import MarketContext, AccountSnapshot, Consensus, TradePlan
 from core.mt5_client import MT5Client
 
 log = logging.getLogger("risk")
@@ -27,7 +26,6 @@ class RiskAgent:
         self.cfg = cfg
         self.client = client
         self._last_entry_time: dict[str, float] = {}
-        self._llm_last: dict[str, LlmReview] = {}
 
     # ------------------------------------------------------------------ sizing
     def _notional_usd_per_lot(self, symbol: str, info: dict, price: float) -> float:
@@ -116,7 +114,7 @@ class RiskAgent:
 
     # ------------------------------------------------------------- final shaping
     def build_plan(self, ctx: MarketContext, df, agent_cfg: dict,
-                   consensus: Consensus, review: LlmReview,
+                   consensus: Consensus,
                    account: AccountSnapshot) -> TradePlan:
         """Compose the executable plan: entry, volume, SL, TP."""
         symbol = ctx.symbol
@@ -138,10 +136,6 @@ class RiskAgent:
             round(entry, info["digits"]), round(sl, info["digits"]), round(tp, info["digits"]))
 
         volume = self.size_position(ctx, info, account.equity, atr_val)
-        if review.action == "resize":
-            volume = self._round_volume(max(info["volume_min"], volume *
-                                            min(max(review.size_multiplier, 0.0), 1.0)), info)
-        volume = round(volume * (1.0 if review.approved else 0.0), 3)
 
         plan = TradePlan(
             symbol=symbol,
@@ -149,8 +143,7 @@ class RiskAgent:
             direction=consensus.direction,
             volume=volume,
             sl=sl, tp=tp, atr=atr_val, entry_hint=entry,
-            consensus=consensus, review=review,
-            reason="quant consensus %+.2f | %s" % (consensus.strength,
-                                                   review.comment or "review ok"),
+            consensus=consensus,
+            reason="quant consensus %+.2f" % consensus.strength,
         )
         return plan
