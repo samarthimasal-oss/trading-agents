@@ -8,7 +8,7 @@ Method:
      rank, then re-evaluate the top candidates on TEST
   4. report; --apply writes the winner into config.json (with a .bak backup)
 
-Nothing here can overstate reality: the LLM veto layer is still not simulated,
+Nothing here can overstate reality: live position management is still not simulated,
 spreads are taken from the bars, and SL-before-TP is the conservative rule.
 """
 from __future__ import annotations

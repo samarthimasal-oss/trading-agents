@@ -3,7 +3,7 @@ TradingAgents Dashboard
 =======================
 Professional local web dashboard (http://localhost:5005):
   - MT5 account snapshot (equity / balance / P&L / margin)
-  - Live signal board per symbol (consensus, agents votes, AI verdict)
+  - Live signal board per symbol (consensus, agent votes)
   - Candlestick chart with EMA overlays, pulled straight from MT5
   - Strategy panel (the agent desk), decisions journal, live log tail
   - Start / Stop controls for the runner (dry-run or live), guardian reset
@@ -118,7 +118,7 @@ def journal_snapshot() -> dict:
              "symbol": r["symbol"], "action": r["action"],
              "dir": "+" if r["direction"] > 0 else "-" if r["direction"] < 0 else "o",
              "volume": r["volume"], "strength": round(r["strength"], 2),
-             "conf": round(r["confidence"], 2), "llm": r["llm_action"],
+             "conf": round(r["confidence"], 2),
              "executed": bool(r["executed"]), "reason": (r["reason"] or "")[:90]}
             for r in rows
         ]
@@ -481,8 +481,6 @@ def api_snapshot() -> Response:
             "partial_close_at_r": float(cfg["risk"].get("partial_close_at_r", 1.0)),
             "partial_close_pct": float(cfg["risk"].get("partial_close_pct", 50)),
             "time_stop_minutes": float(cfg["risk"].get("time_stop_minutes", 0) or 0),
-            "llm_model": cfg["llm"].get("gemini_model"),
-            "llm_enabled": cfg["llm"].get("enabled", True),
         },
         "strategies": strategies_list(),
         "live": live,
@@ -899,7 +897,7 @@ PAGE = r"""<!doctype html>
   <div class="card kpi k-n"><div class="l"><span>&#9679;</span>Today's bot P/L</div><div class="v" id="daily">&#8212;</div><small id="flush"></small></div>
   <div class="card kpi k-p"><div class="l"><span>&#9679;</span>Floating P/L</div><div class="v" id="floating">&#8212;</div></div>
   <div class="card kpi k-a"><div class="l"><span>&#9679;</span>Free margin</div><div class="v" id="freemargin">&#8212;</div><small id="mlsub"></small></div>
-  <div class="card kpi k-c"><div class="l"><span>&#9679;</span>Decisions / Filled</div><div class="v" id="counts">&#8212;</div><small id="llmstate"></small></div>
+  <div class="card kpi k-c"><div class="l"><span>&#9679;</span>Decisions / Filled</div><div class="v" id="counts">&#8212;</div></div>
   <div class="card"><div class="l" style="color:var(--dim);font-size:10px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700">
     &#128737; Risk guard</div>
    <div class="gauge"><div class="gl"><span>Day-loss guard used</span><b id="gdaytxt">0%</b></div>
@@ -938,7 +936,6 @@ PAGE = r"""<!doctype html>
      <h3>Today's committee</h3>
      <div class="funnel" id="funnel">
        <div class="fi"><span class="fl">&#9989; Filled</span><b class="pos" id="f_filled">&#8212;</b></div>
-       <div class="fi"><span class="fl">&#128683; LLM veto</span><b class="neg" id="f_vetoed">&#8212;</b></div>
        <div class="fi"><span class="fl">&#128679; Risk blocks</span><b id="f_blocked">&#8212;</b></div>
        <div class="fi"><span class="fl">&#128164; Flat (no trade)</span><b class="dimc" id="f_flat">&#8212;</b></div>
      </div>
@@ -985,7 +982,7 @@ PAGE = r"""<!doctype html>
   <div class="card" style="grid-column:1/-1"><h3>Signal board <span class="updated" id="boardage"></span></h3>
     <div class="tablewrap"><table id="board"><thead><tr>
       <th>Symbol</th><th>Last</th><th>ATR</th><th>Spread</th><th>Regime</th>
-      <th>Agents</th><th>Kronos outlook</th><th>Consensus</th><th>AI verdict</th><th>Status</th>
+      <th>Agents</th><th>Kronos outlook</th><th>Consensus</th><th>Status</th>
     </tr></thead><tbody></tbody></table></div></div>
  </div>
 
@@ -997,7 +994,7 @@ PAGE = r"""<!doctype html>
          <th>SL</th><th>TP</th><th>P/L</th></tr></thead><tbody></tbody></table></div></div>
      <div class="card"><h3>Decision journal <span class="updated" id="jstat"></span></h3>
        <div class="tablewrap"><table id="dec"><thead><tr><th>Time</th><th>Symbol</th><th>Action</th>
-         <th>Dir</th><th>Vol</th><th>Strength</th><th>Conf</th><th>LLM</th><th>Exec</th><th>Reason</th>
+          <th>Dir</th><th>Vol</th><th>Strength</th><th>Conf</th><th>Exec</th><th>Reason</th>
        </tr></thead><tbody></tbody></table></div></div>
    </div>
    <div class="card"><h3>Live log</h3><pre id="log">&#8230;</pre></div>
@@ -1200,7 +1197,7 @@ function renderTicker(s){
 }
 function renderFunnel(f){
   if(!f) return;
-  const map={filled:'f_filled',vetoed:'f_vetoed',blocked:'f_blocked',flat:'f_flat'};
+  const map={filled:'f_filled',blocked:'f_blocked',flat:'f_flat'};
   Object.entries(map).forEach(([k,id])=>{const n=$(id); if(n) n.textContent=(f[k]||0);});
 }
 function renderGuards(s){
@@ -1325,7 +1322,6 @@ async function snap(){
   const lots=on?(m.positions.reduce((a,p)=>a+(+p.volume||0),0)):0;
   $('flush').textContent=on?(m.positions.length+' pos \u00B7 '+lots.toFixed(2)+' lots'):'';
   $('counts').textContent=s.stats.decisions+' / '+s.stats.filled_orders;
-  $('llmstate').textContent=s.trading_cfg.llm_enabled?('AI: '+s.trading_cfg.llm_model):'AI: off';
   $('jstat').textContent=s.stats.decisions+' logged, '+s.stats.filled_orders+' filled';
   drawEquity(s.equity);
   const t=s.trading_cfg;
@@ -1351,7 +1347,6 @@ async function snap(){
     const d=board[sym];
     const dir=d?(d.dir>0?'<span class="arrow pos">\u25B2 LONG</span>':d.dir<0?'<span class="arrow neg">\u25BC SHORT</span>':'\u00B7 flat'):DASH;
     const regime=d&&d.regime!=null?`<span class="regime ${d.regime>window.DEAD_RATIO?'ok':'dead'}">${d.regime}</span>`:DASH;
-    const ai=d?(d.llm?(d.llm+' <span class="chip">'+(d.llm_comment||'').slice(0,34)+'</span>'):'no consensus'):DASH;
     const act=d?(d.action||d.why||''):'';
     const htf=d&&d.htf?` <span class="chip ens" title="H1/H4 confluence ${d.htf.applied>0?'+':''}${d.htf.applied}">\u26A1 ${d.htf.votes}v</span>`:'';
     const news=d&&d.news?`<span class="chip news" title="${d.news.replace(/"/g,'')}">\uD83D\uDCF0 ${d.news.slice(0,40)}\u2026</span>`:'';
@@ -1361,7 +1356,7 @@ async function snap(){
        <td>${regime}</td><td>${d?chips(d.agents):DASH}</td>
        <td>${d?outlook(d):DASH}${d&&d.kronos_summary?'<div class="dim2" style="font-size:10px;max-width:240px;white-space:normal;line-height:1.35;margin-top:3px">'+(d.kronos_summary||'').slice(0,96)+'</div>':''}</td>
        <td>${dir}${d&&d.strength!=null?' <small class="dim2">'+d.strength+'</small>':''}${htf}</td>
-       <td>${ai}</td><td class="dim2">${act}${news?'<br>'+news:''}</td></tr>`);
+       <td class="dim2">${act}${news?'<br>'+news:''}</td></tr>`);
   }
 
   const t2=$('pos').tBodies[0]; t2.innerHTML='';
@@ -1375,10 +1370,10 @@ async function snap(){
   const t3=$('dec').tBodies[0]; t3.innerHTML='';
   s.decisions.forEach(d=>{
     t3.insertAdjacentHTML('beforeend',
-    `<tr><td>${d.when}</td><td><b>${d.symbol}</b></td><td><b>${d.action}</b></td><td>${d.dir}</td><td>${d.volume}</td><td>${d.strength}</td><td>${d.conf}</td><td>${d.llm}</td><td>${d.executed?'\u2705':DASH}</td><td class="dim2">${d.reason}</td></tr>`);
+    `<tr><td>${d.when}</td><td><b>${d.symbol}</b></td><td><b>${d.action}</b></td><td>${d.dir}</td><td>${d.volume}</td><td>${d.strength}</td><td>${d.conf}</td><td>${d.executed?'\u2705':DASH}</td><td class="dim2">${d.reason}</td></tr>`);
   });
   if(!s.decisions.length)
-    t3.insertAdjacentHTML('beforeend','<tr><td colspan=10 class="dim2">no decisions yet \u2014 the journal fills on every closed bar</td></tr>');
+    t3.insertAdjacentHTML('beforeend','<tr><td colspan=9 class="dim2">no decisions yet \u2014 the journal fills on every closed bar</td></tr>');
 
   renderPlans(s); renderKronos(s);
   renderTicker(s); renderFunnel(s.funnel); renderGuards(s);

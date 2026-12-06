@@ -18,7 +18,7 @@ Timeline (strict, no lookahead):
 Fast mode (--dump-signals): caches agent votes per bar to state/bt_sig_{sym}.pkl
 so backtest.tune can replay price/config variants without re-running agents.
 
-LLM committee + guardian are NOT replayed (non-deterministic / aggregate);
+Guardian is NOT replayed (aggregate position management);
 Kronos optional at --kronos-stride N (default off for the fast baseline).
 """
 from __future__ import annotations
@@ -466,7 +466,7 @@ def main():
     cfg = json.load(open(os.path.join(ROOT, "config.json"), encoding="utf-8"))
     report = {"generated": time.strftime("%Y-%m-%d %H:%M"), "days": args.days,
               "kronos_stride": args.kronos_stride,
-              "note": "quant(+Kronos) core without LLM veto/guardian; SL-before-TP",
+              "note": "quant(+Kronos) core without guardian; SL-before-TP",
               "symbols": {}, "agents": {}}
     all_samples = []
     for symbol in symbols:

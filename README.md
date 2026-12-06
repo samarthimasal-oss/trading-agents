@@ -2,9 +2,9 @@
 
 A multi-agent autonomous trading system for your MetaTrader 5 account.
 Quant agents propose trades, a **Kronos foundation model** forecasts price
-paths, an AI committee (Gemini) reviews them, a risk agent sizes and filters
-them, an executor places and manages them, and a guardian watches over the
-whole account. A local web dashboard gives you the live picture.
+paths, a risk agent sizes and filters them, an executor places and manages
+them, and a guardian watches over the whole account. A local web dashboard
+gives you the live picture.
 
 ```
                        +-----------------------+
@@ -15,10 +15,6 @@ whole account. A local web dashboard gives you the live picture.
                        +-----------------------+
   H1/H4/D1 Kronos ---> |  Kronos agent         |  neural forecast (direction,
   M15  forecast  --->  |                       |  move-in-ATR, path sanity)
-                       +----------+------------+
-                                  v
-                       +-----------------------+
-                       |  LLM committee (AI)   |  approve / veto / resize
                        +----------+------------+
                                   v
                        +-----------------------+
@@ -60,7 +56,7 @@ Dashboard highlights:
   confluence chips
 - **Kronos accuracy card** — live hit-rate dial, per-timeframe split,
   recent graded calls, and "unanimous vs split ensemble" comparison
-- **Today's committee funnel** — filled / vetoed / risk-blocked / flat
+- **Today's funnel** — filled / risk-blocked / flat
 - Equity curve, strategy desk, decision journal, live log
 - Buttons: Start DRY-RUN, Start LIVE, Stop, Reset guardian
 
@@ -85,12 +81,8 @@ repo; model weights download automatically from Hugging Face on first use.
   or fill them to force a specific account.
 - `main.py check` verifies the connection.
 
-## 3. Keys (LLM, optional Telegram)
+## 3. Keys (optional Telegram)
 
-- `llm.api_key` — a Gemini API key (https://aistudio.google.com/apikey).
-  Alternatively set `llm.api_key_file` to a JSON file containing
-  `{"gemini_api_key": "..."}`. If missing/invalid the system runs in
-  **quant+Kronos-only mode** (all decisions rule-based); nothing crashes.
 - `telegram.bot_token` (or `telegram.token_file`) — optional phone alerts
   from **@BotFather**: send `/newbot`, paste the token, and the notifier
   reports fills / closes / flatten-all automatically. It auto-discovers
@@ -110,7 +102,7 @@ repo; model weights download automatically from Hugging Face on first use.
 each additional timeframe **only when that timeframe's bar closes** — cached
 to disk (`state/kronos_tf_cache.json`) so restarts keep the current forecast
 and its grading history. The M15 forecast stays the execution-weighted one;
-higher timeframes feed the committee, the dashboard outlook strip, the trade
+higher timeframes feed the consensus, the dashboard outlook strip, the trade
 plan chips, and a **±`htf_confluence` nudge** on the M15 consensus (support
 strengthens a signal, opposition weakens it, and a signal that falls back
 below `consensus_threshold` goes flat).
@@ -152,8 +144,8 @@ Backtest tooling in `backtest/`: `backtest.py` (replay), `tune.py`
   **against** the position for `exit_watch.persistence` consecutive bars.
 - Once per closed bar: runs the quant agents + Kronos ensemble forecast,
   builds a weighted consensus (with H1/H4/D1 confluence), on non-zero
-  consensus the AI committee reviews, the risk agent gates + sizes, and
-  market orders go out with ATR-based SL/TP.
+  consensus the risk agent gates + sizes, and market orders go out with
+  ATR-based SL/TP.
 - Every event is journaled to `state/agents.sqlite` (decisions, fills,
   closes, SL modifications, partial closes) and rendered on the dashboard.
   Initial risk per ticket is persisted in `state/executor_state.json` so a
@@ -178,7 +170,7 @@ Backtest tooling in `backtest/`: `backtest.py` (replay), `tune.py`
 
 - `ema_fast/ema_slow` — trend crossover
 - `rsi_*` + roc thresholds — momentum
-- `weight_*` + `consensus_threshold` — weighted committee math
+- `weight_*` + `consensus_threshold` — weighted consensus math
   (Kronos weigh-in included: `weight_kronos`)
 - `atr_sl_mult/atr_tp_mult` — stops in ATR multiples
 
@@ -186,6 +178,6 @@ Backtest tooling in `backtest/`: `backtest.py` (replay), `tune.py`
 
 Trading CFDs/FX carries significant risk of loss. Bugs, broker differences,
 and market gaps can all produce outcomes different from the backtest — and
-backtests cannot replay the live LLM/Kronos committees. This software is
+backtests cannot replay the live Kronos ensemble. This software is
 provided as-is, without warranty; **you** are responsible for every order
 it places on your account. Test on demo first.
