@@ -74,7 +74,7 @@ def test_build_manifest_hashes_config_without_writing_secrets(tmp_path):
     path = tmp_path / "bars.csv"
     frame.to_csv(path, index=False)
     config = {"trading": {"symbol": "XAUUSD"},
-              "llm": {"api_key": "SECRET-VALUE"}}
+              "news": {"api_key": "SECRET-VALUE"}}
     inputs = {"bars_copy": manifest.file_summary(str(path), root=str(tmp_path))}
 
     built = manifest.build_manifest(
@@ -90,7 +90,7 @@ def test_build_manifest_hashes_config_without_writing_secrets(tmp_path):
     assert "SECRET-VALUE" not in text
     assert str(tmp_path) not in text
     assert built["config"]["sha256"] == manifest.sha256_value(config)
-    assert built["config"]["top_level_keys"] == ["llm", "trading"]
+    assert built["config"]["top_level_keys"] == ["news", "trading"]
     assert built["costs_sha256"] == manifest.sha256_value(
         {"commission_per_lot_round_turn": 7.0})
     assert built["split"] == {"train": [0, 10]}
