@@ -1,5 +1,7 @@
 # Research and Strategy Tester reports
 
+> **Gemini/LLM removed 2026-12-06;** historical references below describe the prior system.
+
 These are **honest, in-sample or out-of-sample research reports** for the
 Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of

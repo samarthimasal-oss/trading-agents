@@ -1,5 +1,7 @@
 # Upgrade Roadmap — Autonomous Hybrid XAUUSD System
 
+> **Gemini/LLM removed 2026-12-06;** historical references below describe the prior system.
+
 **Baseline:** `ffd2848` (2026-11-02)
 **Companion documents:** `PROJECT_AUDIT.md`, `EXISTING_ARCHITECTURE.md`, `REPOSITORY_EVALUATION.md`
 **Mode:** extend the working prototype; never replace it wholesale.

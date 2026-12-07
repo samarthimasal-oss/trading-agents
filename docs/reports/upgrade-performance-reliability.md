@@ -1,5 +1,7 @@
 # Performance & reliability upgrade — measurement report
 
+> **Gemini/LLM removed 2026-12-06;** historical references below describe the prior system.
+
 **Date:** 2026-11-26<br>
 **Last updated:** 2026-12-04 (second supervised demo drill passed; closed-ticket frame bug fixed and EA reloaded; holdout replayed with 10.1M real XAUUSD ticks at 100% bar coverage, and tick spreads make the result more negative; 330 Python tests, 30 frontend tests, production build; study remains **NO CHANGE**)<br>
 **Branch:** `upgrade/performance-reliability`<br>
