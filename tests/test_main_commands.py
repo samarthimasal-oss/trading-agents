@@ -22,7 +22,6 @@ def _cfg(symbols=("XAUUSD", "EURUSD"), primary="XAUUSD") -> dict:
             "max_spread_points": 20,
             "max_spread_points_by_symbol": {"XAUUSD": 80},
         },
-        "llm": {"enabled": False},
     }
 
 

@@ -37,38 +37,30 @@ def committee(request: Request) -> dict:
     try:
         rows = services.journal.decisions(limit=40)
     except Exception as exc:                            # noqa: BLE001
-        payload["reviews"] = []
-        payload["reviews_available"] = False
-        payload["reviews_reason"] = f"decision journal unavailable: {exc}"
+        payload["decisions"] = []
+        payload["decisions_available"] = False
+        payload["decisions_reason"] = f"decision journal unavailable: {exc}"
         return payload
-    reviews = []
-    for row in rows:
-        action = str(row.get("llm_action") or "").strip().lower()
-        comment = str(row.get("llm_comment") or "").strip()
-        if action in ("", "n/a", "none", "skipped") and not comment:
-            continue
-        reviews.append({
-            "ts": row.get("ts"),
-            "symbol": row.get("symbol"),
-            "action": row.get("action"),
-            "direction": row.get("direction"),
-            "volume": row.get("volume"),
-            "llm_action": row.get("llm_action"),
-            "llm_comment": comment,
-            "reason": row.get("reason"),
-            "executed": row.get("executed"),
-        })
-    payload["reviews"] = reviews
-    payload["reviews_available"] = bool(getattr(services.journal, "available", True))
-    if not reviews:
-        payload["reviews_reason"] = "no LLM review has been recorded in the journal"
+    decisions = [{
+        "ts": row.get("ts"),
+        "symbol": row.get("symbol"),
+        "action": row.get("action"),
+        "direction": row.get("direction"),
+        "volume": row.get("volume"),
+        "reason": row.get("reason"),
+        "executed": row.get("executed"),
+    } for row in rows]
+    payload["decisions"] = decisions
+    payload["decisions_available"] = bool(getattr(services.journal, "available", True))
+    if not decisions:
+        payload["decisions_reason"] = "no decision has been recorded in the journal"
     return payload
 
 
 @router.get("/funnel")
 def funnel(request: Request, hours: int = Query(24, ge=1, le=720),
            symbol: str | None = Query(None, min_length=1)) -> dict:
-    """Real-data conversion funnel: signals → agents → Kronos → Gemini → risk
+    """Real-data conversion funnel: signals → agents → Kronos → risk
     → execution → closed trades, with the recorded rejection reasons."""
     services = _services(request)
     service = services.funnel

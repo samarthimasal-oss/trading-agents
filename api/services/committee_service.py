@@ -1,8 +1,7 @@
-"""Read the runner's committee board (``state/live.json``) without inventing reviews.
+"""Read the runner's live signal board (``state/live.json``) without inventing data.
 
-This file is written by the legacy runner each poll.  It is not a durable
-committee log; the page labels its age and says "no recent review" when the
-board is old or absent.
+This file is written by the runner each poll.  It is not a durable log; the
+page labels its age and says "no recent board" when it is old or absent.
 """
 from __future__ import annotations
 
@@ -59,8 +58,6 @@ class CommitteeService:
                 "action": row.get("action"),
                 "why": row.get("why"),
                 "agents": row.get("agents") or {},
-                "llm": row.get("llm"),
-                "llm_comment": row.get("llm_comment"),
                 "kronos_direction": row.get("kronos_dir"),
                 "kronos_summary": row.get("kronos_summary"),
                 "kronos_agreement": row.get("kronos_agreement"),
@@ -77,7 +74,7 @@ class CommitteeService:
             "equity": data.get("equity"),
             "daily_pnl": data.get("daily_pnl"),
             "symbols": symbols,
-            "warning": ("live board is stale; start the runner for a fresh review"
+            "warning": ("live board is stale; start the runner for a fresh board"
                         if stale else None),
         }
 

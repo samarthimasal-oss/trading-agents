@@ -1,4 +1,4 @@
-"""Real-data funnel: signals → agents → Kronos → Gemini → risk → execution → closed.
+"""Real-data funnel: signals → agents → Kronos → risk → execution → closed.
 
 Every count comes from something the system actually recorded:
 
@@ -21,13 +21,12 @@ STAGES: tuple[tuple[str, str], ...] = (
     ("signal", "Signals generated"),
     ("agents", "Agent votes"),
     ("kronos", "Kronos forecast"),
-    ("gemini", "Gemini review"),
     ("risk", "Risk gate"),
     ("execution", "Execution"),
     ("closed", "Closed trades"),
 )
 
-_PASS = {"pass", "filled", "advisory", "approved", "win"}
+_PASS = {"pass", "filled", "approved", "win"}
 _REJECT = {"reject", "veto", "loss"}
 
 

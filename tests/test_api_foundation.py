@@ -69,12 +69,11 @@ class FakeJournal:
     def decisions(self, limit=100, symbol=None, since=None):
         rows = [
             {"ts": 1794490000.0, "symbol": "XAUUSD", "action": "buy",
-             "direction": 1, "volume": 0.1, "llm_action": "approve",
-             "llm_comment": "trend supports", "reason": "consensus",
+             "direction": 1, "volume": 0.1, "reason": "consensus",
              "executed": 1},
             {"ts": 1794480000.0, "symbol": "EURUSD", "action": "none",
-             "direction": 0, "volume": 0.0, "llm_action": "n/a",
-             "llm_comment": "", "reason": "no consensus", "executed": 0},
+             "direction": 0, "volume": 0.0, "reason": "no consensus",
+             "executed": 0},
         ]
         if symbol:
             rows = [r for r in rows if r["symbol"] == symbol]
@@ -213,7 +212,7 @@ def config_dict():
         "trading": {"symbols": ["XAUUSD", "EURUSD"], "symbol": "XAUUSD",
                     "timeframe": "M15", "magic": 260101, "bars_history": 300,
                     "poll_seconds": 15, "close_on_opposite": True,
-                    "require_llm_approval": False, "comment": "TradingAgents"},
+                    "comment": "TradingAgents"},
         "agents": {"ema_fast": 12, "ema_slow": 34, "rsi_period": 14,
                    "rsi_overbought": 70, "rsi_oversold": 30, "atr_period": 14,
                    "atr_sl_mult": 1.5, "atr_tp_mult": 3.0,
@@ -444,9 +443,8 @@ def test_settings_redacts_every_secret(client):
     assert "telegram-secret" not in text
     assert "super-secret" not in text
     payload = response.json()
-    assert payload["settings"]["llm"]["api_key_present"] is True
+    assert "llm" not in payload["settings"]
     assert payload["settings"]["telegram"]["bot_token_present"] is True
-    assert "api_key" not in payload["settings"]["llm"]
     assert "password" not in payload["settings"]["mt5"]
 
 
@@ -532,11 +530,13 @@ def test_strategy_scan_rejects_too_few_bars(client):
     assert response.json()["error"]["code"] == "validation_error"
 
 
-def test_committee_includes_real_journal_reviews(client):
+def test_committee_includes_real_journal_decisions(client):
     payload = client.get("/api/v1/committee", headers=AUTH).json()
-    assert payload["reviews_available"] is True
-    assert len(payload["reviews"]) == 1
-    assert payload["reviews"][0]["llm_comment"] == "trend supports"
+    assert payload["decisions_available"] is True
+    assert len(payload["decisions"]) == 2
+    assert payload["decisions"][0]["reason"] == "consensus"
+    assert all("llm_action" not in row and "llm_comment" not in row
+               for row in payload["decisions"])
 
 
 def test_backtest_start_requires_mutation_header_and_idempotency(client, services):

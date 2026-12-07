@@ -21,7 +21,6 @@ ALLOWED_FIELDS: dict[str, str] = {
     "trading.symbols": "string_list",
     "trading.timeframe": "timeframe",
     "trading.close_on_opposite": "boolean",
-    "trading.require_llm_approval": "boolean",
     "risk.risk_percent_per_trade": "number",
     "risk.fixed_lot": "number",
     "risk.max_positions": "integer",
@@ -37,8 +36,6 @@ ALLOWED_FIELDS: dict[str, str] = {
     "risk.breakeven_atr": "number",
     "risk.trailing_atr": "number",
     "risk.trailing_step_atr": "number",
-    "llm.enabled": "boolean",
-    "llm.gemini_model": "string",
     "kronos.enabled": "boolean",
     "kronos.ensemble_runs": "integer",
     "news.enabled": "boolean",
@@ -89,7 +86,6 @@ class SettingsService:
         cfg = self.raw()
         risk = dict(cfg.get("risk") or {})
         mt5 = dict(cfg.get("mt5") or {})
-        llm = dict(cfg.get("llm") or {})
         telegram = dict(cfg.get("telegram") or {})
         trading = dict(cfg.get("trading") or {})
         kronos = dict(cfg.get("kronos") or {})
@@ -102,7 +98,7 @@ class SettingsService:
             "trading": {
                 key: trading.get(key) for key in (
                     "symbol", "symbols", "timeframe", "magic",
-                    "close_on_opposite", "require_llm_approval",
+                    "close_on_opposite",
                 )
             },
             "risk": {key: risk.get(key) for key in sorted(risk)},
@@ -113,12 +109,6 @@ class SettingsService:
                 "timeout_ms": mt5.get("timeout_ms"),
                 "deviation_points": mt5.get("deviation_points"),
                 "password_present": bool(mt5.get("password")),
-            },
-            "llm": {
-                "enabled": llm.get("enabled"),
-                "gemini_model": llm.get("gemini_model"),
-                "api_key_present": bool(llm.get("api_key") or llm.get("api_key_file")),
-                "timeout_seconds": llm.get("timeout_seconds"),
             },
             "kronos": {
                 "enabled": kronos.get("enabled"),

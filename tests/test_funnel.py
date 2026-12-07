@@ -36,7 +36,6 @@ def _seed(store: StateStore) -> None:
         _row(stage="agents", outcome="pass", detail="trend:1,momentum:1"),
         _row(stage="kronos", outcome="pass", direction=1, confidence=0.7),
         _row(stage="kronos", outcome="skip", reason="no forecast"),
-        _row(stage="gemini", outcome="advisory", reason="advisory veto ignored"),
         _row(stage="risk", outcome="pass", detail="volume=0.16 sl=2000.0"),
         _row(symbol="EURUSD", stage="risk", outcome="reject",
              reason="cooldown active"),
@@ -59,12 +58,12 @@ def test_evaluation_rows_roundtrip_with_filters(tmp_path):
     try:
         _seed(store)
         rows = store.evaluations(limit=50)
-        assert len(rows) == 10
+        assert len(rows) == 9
         assert rows[0]["stage"] == "execution"
         xau = [r for r in store.evaluations(limit=50, symbol="XAUUSD")]
-        assert len(xau) == 8
+        assert len(xau) == 7
         assert {r["stage"] for r in xau} >= {"signal", "agents", "kronos",
-                                             "gemini", "risk", "execution"}
+                                             "risk", "execution"}
         # newest first, capped
         assert len(store.evaluations(limit=3)) == 3
     finally:
@@ -104,7 +103,7 @@ def test_journal_adapter_aggregates_stages_reasons_and_events(tmp_path):
 
     data = journal.funnel(since=NOW - 86400)
     assert data["available"] is True
-    assert data["evaluations"] == 10
+    assert data["evaluations"] == 9
     counts = {(row["stage"], row["outcome"]): row["count"]
               for row in data["rows"]}
     assert counts[("signal", "pass")] == 2
@@ -116,7 +115,7 @@ def test_journal_adapter_aggregates_stages_reasons_and_events(tmp_path):
                for row in data["reasons"]}
     assert reasons[("signal", "no consensus (strength +0.10)")] == 1
     assert reasons[("risk", "cooldown active")] == 1
-    # advisory/pass outcomes must never appear as rejection reasons
+    # pass/skip outcomes must never appear as rejection reasons
     assert all(row["reason"] for row in data["reasons"])
 
     assert journal.event_counts(since=time.time() + 60) == {}
@@ -126,7 +125,7 @@ def test_journal_adapter_aggregates_stages_reasons_and_events(tmp_path):
     assert events["ORDER_CLOSED"] == 1
 
     xau = journal.funnel(since=NOW - 86400, symbol="xauusd")
-    assert xau["evaluations"] == 8
+    assert xau["evaluations"] == 7
     assert journal.evaluations(limit=2, symbol="EURUSD")[0]["stage"] == "risk"
 
 
@@ -177,13 +176,12 @@ def test_funnel_service_builds_real_stages_and_closed_trades(tmp_path):
 
     stages = {stage["key"]: stage for stage in data["stages"]}
     assert [stage["key"] for stage in data["stages"]] == [
-        "signal", "agents", "kronos", "gemini", "risk", "execution", "closed"]
+        "signal", "agents", "kronos", "risk", "execution", "closed"]
     assert stages["signal"]["reached"] == 2
     assert stages["signal"]["passed"] == 2
     assert stages["agents"]["passed"] == 1
     assert stages["kronos"]["passed"] == 1
     assert stages["kronos"]["skipped"] == 1
-    assert stages["gemini"]["passed"] == 1          # advisory still passes
     assert stages["risk"]["passed"] == 1
     assert stages["execution"]["passed"] == 1
     assert stages["closed"]["available"] is True
@@ -196,21 +194,19 @@ def test_funnel_service_builds_real_stages_and_closed_trades(tmp_path):
     assert data["orders"] == {"filled": 1, "rejected": 1, "closed": 1,
                               "partial_closes": 0, "sl_modified": 0}
     assert data["symbol"] == "XAUUSD"
-    assert data["evaluations"] == 8
+    assert data["evaluations"] == 7
     by_symbol = {entry["symbol"]: entry for entry in data["by_symbol"]}
     assert by_symbol["XAUUSD"]["signals"] == 2
     assert by_symbol["XAUUSD"]["executed"] == 1
     assert by_symbol["XAUUSD"]["closed"] == 2
 
 
-def test_funnel_service_counts_rejections_and_advisory_vetoes(tmp_path):
+def test_funnel_service_counts_rejections(tmp_path):
     store = StateStore(str(tmp_path / "journal.sqlite"))
     try:
         store.evaluation(symbol="XAUUSD", stage="signal", outcome="pass")
         store.evaluation(symbol="XAUUSD", stage="risk", outcome="reject",
                          reason="daily loss lockout")
-        store.evaluation(symbol="XAUUSD", stage="gemini", outcome="veto",
-                         reason="news risk")
     finally:
         store.close()
     service = FunnelService(JournalAdapter(tmp_path / "journal.sqlite"), None,
@@ -218,10 +214,8 @@ def test_funnel_service_counts_rejections_and_advisory_vetoes(tmp_path):
     data = service.snapshot(hours=12, symbol="XAUUSD")
     stages = {stage["key"]: stage for stage in data["stages"]}
     assert stages["risk"]["rejected"] == 1
-    assert stages["gemini"]["rejected"] == 1
     reasons = {(row["stage"], row["reason"]) for row in data["rejections"]}
     assert ("risk", "daily loss lockout") in reasons
-    assert ("gemini", "news risk") in reasons
     # the terminal is not wired in this unit test; do not pretend otherwise
     assert stages["closed"]["available"] is False
     assert "MT5" in stages["closed"]["reason"]
