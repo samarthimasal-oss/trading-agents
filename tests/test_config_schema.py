@@ -109,12 +109,11 @@ def test_ea_rejects_invalid_port():
     assert "ea.port" in str(exc.value)
 
 
-def test_llm_timeout_seconds_is_validated():
+def test_unknown_llm_section_is_tolerated():
     cfg = copy.deepcopy(_example())
-    cfg["llm"]["timeout_seconds"] = 0
-    with pytest.raises(ConfigError) as exc:
-        validate_config(cfg)
-    assert "timeout_seconds" in str(exc.value)
+    cfg["llm"] = {"enabled": True, "gemini_model": "legacy", "timeout_seconds": 0}
+    validated = validate_config(cfg)
+    assert validated["llm"]["gemini_model"] == "legacy"
 
 
 def test_backtest_cost_section_is_validated():

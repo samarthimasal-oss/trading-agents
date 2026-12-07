@@ -62,11 +62,12 @@ class StateStore:
     # ---------------------------------------------------------------- writes
     def decision(self, *, symbol: str, action: str, direction: int, volume: float,
                  sl: float, tp: float, strength: float, confidence: float,
-                 llm_action: str, llm_comment: str, reason: str, executed: bool):
+                 reason: str, executed: bool):
+        # llm_action / llm_comment are legacy columns kept for old databases.
         self.db.execute(
-            "INSERT INTO decisions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO decisions VALUES (?,?,?,?,?,?,?,?,?,'','',?,?)",
             (time.time(), symbol, action, direction, volume, sl, tp, strength,
-             confidence, llm_action, llm_comment, reason, 1 if executed else 0),
+             confidence, reason, 1 if executed else 0),
         )
         self.db.commit()
 

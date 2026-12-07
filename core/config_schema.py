@@ -5,8 +5,9 @@ a missing value surfaced as a ``KeyError`` deep inside a trading cycle.  This
 module fails **fast and loudly** at startup with a list of every problem, and
 applies only safe defaults for optional sections.
 
-It deliberately does not require an LLM key: the LLM is optional and the
-system must keep running without one.  Secret *values* are never logged.
+It fails **fast and loudly** at startup with a list of every problem, and
+applies only safe defaults for optional sections.  Secret *values* are never
+logged.
 """
 from __future__ import annotations
 
@@ -113,7 +114,7 @@ def validate_config(cfg: dict) -> dict:
     errors: list[str] = []
 
     # optional sections get empty defaults so downstream code can rely on them
-    for name in ("kronos", "news", "telegram", "llm", "ea"):
+    for name in ("kronos", "news", "telegram", "ea"):
         cfg.setdefault(name, {})
 
     mt5 = _section(cfg, "mt5", errors)
@@ -135,7 +136,6 @@ def validate_config(cfg: dict) -> dict:
     _integer(errors, trading, "trading", "bars_history", lo=100, hi=100000)
     _number(errors, trading, "trading", "poll_seconds", lo=1, hi=3600)
     _boolean(errors, trading, "trading", "close_on_opposite")
-    _boolean(errors, trading, "trading", "require_llm_approval")
     if not trading.get("symbol") and isinstance(symbols, list) and symbols:
         trading["symbol"] = symbols[0]
     if trading.get("symbol") and symbols and trading["symbol"] not in symbols:
@@ -213,11 +213,6 @@ def validate_config(cfg: dict) -> dict:
     if telegram.get("enabled"):
         if not (telegram.get("bot_token") or telegram.get("token_file")):
             errors.append("telegram: enabled but bot_token and token_file are both empty")
-
-    llm = cfg.get("llm") or {}
-    _boolean(errors, llm, "llm", "enabled")
-    _string(errors, llm, "llm", "gemini_model", required=False)
-    _number(errors, llm, "llm", "timeout_seconds", lo=1, hi=120, required=False)
 
     ea = cfg.get("ea") or {}
     _boolean(errors, ea, "ea", "enabled")

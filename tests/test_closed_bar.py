@@ -8,8 +8,7 @@ import pandas as pd
 
 from agents import quant
 from agents.risk_agent import RiskAgent
-from core.models import (AccountSnapshot, Consensus, LlmReview, MarketContext,
-                         Signal)
+from core.models import (AccountSnapshot, Consensus, MarketContext, Signal)
 from core.mt5_client import MT5Client
 
 
@@ -64,10 +63,9 @@ def test_build_plan_uses_explicit_closed_atr(monkeypatch):
     agent = RiskAgent(cfg, FakeClient())
     consensus = Consensus(direction=1, strength=0.8, confidence=0.8,
                           signals=[Signal("trend", 1, 1.0, 0.8, "up")])
-    review = LlmReview(approved=True, action="approve", used_llm=False)
     account = AccountSnapshot(equity=100000.0, balance=100000.0)
 
-    plan = agent.build_plan(ctx, None, cfg["agents"], consensus, review,
+    plan = agent.build_plan(ctx, None, cfg["agents"], consensus,
                             account, atr=2.0)
     assert plan.atr == 2.0
     assert abs((plan.entry_hint - plan.sl) - 2.0 * cfg["agents"]["atr_sl_mult"]) < 1e-6

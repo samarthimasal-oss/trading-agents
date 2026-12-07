@@ -22,7 +22,7 @@ from types import SimpleNamespace
 import pytest
 
 from agents.risk_agent import RiskAgent
-from core.models import (AccountSnapshot, Consensus, LlmReview, MarketContext,
+from core.models import (AccountSnapshot, Consensus, MarketContext,
                          TradePlan)
 from core.mt5_client import MT5Client, MT5Error, mt5
 from execution.executor import Executor
@@ -40,10 +40,10 @@ def _info(**over):
     return SimpleNamespace(**base)
 
 
-def _cfg(require: bool = False, risk: dict | None = None,
+def _cfg(risk: dict | None = None,
          agents: dict | None = None) -> dict:
     cfg = {
-        "trading": {"require_llm_approval": require},
+        "trading": {},
         "agents": {"atr_sl_mult": 1.5, "atr_tp_mult": 3.0},
         "risk": {
             "fixed_lot": 0.0,
@@ -79,9 +79,9 @@ class RiskFakeClient:
 
 
 def _plan(client=None, equity=10_000.0, free_margin=None, atr=2.0,
-          require=False, risk=None) -> tuple[TradePlan, RiskFakeClient]:
+          risk=None) -> tuple[TradePlan, RiskFakeClient]:
     client = client or RiskFakeClient()
-    cfg = _cfg(require=require, risk=risk)
+    cfg = _cfg(risk=risk)
     agent = RiskAgent(cfg, client)
     ctx = MarketContext(symbol="XAUUSD", timeframe="M15", bid=client.bid,
                         ask=client.ask, point=0.01, digits=2, atr=atr)
@@ -90,7 +90,6 @@ def _plan(client=None, equity=10_000.0, free_margin=None, atr=2.0,
         equity=equity, balance=equity,
         free_margin=equity if free_margin is None else free_margin)
     plan = agent.build_plan(ctx, None, cfg["agents"], consensus,
-                            LlmReview(True, "approve", 1.0, "ok"),
                             account, atr=atr)
     return plan, client
 

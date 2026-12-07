@@ -5,7 +5,7 @@ on K-lines from 45+ exchanges. We feed the recent closed bars from MT5 and get a
 predicted OHLCV path for the next N candles. That forecast becomes:
 
   * an extra weighted vote in the quant consensus (Signal),
-  * context for the LLM committee ("foundation model expects..."),
+  * context for the quant consensus ("foundation model expects..."),
   * a dashed future-candle overlay on the dashboard.
 
 Everything is failure-safe: if the model cannot download/load/infer, the agent
@@ -195,7 +195,7 @@ def forecast_signal(symbol: str, df: pd.DataFrame, kcfg: dict,
     if not payload:
         return sig
     sig = Signal("kronos", 0, weight, 0.05, "kronos forecast computed")   # payload carrier
-    sig.payload = payload                             # dashboard overlay & LLM context
+    sig.payload = payload                             # dashboard overlay & consensus context
     # out-of-distribution path (model extrapolating noise): forecast is shown
     # on the dashboard but the vote abstains — never veto real trades with it
     if payload.get("ood"):
@@ -219,5 +219,5 @@ def forecast_signal(symbol: str, df: pd.DataFrame, kcfg: dict,
     if int(payload.get("runs", 1)) > 1:
         why += f" · {agreement:.0%} agreement of {payload['runs']} runs"
     sig = Signal("kronos", direction, weight, conf, why)
-    sig.payload = payload                             # dashboard overlay & LLM context
+    sig.payload = payload                             # dashboard overlay & consensus context
     return sig

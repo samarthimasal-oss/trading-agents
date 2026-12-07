@@ -1,8 +1,8 @@
 """
 TradingAgents for MetaTrader 5
 ==============================
-Multi-agent pipeline: quant agents -> AI committee (Gemini) -> risk agent ->
-executor + guardian, all operating on your MT5 account.
+Multi-agent pipeline: quant agents -> risk agent -> executor + guardian, all
+operating on your MT5 account.
 
 Usage:
   python main.py check                 # verify MT5 connectivity + config
@@ -53,9 +53,9 @@ def cmd_check(cfg: dict) -> int:
     # 1. MetaTrader5 package
     try:
         import MetaTrader5 as mt5  # noqa
-        print("[1/4] MetaTrader5 python package ....... OK")
+        print("[1/3] MetaTrader5 python package ....... OK")
     except ImportError:
-        print("[1/4] MetaTrader5 python package ....... MISSING")
+        print("[1/3] MetaTrader5 python package ....... MISSING")
         print("      Fix: pip install MetaTrader5")
         return 1
 
@@ -65,23 +65,21 @@ def cmd_check(cfg: dict) -> int:
         from core.mt5_client import MT5Client, MT5Error
         client = MT5Client(cfg["mt5"])
         client.connect()
-        print("[2/4] MT5 terminal connection .......... OK")
+        print("[2/3] MT5 terminal connection .......... OK")
     except Exception as exc:
         failure = exc
-        print("[2/4] MT5 terminal connection .......... FAILED")
+        print("[2/3] MT5 terminal connection .......... FAILED")
         print(f"      {exc}")
         print("      Notes: the MT5 terminal must be INSTALLED and RUNNING")
         print("      (logged in). Optionally set terminal_path/login/password")
         print("      server in config.json.")
-        print("[3/4] account ......................... SKIPPED")
-        print("[4/4] LLM key ......................... see below")
-        llm_key_check(cfg)
+        print("[3/3] account ......................... SKIPPED")
         return 1
 
     # 3. account + symbols
     try:
         raw = mt5.account_info()
-        print(f"[3/4] account {raw.login} equity={raw.equity:.2f} "
+        print(f"[3/3] account {raw.login} equity={raw.equity:.2f} "
               f"balance={raw.balance:.2f} margin_level={raw.margin_level:.0f}")
         print("      account trade mode:", {0: "demo", 1: "contest",
                                           2: "real"}.get(raw.trade_mode, raw.trade_mode))
@@ -110,29 +108,12 @@ def cmd_check(cfg: dict) -> int:
             return 1
         print("[OK] symbol data feed")
     except Exception as exc:
-        print(f"[3/4] account/symbol check FAILED: {exc}")
+        print(f"[3/3] account/symbol check FAILED: {exc}")
     finally:
         client.shutdown()
 
-    # 4. LLM key
-    llm_key_check(cfg)
     print("=" * 60)
     return 0
-
-
-def llm_key_check(cfg: dict) -> None:
-    from agents.llm_agent import load_api_key
-    if not cfg["llm"].get("enabled", True):
-        print("[4/4] LLM committee .................... disabled (quant-only mode)")
-        return
-    key = load_api_key(cfg["llm"])
-    if key:
-        model = cfg["llm"].get("gemini_model", "gemini-2.0-flash")
-        print(f"[4/4] LLM committee .................... key found (model={model[:20]}...)")
-    else:
-        print("[4/4] LLM committee .................... NO KEY -> quant-only mode")
-        print("      Put a Gemini key in config.json llm.api_key or keep the")
-        print(f"      default file: {cfg['llm'].get('api_key_file')}")
 
 
 def cmd_run(cfg: dict, dry_run: bool, seconds: float = 0.0,
@@ -343,7 +324,7 @@ def cmd_testorder(cfg: dict, args) -> int:
     import logging as _lg
     from core.mt5_client import MT5Client, MT5Error
     from execution.executor import Executor
-    from core.models import TradePlan, Consensus, LlmReview
+    from core.models import TradePlan, Consensus
 
     _lg.basicConfig(level=_lg.INFO, format="%(levelname)s %(name)s: %(message)s",
                     force=True)
@@ -382,7 +363,6 @@ def cmd_testorder(cfg: dict, args) -> int:
             sl=round(sl, digits), tp=round(tp, digits), atr=dist,
             entry_hint=round(entry, digits),
             consensus=Consensus(direction=direction, strength=0.99, confidence=1.0),
-            review=LlmReview(approved=True, action="approve", used_llm=False),
             reason="TESTORDER (opens + closes immediately)",
         )
         ex = Executor(client, magic=int(cfg["trading"]["magic"]),
@@ -577,7 +557,7 @@ def cmd_status(cfg: dict) -> int:
         ts, action, sym, vol = row["ts"], row["action"], row["symbol"], row["volume"]
         import time as _t
         print(f"  {_t.strftime('%m-%d %H:%M', _t.localtime(ts))} {action:12s} {sym} "
-              f"vol={vol:.2f} llm={row['llm_action']} :: {row['reason'][:70]}")
+              f"vol={vol:.2f} :: {row['reason'][:70]}")
     store.close()
     return 0
 

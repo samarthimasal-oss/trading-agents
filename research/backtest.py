@@ -19,7 +19,7 @@ Timeline (strict, no lookahead):
 Fast mode (--dump-signals): caches agent votes per bar to state/bt_sig_{sym}.pkl
 so backtest.tune can replay price/config variants without re-running agents.
 
-LLM committee + guardian are NOT replayed (non-deterministic / aggregate);
+Guardian is NOT replayed (aggregate position management);
 Kronos optional at --kronos-stride N (default off for the fast baseline).
 """
 from __future__ import annotations
@@ -1037,7 +1037,7 @@ def main():
               "offline": bool(args.offline),
               "kronos_stride": args.kronos_stride,
               "bars_history": args.bars_history,
-              "note": ("quant(+Kronos) core without LLM veto/guardian; next-bar "
+              "note": ("quant(+Kronos) core without guardian; next-bar "
                        "fills, bid/ask spread, gap fills, SL-before-TP, "
                        "round-turn commission and slippage"),
               "cost_overrides": {

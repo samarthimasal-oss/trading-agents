@@ -17,8 +17,8 @@ deliberately conservative about what it claims:
 
 Per-bar votes come from the signal cache (``backtest.py --dump-signals``), so
 this study reweights the five quant agents and changes thresholds/exit rules;
-it does not retune indicator parameters and does not include Kronos or Gemini.
-No LLM veto, news filter, guardian, max-spread gate, trading hours or
+it does not retune indicator parameters and does not include Kronos.
+No news filter, guardian, max-spread gate, trading hours or
 shared-account concurrency is simulated.  This is research evidence, not a
 promotion mechanism.
 """

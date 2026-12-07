@@ -2,7 +2,6 @@
 
 Position sizing: risk a fixed % of equity against the ATR stop distance.
 Filters: spread, position counts, trading hours, cooldown between trades.
-The LLM review's size multiplier is applied here as well.
 """
 from __future__ import annotations
 
@@ -11,7 +10,7 @@ import math
 import time
 from dataclasses import dataclass
 
-from core.models import MarketContext, AccountSnapshot, Consensus, LlmReview, TradePlan
+from core.models import MarketContext, AccountSnapshot, Consensus, TradePlan
 from core.mt5_client import MT5Client
 from core.quotes import spread_limit_for
 
@@ -29,7 +28,6 @@ class RiskAgent:
         self.cfg = cfg
         self.client = client
         self._last_entry_time: dict[str, float] = {}
-        self._llm_last: dict[str, LlmReview] = {}
         self.last_sizing_note = ""
 
     def note_entry(self, symbol: str, when: float | None = None) -> None:
@@ -234,7 +232,7 @@ class RiskAgent:
 
     # ------------------------------------------------------------- final shaping
     def build_plan(self, ctx: MarketContext, df, agent_cfg: dict,
-                   consensus: Consensus, review: LlmReview,
+                   consensus: Consensus,
                    account: AccountSnapshot, atr: float | None = None) -> TradePlan:
         """Compose the executable plan: entry, volume, SL, TP.
 
@@ -271,33 +269,10 @@ class RiskAgent:
             sl_distance=abs(entry - sl), entry=entry, side=side,
             free_margin=account.free_margin)
         sizing_note = self.last_sizing_note
-        # Gemini is advisory unless approval is explicitly required.  An
-        # advisory veto must not silently zero a valid trade; an advisory
-        # resize may only reduce size (never below a quarter of the plan and
-        # never to zero).  When approval IS required, a veto blocks the trade.
-        required = bool(self.cfg.get("trading", {}).get("require_llm_approval", False))
-        llm_note = ""
-        if review.action == "resize" and review.approved:
-            mult = min(max(float(review.size_multiplier), 0.0), 1.0)
-            if not required:
-                mult = max(mult, 0.25)
-            resized = self._round_volume(volume * mult, info)
-            if required:
-                volume = resized
-            elif resized > 0:
-                volume = resized            # advisory resize may only reduce
-            llm_note = f"LLM resize x{mult:.2f}"
-        if required and not review.approved:
-            volume = 0.0
-        elif not required and not review.approved:
-            llm_note = "advisory LLM veto ignored"
 
-        reason_bits = [f"quant consensus {consensus.strength:+.2f}",
-                       review.comment or "review ok"]
+        reason_bits = [f"quant consensus {consensus.strength:+.2f}"]
         if sizing_note:
             reason_bits.append(sizing_note)
-        if llm_note:
-            reason_bits.append(llm_note)
         if volume <= 0:
             reason_bits.append("no tradeable size")
 
@@ -307,7 +282,7 @@ class RiskAgent:
             direction=consensus.direction,
             volume=volume,
             sl=sl, tp=tp, atr=atr_val, entry_hint=entry,
-            consensus=consensus, review=review,
+            consensus=consensus,
             reason=" | ".join(reason_bits),
         )
         return plan
