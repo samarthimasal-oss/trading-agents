@@ -76,16 +76,6 @@ function SymbolCard({ name, row }: { name: string; row: CommitteeSymbol }) {
 
         <div className="border border-ink-700/70 bg-ink-950/40 p-2.5">
           <div className="flex items-center justify-between gap-2">
-            <p className="label">LLM review</p>
-            <Badge tone={row.llm ? actionTone(row.llm) : "idle"}>{row.llm || "not reviewed"}</Badge>
-          </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-mist-400">
-            {row.llm_comment || "No LLM comment is present on this board. The committee never invents one."}
-          </p>
-        </div>
-
-        <div className="border border-ink-700/70 bg-ink-950/40 p-2.5">
-          <div className="flex items-center justify-between gap-2">
             <p className="label">Kronos</p>
             <Badge tone={row.kronos_direction === null || row.kronos_direction === undefined ? "idle" : "gold"}>
               {row.kronos_direction === 1 ? "UP" : row.kronos_direction === -1 ? "DOWN" : "NO CALL"}
@@ -113,7 +103,7 @@ export function CommitteePage() {
   const query = useQuery({ queryKey: ["committee"], queryFn: api.committee, refetchInterval: 15_000 });
   const data = query.data;
   const symbols = Object.entries(data?.symbols ?? {});
-  const reviews = data?.reviews ?? [];
+  const decisions = data?.decisions ?? [];
 
   if (query.isLoading) {
     return (
@@ -171,7 +161,7 @@ export function CommitteePage() {
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="eyebrow">Symbol reviews · {symbols.length}</p>
+        <p className="eyebrow">Symbol board · {symbols.length}</p>
         <button type="button" className="btn btn-ghost" onClick={() => void query.refetch()} disabled={query.isFetching}>
           <RefreshCw className={`h-3.5 w-3.5 ${query.isFetching ? "animate-spin" : ""}`} aria-hidden />
           Refresh
@@ -194,19 +184,19 @@ export function CommitteePage() {
 
       <Panel>
         <PanelHeader
-          title="Review history"
-          eyebrow="Journal · LLM decisions"
-          action={<Badge tone={reviews.length ? "gold" : "idle"}>{reviews.length}</Badge>}
+          title="Decision history"
+          eyebrow="Journal · recorded decisions"
+          action={<Badge tone={decisions.length ? "gold" : "idle"}>{decisions.length}</Badge>}
         />
-        {data?.reviews_available === false ? (
+        {data?.decisions_available === false ? (
           <div className="p-4">
-            <ErrorNote title="Decision journal unavailable" detail={data.reviews_reason} />
+            <ErrorNote title="Decision journal unavailable" detail={data.decisions_reason} />
           </div>
-        ) : reviews.length === 0 ? (
+        ) : decisions.length === 0 ? (
           <EmptyState
             icon={<MessagesSquare className="h-6 w-6" aria-hidden />}
-            title="No review history"
-            detail={data?.reviews_reason ?? "The journal has no LLM review rows yet."}
+            title="No decision history"
+            detail={data?.decisions_reason ?? "The journal has no recorded decisions yet."}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -216,25 +206,25 @@ export function CommitteePage() {
                   <th className="px-3 py-2">Time</th>
                   <th className="px-3 py-2">Symbol</th>
                   <th className="px-3 py-2">Action</th>
-                  <th className="px-3 py-2">LLM</th>
+                  <th className="px-3 py-2">Direction</th>
                   <th className="px-3 py-2">Executed</th>
-                  <th className="px-3 py-2">Comment</th>
+                  <th className="px-3 py-2">Reason</th>
                 </tr>
               </thead>
               <tbody>
-                {reviews.map((review, index) => (
-                  <tr key={`${review.ts}-${index}`} className="hover:bg-ink-800/40">
-                    <td className="table-cell whitespace-nowrap font-mono text-[10px] text-mist-500">{localTime(review.ts)}</td>
-                    <td className="table-cell font-medium">{review.symbol ?? "—"}</td>
+                {decisions.map((decision, index) => (
+                  <tr key={`${decision.ts}-${index}`} className="hover:bg-ink-800/40">
+                    <td className="table-cell whitespace-nowrap font-mono text-[10px] text-mist-500">{localTime(decision.ts)}</td>
+                    <td className="table-cell font-medium">{decision.symbol ?? "—"}</td>
                     <td className="table-cell">
-                      <Badge tone={actionTone(review.action)}>{review.action ?? "none"}</Badge>
+                      <Badge tone={actionTone(decision.action)}>{decision.action ?? "none"}</Badge>
                     </td>
-                    <td className="table-cell">
-                      <Badge tone={actionTone(review.llm_action)}>{review.llm_action ?? "—"}</Badge>
+                    <td className="table-cell font-mono text-xs">
+                      {decision.direction === 1 ? "LONG" : decision.direction === -1 ? "SHORT" : "FLAT"}
                     </td>
-                    <td className="table-cell font-mono text-xs">{review.executed ? "yes" : "no"}</td>
+                    <td className="table-cell font-mono text-xs">{decision.executed ? "yes" : "no"}</td>
                     <td className="table-cell max-w-[420px] text-[11px] leading-relaxed text-mist-400">
-                      {review.llm_comment || review.reason || "—"}
+                      {decision.reason || "—"}
                     </td>
                   </tr>
                 ))}
@@ -246,7 +236,7 @@ export function CommitteePage() {
 
       <p className="flex items-center gap-2 px-1 text-[10px] uppercase tracking-[0.14em] text-mist-600">
         <BrainCircuit className="h-3 w-3" aria-hidden />
-        Committee board and journal reviews only. No reasoning is reconstructed after the fact.
+        Committee board and journal decisions only. No reasoning is reconstructed after the fact.
       </p>
     </div>
   );

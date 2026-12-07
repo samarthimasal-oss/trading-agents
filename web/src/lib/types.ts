@@ -129,8 +129,6 @@ export interface Decision {
   tp?: number;
   strength?: number;
   confidence?: number;
-  llm_action?: string;
-  llm_comment?: string;
   reason?: string;
   executed?: number;
 }
@@ -164,8 +162,6 @@ export interface CommitteeSymbol {
   action?: string;
   why?: string;
   agents?: Record<string, number>;
-  llm?: string | null;
-  llm_comment?: string | null;
   kronos_direction?: number;
   kronos_summary?: string | null;
   kronos_agreement?: number;
@@ -175,14 +171,12 @@ export interface CommitteeSymbol {
   forecast_candles?: number[][];
 }
 
-export interface CommitteeReview {
+export interface CommitteeDecision {
   ts: number;
   symbol?: string;
   action?: string;
   direction?: number;
   volume?: number;
-  llm_action?: string;
-  llm_comment?: string;
   reason?: string;
   executed?: number;
 }
@@ -197,9 +191,9 @@ export interface Committee {
   daily_pnl?: number;
   symbols: Record<string, CommitteeSymbol>;
   warning?: string | null;
-  reviews?: CommitteeReview[];
-  reviews_available?: boolean;
-  reviews_reason?: string;
+  decisions?: CommitteeDecision[];
+  decisions_available?: boolean;
+  decisions_reason?: string;
 }
 
 export interface Candle {
@@ -448,7 +442,6 @@ export interface PublicSettings {
   mt5: Record<string, unknown> & {
     password_present?: boolean;
   };
-  llm: Record<string, unknown> & { api_key_present?: boolean };
   kronos: Record<string, unknown>;
   news: Record<string, unknown>;
   telegram: Record<string, unknown> & { bot_token_present?: boolean };

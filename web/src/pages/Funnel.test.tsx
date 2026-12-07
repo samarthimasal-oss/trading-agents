@@ -37,7 +37,6 @@ const PAYLOAD = {
     { key: "signal", label: "Signals generated", reached: 4, passed: 3, rejected: 1, skipped: 0, outcomes: { pass: 3, reject: 1 } },
     { key: "agents", label: "Agent votes", reached: 3, passed: 3, rejected: 0, skipped: 0, outcomes: { pass: 3 } },
     { key: "kronos", label: "Kronos forecast", reached: 3, passed: 2, rejected: 0, skipped: 1, outcomes: { pass: 2, skip: 1 } },
-    { key: "gemini", label: "Gemini review", reached: 2, passed: 2, rejected: 0, skipped: 0, outcomes: { pass: 1, advisory: 1 } },
     { key: "risk", label: "Risk gate", reached: 2, passed: 1, rejected: 1, skipped: 0, outcomes: { pass: 1, reject: 1 } },
     { key: "execution", label: "Execution", reached: 1, passed: 1, rejected: 0, skipped: 0, outcomes: { filled: 1 } },
     {
@@ -69,6 +68,8 @@ describe("FunnelPage", () => {
     renderWithProviders(<FunnelPage />);
 
     expect(await screen.findByText("Signals generated")).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/ stage$/)).toHaveLength(6);
+    expect(screen.queryByText(/Gemini/i)).not.toBeInTheDocument();
 
     const signal = screen.getByLabelText("Signals generated stage");
     expect(within(signal).getByText("4")).toBeInTheDocument();

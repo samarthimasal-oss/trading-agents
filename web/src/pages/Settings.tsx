@@ -24,9 +24,6 @@ const EDITABLE: Editable[] = [
   { path: "trading.symbols", label: "Symbols", kind: "symbols", help: "Comma-separated, e.g. XAUUSD", wide: true },
   { path: "trading.timeframe", label: "Signal timeframe", kind: "select", options: ["M1", "M5", "M15", "M30", "H1", "H4", "D1"] },
   { path: "trading.close_on_opposite", label: "Close on opposite signal", kind: "boolean" },
-  { path: "trading.require_llm_approval", label: "Require LLM approval", kind: "boolean" },
-  { path: "llm.enabled", label: "LLM enabled", kind: "boolean" },
-  { path: "llm.gemini_model", label: "Gemini model", kind: "text" },
   { path: "kronos.enabled", label: "Kronos enabled", kind: "boolean" },
   { path: "kronos.ensemble_runs", label: "Kronos ensemble runs", kind: "number", step: 1 },
   { path: "news.enabled", label: "News filter enabled", kind: "boolean" },
@@ -132,7 +129,6 @@ export function SettingsPage() {
     );
   }
 
-  const llm = settings.llm;
   const kronos = settings.kronos;
   const news = settings.news;
   const telegram = settings.telegram;
@@ -278,12 +274,8 @@ export function SettingsPage() {
           </Panel>
 
           <Panel>
-            <PanelHeader title="Model providers" eyebrow="Availability · no keys shown" action={<KeyRound className="h-4 w-4 text-mist-600" aria-hidden />} />
+            <PanelHeader title="Optional inputs" eyebrow="Availability · no keys shown" action={<KeyRound className="h-4 w-4 text-mist-600" aria-hidden />} />
             <div className="space-y-3 p-4">
-              <div className="flex items-center justify-between">
-                <span className="label">LLM key</span>
-                <Badge tone={llm.api_key_present ? "ok" : "warn"}>{llm.api_key_present ? "present" : "absent"}</Badge>
-              </div>
               <div className="flex items-center justify-between">
                 <span className="label">Kronos</span>
                 <Badge tone={kronos.enabled ? "ok" : "idle"}>{kronos.enabled ? "enabled" : "off"}</Badge>
@@ -299,7 +291,7 @@ export function SettingsPage() {
                 </Badge>
               </div>
               <p className="text-[10px] leading-relaxed text-mist-600">
-                The system keeps running without an LLM. Missing providers degrade the committee, never the risk
+                Kronos, the news filter and Telegram are optional. A missing provider never affects the risk
                 governor.
               </p>
             </div>

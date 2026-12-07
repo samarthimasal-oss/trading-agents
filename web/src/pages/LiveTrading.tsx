@@ -291,11 +291,10 @@ export function LiveTradingPage() {
                         ) : (
                           <Badge tone={event?.kind === "ORDER_FILLED" ? "ok" : "idle"}>{titleCase(event?.kind)}</Badge>
                         )}
-                        {decision?.llm_action ? <Badge tone="gold">LLM {decision.llm_action}</Badge> : null}
                       </div>
                     </div>
                     <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-mist-400">
-                      {decision?.reason || decision?.llm_comment || event?.detail || "no detail recorded"}
+                      {decision?.reason || event?.detail || "no detail recorded"}
                     </p>
                   </li>
                 );

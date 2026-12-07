@@ -27,8 +27,6 @@ const BOARD = {
       strength: 0.2,
       regime: "range",
       agents: { trend: 0, momentum: 1, reversion: -1 },
-      llm: "hold",
-      llm_comment: "spread is acceptable but structure is unclear",
       kronos_direction: 1,
       kronos_summary: "mild upward drift",
       kronos_agreement: 0.67,
@@ -37,46 +35,45 @@ const BOARD = {
     },
   },
   warning: null,
-  reviews: [
+  decisions: [
     {
       ts: 1794671100,
       symbol: "XAUUSD",
       action: "flat",
       direction: 0,
       volume: 0,
-      llm_action: "hold",
-      llm_comment: "no trade until structure clears",
       reason: "no consensus",
       executed: 0,
     },
   ],
-  reviews_available: true,
+  decisions_available: true,
 };
 
 describe("CommitteePage", () => {
-  it("shows a fresh board with agent votes and recorded reviews", async () => {
+  it("shows a fresh board with agent votes and recorded decisions", async () => {
     mockApi(BOARD);
 
     renderWithProviders(<CommitteePage />);
 
     expect(await screen.findByText("FRESH")).toBeInTheDocument();
     expect(screen.getAllByText("XAUUSD").length).toBeGreaterThan(0);
-    expect(screen.getByText("spread is acceptable but structure is unclear")).toBeInTheDocument();
     expect(screen.getByText("mild upward drift")).toBeInTheDocument();
-    expect(screen.getByText("no trade until structure clears")).toBeInTheDocument();
+    expect(screen.getByText("no consensus")).toBeInTheDocument();
     expect(screen.getByText("range")).toBeInTheDocument();
+    expect(screen.queryByText(/LLM/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Gemini/i)).not.toBeInTheDocument();
   });
 
-  it("reports an absent board instead of inventing a review", async () => {
+  it("reports an absent board instead of inventing a decision", async () => {
     mockApi({
       available: false,
       reason: "state/live.json has not been written by the runner",
       stale: true,
       age_seconds: null,
       symbols: {},
-      reviews: [],
-      reviews_available: true,
-      reviews_reason: "no LLM review has been recorded in the journal",
+      decisions: [],
+      decisions_available: true,
+      decisions_reason: "no decision has been recorded in the journal",
     });
 
     renderWithProviders(<CommitteePage />);
@@ -84,6 +81,6 @@ describe("CommitteePage", () => {
     expect(await screen.findByText("NO DATA")).toBeInTheDocument();
     expect(screen.getAllByText("state/live.json has not been written by the runner").length).toBeGreaterThan(0);
     expect(screen.getByText("No committee board")).toBeInTheDocument();
-    expect(screen.getByText("No review history")).toBeInTheDocument();
+    expect(screen.getByText("No decision history")).toBeInTheDocument();
   });
 });

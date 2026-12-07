@@ -238,7 +238,7 @@ export function FunnelPage() {
       <Panel>
         <PanelHeader
           title="Conversion by stage"
-          eyebrow="Signals → agents → Kronos → Gemini → risk → execution → closed"
+          eyebrow="Signals → agents → Kronos → risk → execution → closed"
         />
         <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
           {stages.map((stage, index) => (
@@ -339,9 +339,8 @@ export function FunnelPage() {
           <p>
             <span className="text-mist-300">Signals</span> counts closed bars where the quant consensus
             produced a direction. <span className="text-mist-300">Agents</span> counts bars where the five
-            quant strategies plus Kronos returned votes; <span className="text-mist-300">Kronos</span> and{" "}
-            <span className="text-mist-300">Gemini</span> show whether their input was available and whether
-            an advisory veto was applied.
+            quant strategies returned votes; <span className="text-mist-300">Kronos</span> shows whether
+            the forecast was available.
           </p>
           <p>
             <span className="text-mist-300">Risk</span> is the final gate/sizing decision and{" "}
