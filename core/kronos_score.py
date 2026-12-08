@@ -26,6 +26,24 @@ SCORE_PATH = os.path.join(_ROOT, "state", "kronos_score.json")
 _LOCK = threading.Lock()
 _MAX_RECORDS = 500
 _MAX_RECENT = 12
+_MAX_PENDING = 600
+_HORIZONS = (1, 4, 16)
+
+
+def _append_record(data: dict, rec: dict) -> bool:
+    """Append a graded record, de-duplicating by base bar *and* horizon."""
+    records = data.setdefault("records", [])
+    key = (rec.get("symbol"), rec.get("tf"), rec.get("base_ts"),
+           int(rec.get("horizon", 1) or 1))
+    for old in records[-_MAX_RECORDS:]:
+        old_key = (old.get("symbol"), old.get("tf"), old.get("base_ts"),
+                   int(old.get("horizon", 1) or 1))
+        if old_key == key:
+            return False
+    records.append(rec)
+    if len(records) > _MAX_RECORDS:
+        del records[: len(records) - _MAX_RECORDS]
+    return True
 
 
 # --------------------------------------------------------------------- io
@@ -34,12 +52,14 @@ def _load() -> dict:
         with open(SCORE_PATH, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         if isinstance(data, dict) and isinstance(data.get("records"), list):
+            if not isinstance(data.get("pending"), list):
+                data["pending"] = []
             return data
     except FileNotFoundError:
         pass
     except Exception as exc:                          # noqa: BLE001
         log.warning("Could not read %s: %s", SCORE_PATH, exc)
-    return {"records": []}
+    return {"records": [], "pending": []}
 
 
 def _save(data: dict) -> None:
@@ -88,22 +108,148 @@ def grade(payload: dict, symbol: str, timeframe: str,
         "realized_pct": round(realized_pct, 5),
         "error_pct": round(abs(realized_pct - pred_next_pct), 5),
         "hit": hit,
+        "horizon": 1,
         "graded_at": time.time(),
     }
 
-    key = (rec["symbol"], rec["tf"], base_ts)
     with _LOCK:
         data = _load()
-        records = data["records"]
-        if any((r.get("symbol"), r.get("tf"), r.get("base_ts")) == key
-               for r in records[-_MAX_RECORDS:]):
+        if not _append_record(data, rec):
             return None
-        records.append(rec)
-        if len(records) > _MAX_RECORDS:
-            del records[: len(records) - _MAX_RECORDS]
         data["updated"] = time.time()
         _save(data)
     return rec
+
+
+def queue_forecast(payload: dict, symbol: str, timeframe: str) -> dict | None:
+    """Remember a fresh forecast so it can be graded at 1, 4 and 16 bars.
+
+    The old scorecard graded only the next bar even though ``pred_len`` is 16,
+    which measured a different question from the one the model was asked. The
+    queued record stores the predicted close at each horizon (from the forecast
+    candles) and is removed once every horizon has an outcome.
+    """
+    if not payload or not payload.get("base_ts") or not payload.get("base_close"):
+        return None
+    base_ts = float(payload["base_ts"])
+    base_close = float(payload["base_close"])
+    if base_ts <= 0 or base_close <= 0:
+        return None
+    tf = str(timeframe).upper()
+    pred_len = max(1, int(payload.get("pred_len", 16) or 16))
+    horizons = sorted({h for h in _HORIZONS if h <= pred_len})
+    candles = payload.get("candles") or []
+    pred_pct: dict[str, float] = {}
+    for h in horizons:
+        if len(candles) >= h:
+            try:
+                close = float(candles[h - 1][4])
+                pred_pct[str(h)] = (close - base_close) / base_close * 100.0
+            except (TypeError, ValueError, IndexError):
+                pass
+
+    rec = {
+        "symbol": symbol, "tf": tf, "base_ts": base_ts,
+        "base_close": base_close, "dir": int(payload.get("dir", 0) or 0),
+        "pred_len": pred_len, "horizons": horizons,
+        "pred_pct": pred_pct, "runs": int(payload.get("runs", 1) or 1),
+        "agreement": float(payload.get("agreement", 1.0) or 1.0),
+        "queued_at": time.time(), "graded": [],
+    }
+    with _LOCK:
+        data = _load()
+        pending = data.setdefault("pending", [])
+        key = (symbol, tf, base_ts)
+        if any((p.get("symbol"), p.get("tf"), p.get("base_ts")) == key
+               for p in pending):
+            return None
+        pending.append(rec)
+        if len(pending) > _MAX_PENDING:
+            del pending[: len(pending) - _MAX_PENDING]
+        data["updated"] = time.time()
+        _save(data)
+    return rec
+
+
+def grade_due(symbol: str, timeframe: str,
+              bars: list[tuple[float, float]]) -> list[dict]:
+    """Grade every queued forecast whose horizon has now closed.
+
+    ``bars`` is an ascending ``[(timestamp, close), ...]`` window that includes
+    the forecast's base bar. Horizons are counted in *bars*, not wall-clock
+    time, so weekends and holidays cannot stall a grade.
+    """
+    tf = str(timeframe).upper()
+    clean: list[tuple[float, float]] = []
+    for ts, close in bars or []:
+        try:
+            ts_f, close_f = float(ts), float(close)
+        except (TypeError, ValueError):
+            continue
+        if ts_f > 0 and close_f > 0:
+            clean.append((ts_f, close_f))
+    if not clean:
+        return []
+    stamps = [ts for ts, _ in clean]
+    now_ts = clean[-1][0]
+
+    graded_out: list[dict] = []
+    with _LOCK:
+        data = _load()
+        pending = data.setdefault("pending", [])
+        keep: list[dict] = []
+        for item in pending:
+            if (item.get("symbol") != symbol
+                    or str(item.get("tf", "")).upper() != tf):
+                keep.append(item)
+                continue
+            base_ts = float(item.get("base_ts") or 0.0)
+            base_close = float(item.get("base_close") or 0.0)
+            if base_ts <= 0 or base_close <= 0:
+                continue
+            try:
+                idx = stamps.index(base_ts)
+            except ValueError:
+                # base bar fell out of the window: drop an ungradeable record
+                if now_ts - base_ts > 86400 * 3:
+                    continue
+                keep.append(item)
+                continue
+            done = {int(h) for h in (item.get("graded") or [])}
+            horizons = [int(h) for h in (item.get("horizons") or _HORIZONS)]
+            pred_pct = item.get("pred_pct") or {}
+            direction = int(item.get("dir", 0) or 0)
+            for h in horizons:
+                if h in done or h <= 0 or idx + h >= len(clean):
+                    continue
+                outcome_ts, outcome_close = clean[idx + h]
+                realized_pct = (outcome_close - base_close) / base_close * 100.0
+                predicted_pct = float(pred_pct.get(str(h), 0.0) or 0.0)
+                hit = None if direction == 0 else int(
+                    (direction > 0) == (realized_pct > 0))
+                rec = {
+                    "symbol": symbol, "tf": tf, "base_ts": base_ts,
+                    "base_close": base_close, "outcome_ts": outcome_ts,
+                    "outcome_close": round(outcome_close, 8),
+                    "dir": direction, "runs": int(item.get("runs", 1) or 1),
+                    "agreement": float(item.get("agreement", 1.0) or 1.0),
+                    "horizon": h, "pred_pct": round(predicted_pct, 5),
+                    "pred_next_pct": round(predicted_pct, 5)
+                    if h == 1 else None,
+                    "realized_pct": round(realized_pct, 5),
+                    "error_pct": round(abs(realized_pct - predicted_pct), 5),
+                    "hit": hit, "graded_at": time.time(),
+                }
+                if _append_record(data, rec):
+                    graded_out.append(rec)
+                done.add(h)
+            item["graded"] = sorted(done)
+            if len(done) < len(horizons):
+                keep.append(item)
+        data["pending"] = keep[-_MAX_PENDING:]
+        data["updated"] = time.time()
+        _save(data)
+    return graded_out
 
 
 # ------------------------------------------------------------------ summary
@@ -124,23 +270,37 @@ def _stats(records: list[dict]) -> dict:
     }
 
 
+def _primary(records: list[dict]) -> list[dict]:
+    """Next-bar records only, so the headline stays comparable to history."""
+    return [r for r in records if int(r.get("horizon", 1) or 1) == 1]
+
+
 def summary() -> dict:
     """Dashboard-ready aggregate: overall, last-20 form, per-timeframe split."""
     data = _load()
     records = data.get("records", [])
-    out = _stats(records)
-    recent = records[-20:]
+    primary = _primary(records)
+    out = _stats(primary)
+    recent = primary[-20:]
     last = _stats(recent)
     out["recent_hit_rate"] = last["hit_rate"]
     out["recent_graded"] = last["graded"]
 
     by_tf: dict[str, dict] = {}
-    for rec in records:
+    for rec in primary:
         by_tf.setdefault(str(rec.get("tf", "?")).upper(), []).append(rec)
     out["by_tf"] = {tf: _stats(rows) for tf, rows in sorted(by_tf.items())}
 
+    by_horizon: dict[str, dict] = {}
+    for rec in records:
+        h = str(int(rec.get("horizon", 1) or 1))
+        by_horizon.setdefault(h, []).append(rec)
+    out["by_horizon"] = {h: _stats(rows) for h, rows in
+                         sorted(by_horizon.items(), key=lambda kv: int(kv[0]))}
+    out["pending"] = len(data.get("pending") or [])
+
     # did agreement actually predict accuracy? split graded ensemble calls
-    ens = [r for r in records if int(r.get("runs", 1) or 1) > 1 and r.get("hit") is not None]
+    ens = [r for r in primary if int(r.get("runs", 1) or 1) > 1 and r.get("hit") is not None]
     if ens:
         high = [r for r in ens if float(r.get("agreement", 0)) >= 0.99]
         split = [r for r in ens if float(r.get("agreement", 0)) < 0.99]
@@ -151,6 +311,7 @@ def summary() -> dict:
     out["recent"] = [
         {"symbol": r.get("symbol"), "tf": r.get("tf"),
          "dir": r.get("dir"), "hit": r.get("hit"),
+         "horizon": r.get("horizon", 1),
          "realized_pct": r.get("realized_pct"),
          "agreement": r.get("agreement"), "runs": r.get("runs"),
          "graded_at": r.get("graded_at")}

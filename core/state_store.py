@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS evaluations (
   ts REAL, bar_time REAL, symbol TEXT, stage TEXT, outcome TEXT,
   reason TEXT, direction INTEGER, confidence REAL, detail TEXT
 );
+CREATE TABLE IF NOT EXISTS fills (
+  ts REAL, symbol TEXT, side TEXT, volume REAL,
+  requested_price REAL, filled_price REAL, spread_points REAL,
+  slippage_points REAL, latency_ms REAL, retcode INTEGER,
+  check_retcode INTEGER, order_id INTEGER, deal_id INTEGER,
+  position_id INTEGER, status TEXT, magic INTEGER, comment TEXT, detail TEXT
+);
 CREATE TABLE IF NOT EXISTS equity_log (
   ts REAL, equity REAL, balance REAL, margin REAL, floating REAL
 );
@@ -35,6 +42,7 @@ CREATE TABLE IF NOT EXISTS guardian_state (
 CREATE INDEX IF NOT EXISTS idx_decisions_ts ON decisions(ts);
 CREATE INDEX IF NOT EXISTS idx_evaluations_ts ON evaluations(ts);
 CREATE INDEX IF NOT EXISTS idx_evaluations_stage ON evaluations(stage, ts);
+CREATE INDEX IF NOT EXISTS idx_fills_ts ON fills(ts);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_evaluations_bar
   ON evaluations(bar_time, symbol, stage);
 """
@@ -79,6 +87,31 @@ class StateStore:
         )
         self.db.commit()
 
+    def fill(self, *, symbol: str, side: str, volume: float,
+             requested_price: float = 0.0, filled_price: float = 0.0,
+             spread_points: float = 0.0, slippage_points: float = 0.0,
+             latency_ms: float = 0.0, retcode: int = 0,
+             check_retcode: int = 0, order_id: int = 0, deal_id: int = 0,
+             position_id: int = 0, status: str = "", magic: int = 0,
+             comment: str = "", detail: str = "") -> None:
+        """Persist the execution facts a backtest cannot observe.
+
+        One row per broker-bound request (filled, rejected or error), so
+        slippage, spread, latency and ``order_check`` outcomes can be compared
+        with the replay assumptions instead of inferred from events.
+        """
+        self.db.execute(
+            "INSERT INTO fills VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (time.time(), symbol, side, float(volume or 0.0),
+             float(requested_price or 0.0), float(filled_price or 0.0),
+             float(spread_points or 0.0), float(slippage_points or 0.0),
+             float(latency_ms or 0.0), int(retcode or 0),
+             int(check_retcode or 0), int(order_id or 0), int(deal_id or 0),
+             int(position_id or 0), str(status or ""), int(magic or 0),
+             str(comment or "")[:64], str(detail or "")[:500]),
+        )
+        self.db.commit()
+
     def evaluation(self, *, stage: str, outcome: str, symbol: str = "",
                    reason: str = "", direction: int = 0, confidence: float = 0.0,
                    bar_time: float = 0.0, detail: str = ""):
@@ -106,6 +139,31 @@ class StateStore:
         self.db.commit()
 
     # ---------------------------------------------------------------- reads
+    def fills(self, limit: int = 200) -> list[dict]:
+        cur = self.db.execute(
+            "SELECT * FROM fills ORDER BY ts DESC LIMIT ?",
+            (max(1, min(int(limit), 5000)),))
+        cur.row_factory = sqlite3.Row
+        return [dict(row) for row in cur.fetchall()]
+
+    def fill_stats(self) -> dict:
+        cur = self.db.execute(
+            "SELECT COUNT(*), "
+            "SUM(CASE WHEN status='filled' THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END), "
+            "AVG(CASE WHEN status='filled' THEN ABS(slippage_points) END), "
+            "AVG(latency_ms) FROM fills")
+        total, filled, rejected, avg_slip, avg_lat = cur.fetchone() or (0, 0, 0, None, None)
+        slips = [abs(float(r[0])) for r in self.db.execute(
+            "SELECT slippage_points FROM fills WHERE status='filled' "
+            "AND slippage_points IS NOT NULL ORDER BY ABS(slippage_points)").fetchall()]
+        p90 = slips[min(len(slips) - 1, int(round(0.9 * (len(slips) - 1))))] if slips else None
+        return {"requests": total or 0, "filled": filled or 0,
+                "rejected": rejected or 0,
+                "avg_slippage_points": round(avg_slip, 2) if avg_slip is not None else None,
+                "p90_slippage_points": round(p90, 2) if p90 is not None else None,
+                "avg_latency_ms": round(avg_lat, 1) if avg_lat is not None else None}
+
     def recent_decisions(self, limit: int = 20) -> list[sqlite3.Row]:
         cur = self.db.execute(
             "SELECT * FROM decisions ORDER BY ts DESC LIMIT ?", (limit,))
@@ -118,7 +176,17 @@ class StateStore:
         cur = self.db.execute(
             "SELECT COUNT(*) FROM events WHERE kind='ORDER_FILLED'")
         filled = cur.fetchone()[0]
-        return {"decisions": total or 0, "executed": executed or 0, "filled_orders": filled}
+        out = {"decisions": total or 0, "executed": executed or 0,
+               "filled_orders": filled or 0}
+        try:
+            fs = self.fill_stats()
+            out.update({"fill_requests": fs["requests"],
+                        "avg_slippage_points": fs["avg_slippage_points"],
+                        "p90_slippage_points": fs["p90_slippage_points"],
+                        "avg_latency_ms": fs["avg_latency_ms"]})
+        except Exception:                            # noqa: BLE001
+            pass
+        return out
 
     def peak_equity(self) -> float:
         cur = self.db.execute("SELECT MAX(equity) FROM equity_log")

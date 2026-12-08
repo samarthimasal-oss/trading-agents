@@ -406,17 +406,32 @@ class MT5Client:
         ) if r is not None
     )
 
+    @staticmethod
+    def _check_fields(check) -> dict:
+        """Compact ``order_check`` facts worth persisting with every send."""
+        return {
+            "check_retcode": int(getattr(check, "retcode", 0) or 0),
+            "check_margin": float(getattr(check, "margin", 0.0) or 0.0),
+            "check_margin_free": float(getattr(check, "margin_free", 0.0) or 0.0),
+            "check_comment": str(getattr(check, "comment", "") or "")[:120],
+        }
+
     def send_order(self, request: dict, max_retries: int = 3) -> dict:
         """Send an order with retcode-aware retries (requote / filling mode)."""
         self.ensure()
         last = None
+        latency_ms = 0.0
         for attempt in range(max_retries):
             check = mt5.order_check(request)
             if check is None:
                 raise MT5Error(f"order_check failed: {mt5.last_error()}")
+            check_fields = self._check_fields(check)
             if check.retcode in self._HARD_FAIL:
-                return {"retcode": check.retcode, "checked": check}
+                return {"retcode": check.retcode, "checked": check,
+                        "latency_ms": 0.0, **check_fields}
+            started = time.perf_counter()
             result = mt5.order_send(request)
+            latency_ms = (time.perf_counter() - started) * 1000.0
             if result is None:
                 raise MT5Error(f"order_send failed: {mt5.last_error()}")
             if result.retcode in (
@@ -425,14 +440,18 @@ class MT5Client:
                 return {"retcode": result.retcode, "deal": result.deal,
                         "order": result.order,
                         "price": result.price or 0.0, "volume": result.volume or request["volume"],
-                        "checked": check}
+                        "checked": check, "latency_ms": latency_ms,
+                        **check_fields}
             last = result
             if result.retcode in self._RETRY_CODES:
                 time.sleep(0.4 * (attempt + 1))
                 request["deviation"] = max(int(request.get("deviation", 10)), 10 * (attempt + 1))
                 continue
             break
-        return {"retcode": last.retcode if last else -1}
+        if last is None:
+            return {"retcode": -1, "latency_ms": 0.0}
+        return {"retcode": last.retcode, "latency_ms": latency_ms,
+                "checked": last, **check_fields}
 
     # -------------------------------------------------------------- static info
     def tick(self, symbol: str):

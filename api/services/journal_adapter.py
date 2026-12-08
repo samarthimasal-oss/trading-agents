@@ -109,12 +109,33 @@ class JournalAdapter:
                                "FROM decisions")
         events = self._query("SELECT COUNT(*) AS n FROM events WHERE kind='ORDER_FILLED'")
         equity = self._query("SELECT COUNT(*) AS n FROM equity_log")
+        fills = self._query(
+            "SELECT COUNT(*) AS n, "
+            "SUM(CASE WHEN status='filled' THEN 1 ELSE 0 END) AS f, "
+            "AVG(CASE WHEN status='filled' THEN ABS(slippage_points) END) AS slip, "
+            "AVG(latency_ms) AS lat "
+            "FROM fills")
+        # p90 over the last 1000 fills keeps the dashboard query bounded
+        slip_rows = self._query(
+            "SELECT slippage_points FROM fills WHERE status='filled' "
+            "AND slippage_points IS NOT NULL ORDER BY ts DESC LIMIT 1000")
+        slips = sorted(abs(float(r["slippage_points"] or 0.0)) for r in slip_rows)
+        p90 = (slips[int(round(0.9 * (len(slips) - 1)))]
+               if slips else None)
+        fill = fills[0] if fills else {}
         return {
             "available": self.available,
             "decisions": int(decisions[0]["n"]) if decisions else 0,
             "executed": int(decisions[0]["e"]) if decisions else 0,
             "filled_orders": int(events[0]["n"]) if events else 0,
             "equity_points": int(equity[0]["n"]) if equity else 0,
+            "fill_requests": int(fill.get("n") or 0),
+            "filled_fills": int(fill.get("f") or 0),
+            "avg_slippage_points": round(float(fill["slip"]), 2)
+            if fill.get("slip") is not None else None,
+            "p90_slippage_points": round(p90, 2) if p90 is not None else None,
+            "avg_latency_ms": round(float(fill["lat"]), 1)
+            if fill.get("lat") is not None else None,
         }
 
     # -------------------------------------------------------------- funnel data

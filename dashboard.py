@@ -1349,7 +1349,9 @@ async function snap(){
   const lots=on?(m.positions.reduce((a,p)=>a+(+p.volume||0),0)):0;
   $('flush').textContent=on?(m.positions.length+' pos \u00B7 '+lots.toFixed(2)+' lots'):'';
   $('counts').textContent=s.stats.decisions+' / '+s.stats.filled_orders;
-  $('jstat').textContent=s.stats.decisions+' logged, '+s.stats.filled_orders+' filled';
+  $('jstat').textContent=s.stats.decisions+' logged, '+s.stats.filled_orders+' filled'+
+    (s.stats.p90_slippage_points!=null?' \u00B7 slip p90 '+s.stats.p90_slippage_points+' pts':'')+
+    (s.stats.avg_latency_ms!=null?' \u00B7 '+Math.round(s.stats.avg_latency_ms)+' ms':'');
   drawEquity(s.equity);
   const t=s.trading_cfg;
   $('cfgline').textContent=(t.symbols||[]).join(' \u00B7 ')+' '+t.timeframe+' \u00B7 risk '+t.risk_pct+'%';

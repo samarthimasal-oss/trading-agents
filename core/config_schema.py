@@ -162,6 +162,8 @@ def validate_config(cfg: dict) -> dict:
     _number(errors, risk, "risk", "max_notional_leverage_per_position", lo=0, hi=100, required=False)
     _integer(errors, risk, "risk", "max_positions", lo=1, hi=50)
     _integer(errors, risk, "risk", "max_open_same_symbol", lo=1, hi=20)
+    _number(errors, risk, "risk", "reconcile_seconds", lo=10, hi=86400,
+            required=False)
     _number(errors, risk, "risk", "max_daily_loss_percent", lo=0, hi=100)
     _number(errors, risk, "risk", "max_equity_drawdown_percent", lo=0, hi=100)
     _number(errors, risk, "risk", "max_spread_points", lo=0, hi=1_000_000)
@@ -199,6 +201,8 @@ def validate_config(cfg: dict) -> dict:
         _integer(errors, kronos, "kronos", "lookback", lo=60, hi=100000)
         _integer(errors, kronos, "kronos", "pred_len", lo=1, hi=512)
         _integer(errors, kronos, "kronos", "max_context", lo=64, hi=100000, required=False)
+        _number(errors, kronos, "kronos", "max_path_move_atr", lo=0.5, hi=100,
+                required=False)
         tfs = kronos.get("timeframes")
         if tfs is not None and (not isinstance(tfs, list) or not all(isinstance(x, str) for x in tfs)):
             errors.append("kronos.timeframes: must be a list of timeframe strings")

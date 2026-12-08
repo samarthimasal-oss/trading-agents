@@ -64,7 +64,25 @@ def get_predictor(kcfg: dict):
     return _state["predictor"]
 
 
-def forecast(df: pd.DataFrame, kcfg: dict, runs: int = 1) -> dict:
+def path_is_ood(rel_path: float, atr_pct: float, kcfg: dict) -> bool:
+    """Flag a forecast path that is absurd in percent *or* in ATR terms.
+
+    The old guard used only ``max_path_move_pct`` (10%), which can never fire
+    on M15 gold. The ATR-relative leg makes the guard meaningful without
+    turning it into a trade filter: a normal 16-bar path is well under
+    ``max_path_move_atr`` (default 8), so only genuine model blow-ups abstain.
+    """
+    if rel_path <= 0:
+        return False
+    max_pct = float(kcfg.get("max_path_move_pct", 0.10) or 0.0)
+    if max_pct > 0 and rel_path > max_pct:
+        return True
+    max_atr = float(kcfg.get("max_path_move_atr", 8.0) or 0.0)
+    return bool(atr_pct > 0 and max_atr > 0 and (rel_path / atr_pct) > max_atr)
+
+
+def forecast(df: pd.DataFrame, kcfg: dict, runs: int = 1,
+             atr: float | None = None) -> dict:
     """Forecast the next ``pred_len`` candles for one symbol.
 
     ``df``: closed bars, DatetimeIndex, columns open/high/low/close[/volume].
@@ -118,6 +136,14 @@ def forecast(df: pd.DataFrame, kcfg: dict, runs: int = 1) -> dict:
         last_close = float(hist["close"].iloc[-1])
         last_close_safe = max(last_close, 1e-9)
         base_ts = int(hist.index[-1].timestamp())
+        if atr is None or float(atr) <= 0:
+            prev_close = hist["close"].shift(1)
+            true_range = pd.concat(
+                [hist["high"] - hist["low"],
+                 (hist["high"] - prev_close).abs(),
+                 (hist["low"] - prev_close).abs()], axis=1).max(axis=1)
+            atr = float(true_range.tail(14).mean())
+        atr_pct = float(atr or 0.0) / last_close_safe
 
         # median path across independent runs; a single run is used as-is
         stack = np.stack([p.values for p in run_paths])           # (runs, len, 4)
@@ -152,10 +178,14 @@ def forecast(df: pd.DataFrame, kcfg: dict, runs: int = 1) -> dict:
         # extrapolating noise — flag it so the vote abstains while the candles
         # still show on the dashboard.
         rel_path = max(abs(rel_hi), abs(rel_lo))
-        ood = rel_path > float(kcfg.get("max_path_move_pct", 0.10))
+        path_atr = (rel_path / atr_pct) if atr_pct > 0 else 0.0
+        ood = path_is_ood(rel_path, atr_pct, kcfg)
         if ood:
-            log.warning("Kronos path out-of-distribution: rel %.1f%% > cap %.0f%% — vote will abstain",
-                        rel_path * 100, float(kcfg.get("max_path_move_pct", 0.10)) * 100)
+            log.warning("Kronos path out-of-distribution: rel %.2f%% = %.1f ATR "
+                        "(caps %.1f%% / %.1f ATR) — vote will abstain",
+                        rel_path * 100, path_atr,
+                        float(kcfg.get("max_path_move_pct", 0.10)) * 100,
+                        float(kcfg.get("max_path_move_atr", 8.0)))
         ens = "" if runs <= 1 else (
             f" · ensemble {sum(1 for d in run_dirs if d == majority)}/{runs} "
             f"{'up' if majority > 0 else 'down'}")
@@ -171,7 +201,8 @@ def forecast(df: pd.DataFrame, kcfg: dict, runs: int = 1) -> dict:
             "dir": 0 if tied else majority,
             "move": move, "move_next": move_next,
             "path_hi": path_hi, "path_lo": path_lo,
-            "rel_path": rel_path, "ood": ood,
+            "rel_path": rel_path, "path_atr": round(path_atr, 2),
+            "atr_pct": round(atr_pct, 6), "ood": ood,
             "candles": candles, "summary": summary,
             "lookback": len(hist), "pred_len": pred_len,
             "runs": runs, "agreement": round(agreement, 2),
@@ -190,7 +221,7 @@ def forecast_signal(symbol: str, df: pd.DataFrame, kcfg: dict,
     passes agree at least ``min_agreement`` of the time; confidence is scaled
     by that agreement so a split model cannot dominate the consensus.
     """
-    payload = forecast(df, kcfg, runs=runs)
+    payload = forecast(df, kcfg, runs=runs, atr=atr_val)
     sig = Signal("kronos", 0, weight, 0.05, "kronos unavailable")
     if not payload:
         return sig

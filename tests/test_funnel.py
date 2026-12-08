@@ -11,6 +11,8 @@ from types import SimpleNamespace
 
 import time
 
+import pytest
+
 from api.routers.research import funnel as funnel_endpoint
 from api.services.funnel_service import FunnelService
 from api.services.journal_adapter import JournalAdapter
@@ -93,6 +95,41 @@ def test_evaluation_is_idempotent_per_bar_and_stage(tmp_path):
 
 
 # --------------------------------------------------------------- journal adapter
+def test_journal_adapter_stats_include_fill_telemetry(tmp_path):
+    store = StateStore(str(tmp_path / "journal.sqlite"))
+    try:
+        _seed(store)
+        store.fill(symbol="XAUUSD", side="buy", volume=0.1,
+                   requested_price=2000.0, filled_price=2000.01,
+                   spread_points=15.0, slippage_points=1.0,
+                   latency_ms=12.5, retcode=10009, status="filled")
+        store.fill(symbol="EURUSD", side="sell", volume=0.2,
+                   requested_price=1.0864, spread_points=2.0,
+                   latency_ms=7.0, retcode=10018, status="rejected")
+    finally:
+        store.close()
+    stats = JournalAdapter(tmp_path / "journal.sqlite").stats()
+    assert stats["fill_requests"] == 2
+    assert stats["filled_fills"] == 1
+    assert stats["avg_slippage_points"] == 1.0
+    assert stats["p90_slippage_points"] == 1.0
+    assert stats["avg_latency_ms"] == pytest.approx(9.8)
+
+
+def test_journal_adapter_stats_survive_a_pre_fills_journal(tmp_path):
+    """An old journal without the additive ``fills`` table must not error."""
+    import sqlite3
+    path = tmp_path / "old.sqlite"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE decisions (ts REAL, executed INTEGER)")
+    db.commit()
+    db.close()
+    stats = JournalAdapter(path).stats()
+    assert stats["filled_orders"] == 0
+    assert stats["fill_requests"] == 0
+    assert stats["avg_slippage_points"] is None
+
+
 def test_journal_adapter_aggregates_stages_reasons_and_events(tmp_path):
     store = StateStore(str(tmp_path / "journal.sqlite"))
     try:

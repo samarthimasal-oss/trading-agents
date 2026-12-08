@@ -84,6 +84,36 @@ class Executor:
                            "kind": kind, "detail": detail, "retcode": retcode}
         return False
 
+    def _record_fill(self, *, symbol: str, side: str, volume: float,
+                     requested_price: float, filled_price: float = 0.0,
+                     spread_points: float = 0.0, latency_ms: float = 0.0,
+                     retcode: int = 0, res: dict | None = None, status: str = "",
+                     detail: str = "", adverse_sign: int = 1, point: float = 0.0,
+                     position_id: int = 0) -> None:
+        """Journal the broker-bound execution facts (never blocks trading)."""
+        if not self.store:
+            return
+        res = res or {}
+        slippage = 0.0
+        if filled_price and requested_price and point > 0:
+            slippage = ((float(filled_price) - float(requested_price))
+                        * adverse_sign) / point
+        try:
+            self.store.fill(
+                symbol=symbol, side=side, volume=float(volume or 0.0),
+                requested_price=float(requested_price or 0.0),
+                filled_price=float(filled_price or 0.0),
+                spread_points=float(spread_points or 0.0),
+                slippage_points=slippage, latency_ms=float(latency_ms or 0.0),
+                retcode=int(retcode or 0),
+                check_retcode=int(res.get("check_retcode", 0) or 0),
+                order_id=int(res.get("order", 0) or 0),
+                deal_id=int(res.get("deal", 0) or 0),
+                position_id=int(position_id or 0), status=status,
+                magic=self.magic, comment=self.comment, detail=detail)
+        except Exception:                            # noqa: BLE001
+            log.warning("fill journal write failed", exc_info=True)
+
     def _find_new_position(self, symbol: str, before: set):
         try:
             current = self.bot_positions(symbol)
@@ -111,6 +141,8 @@ class Executor:
             return self._reject("ORDER_REJECTED", plan.symbol,
                                 f"broker data unavailable: {exc}")
         settings = MT5Client.symbol_settings(info)
+        point = float(settings.get("point") or 0.0)
+        spread_points = ((tick.ask - tick.bid) / point) if point > 0 else 0.0
         # stale/crossed broker quote (e.g. ask=0 on a frozen feed): never send
         if tick.bid <= 0 or tick.ask <= 0 or tick.ask < tick.bid:
             return self._reject(
@@ -226,27 +258,51 @@ class Executor:
         before = {int(getattr(p, "ticket", 0)) for p in existing}
         detail = (f"{side.upper()} {volume:g} {plan.symbol} @ ~{price:.{info.digits}f} "
                   f"sl={sl} tp={tp}")
+        sent_at = time.perf_counter()
         try:
             res = self.client.send_order(request)
         except MT5Error as exc:
+            latency_ms = (time.perf_counter() - sent_at) * 1000.0
             # the response was lost: check whether the broker actually opened
             # the position before reporting failure (avoids duplicate retries)
             pos = self._find_new_position(plan.symbol, before)
             if pos is not None:
+                confirmed_price = float(getattr(pos, "price_open", price) or price)
+                confirmed_volume = float(getattr(pos, "volume", volume) or volume)
                 self.store and self.store.event(
                     kind="ORDER_FILLED", symbol=plan.symbol,
                     detail=f"{detail} (confirmed by position after: {exc})",
-                    price=float(getattr(pos, "price_open", price) or price),
-                    volume=float(getattr(pos, "volume", volume) or volume))
+                    price=confirmed_price, volume=confirmed_volume)
+                self._record_fill(
+                    symbol=plan.symbol, side=side, volume=confirmed_volume,
+                    requested_price=price, filled_price=confirmed_price,
+                    spread_points=spread_points, latency_ms=latency_ms,
+                    retcode=-1, status="filled", point=point,
+                    detail=f"{detail} (confirmed after: {exc})",
+                    adverse_sign=1 if side == "buy" else -1)
                 self.last_order = {"symbol": plan.symbol, "filled": True,
-                                   "volume": float(getattr(pos, "volume", volume)),
-                                   "price": float(getattr(pos, "price_open", price) or price),
+                                   "volume": confirmed_volume,
+                                   "price": confirmed_price,
                                    "detail": detail}
                 return True
+            self._record_fill(
+                symbol=plan.symbol, side=side, volume=volume,
+                requested_price=price, spread_points=spread_points,
+                latency_ms=latency_ms, retcode=-1, status="error", point=point,
+                detail=f"send failed: {exc}",
+                adverse_sign=1 if side == "buy" else -1)
             return self._reject("ORDER_REJECTED", plan.symbol, f"send failed: {exc}")
 
+        latency_ms = float(res.get("latency_ms") or
+                           ((time.perf_counter() - sent_at) * 1000.0))
         ret = int(res.get("retcode", -1))
         if ret == _PLACED:
+            self._record_fill(
+                symbol=plan.symbol, side=side, volume=volume,
+                requested_price=price, filled_price=float(res.get("price") or 0.0),
+                spread_points=spread_points, latency_ms=latency_ms,
+                retcode=ret, res=res, status="placed", point=point,
+                detail=detail, adverse_sign=1 if side == "buy" else -1)
             return self._reject(
                 "ORDER_PLACED", plan.symbol,
                 f"{detail} (pending order accepted, not filled)", retcode=ret,
@@ -274,6 +330,14 @@ class Executor:
             self.store.event(kind=kind, symbol=plan.symbol, detail=detail,
                              retcode=ret, price=fill_price,
                              volume=actual_volume or volume)
+        self._record_fill(
+            symbol=plan.symbol, side=side, volume=actual_volume or volume,
+            requested_price=price,
+            filled_price=fill_price if filled else 0.0,
+            spread_points=spread_points, latency_ms=latency_ms,
+            retcode=ret, res=res, status="filled" if filled else "rejected",
+            point=point, detail=detail,
+            adverse_sign=1 if side == "buy" else -1)
         self.last_order = {"symbol": plan.symbol, "filled": filled,
                            "kind": kind, "volume": actual_volume or volume,
                            "price": fill_price, "retcode": ret,
@@ -295,22 +359,29 @@ class Executor:
                 f"refused close #{position.ticket}: invalid quote "
                 f"bid={tick.bid} ask={tick.ask}")
         is_buy = position.type == mt5.POSITION_TYPE_BUY
+        point = float(getattr(info, "point", 0.0) or 0.0)
+        spread_points = ((tick.ask - tick.bid) / point) if point > 0 else 0.0
+        requested_price = tick.bid if is_buy else tick.ask
         request = {
             "action": mt5.TRADE_ACTION_DEAL,
             "symbol": position.symbol,
             "volume": position.volume,
             "type": mt5.ORDER_TYPE_SELL if is_buy else mt5.ORDER_TYPE_BUY,
             "position": position.ticket,
-            "price": tick.bid if is_buy else tick.ask,
+            "price": requested_price,
             "deviation": self._deviation(),
             "magic": self.magic,
             "comment": (self.comment + "-close")[:31],
             "type_time": mt5.ORDER_TIME_GTC,
             "type_filling": MT5Client._pick_filling(info),
         }
+        sent_at = time.perf_counter()
         res = self.client.send_order(request)
+        latency_ms = float(res.get("latency_ms") or
+                           ((time.perf_counter() - sent_at) * 1000.0))
         ret = int(res.get("retcode", -1))
         ok = ret in _DEAL_FILLED
+        filled_price = float(res.get("price") or 0.0)
         detail = f"close #{position.ticket} @~{res.get('price') or request['price']}"
         if ok:
             log.info("CLOSED #%s %s", position.ticket, position.symbol)
@@ -320,10 +391,25 @@ class Executor:
                                  price=float(res.get("price") or request["price"]),
                                  volume=float(res.get("volume") or position.volume))
         else:
+            self._record_fill(
+                symbol=position.symbol, side="close", volume=position.volume,
+                requested_price=requested_price, spread_points=spread_points,
+                latency_ms=latency_ms, retcode=ret, res=res, status="rejected",
+                point=point, detail=detail, position_id=position.ticket,
+                adverse_sign=-1 if is_buy else 1)
             self._reject("CLOSE_REJECTED", position.symbol,
                          f"{detail} retcode={ret}", retcode=ret,
                          price=float(res.get("price") or request["price"]),
                          volume=float(position.volume))
+        if ok:
+            self._record_fill(
+                symbol=position.symbol, side="close",
+                volume=float(res.get("volume") or position.volume),
+                requested_price=requested_price, filled_price=filled_price,
+                spread_points=spread_points, latency_ms=latency_ms,
+                retcode=ret, res=res, status="filled", point=point,
+                detail=detail, position_id=position.ticket,
+                adverse_sign=-1 if is_buy else 1)
         return ok
 
     def close_all(self, symbol: str | None = None) -> int:
@@ -395,20 +481,26 @@ class Executor:
                 f"refused partial #{position.ticket}: volume {volume:g} "
                 f"not smaller than position {position.volume:g}")
         is_buy = position.type == mt5.POSITION_TYPE_BUY
+        point = float(getattr(info, "point", 0.0) or 0.0)
+        spread_points = ((tick.ask - tick.bid) / point) if point > 0 else 0.0
+        requested_price = tick.bid if is_buy else tick.ask
         request = {
             "action": mt5.TRADE_ACTION_DEAL,
             "symbol": position.symbol,
             "volume": round(float(volume), 8),
             "type": mt5.ORDER_TYPE_SELL if is_buy else mt5.ORDER_TYPE_BUY,
             "position": position.ticket,
-            "price": tick.bid if is_buy else tick.ask,
+            "price": requested_price,
             "deviation": self._deviation(),
             "magic": self.magic,
             "comment": (self.comment + "-partial")[:31],
             "type_time": mt5.ORDER_TIME_GTC,
             "type_filling": MT5Client._pick_filling(info),
         }
+        sent_at = time.perf_counter()
         res = self.client.send_order(request)
+        latency_ms = float(res.get("latency_ms") or
+                           ((time.perf_counter() - sent_at) * 1000.0))
         ret = int(res.get("retcode", -1))
         ok = ret in _DEAL_FILLED
         detail = (f"#{position.ticket} {reason} {volume:g} lots @~"
@@ -422,6 +514,15 @@ class Executor:
                              symbol=position.symbol, detail=detail, retcode=ret,
                              price=float(res.get("price") or request["price"]),
                              volume=float(volume))
+        self._record_fill(
+            symbol=position.symbol, side="partial", volume=float(volume),
+            requested_price=requested_price,
+            filled_price=float(res.get("price") or 0.0) if ok else 0.0,
+            spread_points=spread_points, latency_ms=latency_ms,
+            retcode=ret, res=res, status="filled" if ok else "rejected",
+            point=point, detail=f"{reason}: {detail}",
+            position_id=position.ticket,
+            adverse_sign=-1 if is_buy else 1)
         return ok
 
     def _partial_volume(self, pos, settings: dict, pct: float) -> float:

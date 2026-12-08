@@ -13,6 +13,7 @@ from agents import kronos_agent
 from core import kronos_score
 from core.news_filter import NewsGuard
 from core.notifier import Notifier
+from core.reconciler import reconcile
 from agents.risk_agent import RiskAgent
 from core.models import AccountSnapshot
 from core.mt5_client import MT5Client, MT5Error
@@ -67,6 +68,7 @@ class TradingAgentRunner:
 
         self.symbol: str | None = None
         self._last_bar_time: float = 0.0
+        self._last_reconcile: float = 0.0
 
     # ------------------------------------------------------------------ setup
     def symbols_list(self) -> list[str]:
@@ -159,6 +161,17 @@ class TradingAgentRunner:
         allowed, reason, flatten = self.guardian.check()
         report = {"equity": round(account.equity, 2),
                   "daily_pnl": round(account.daily_pnl, 2)}
+        # broker is the source of truth: adopt/prune local risk records when
+        # they drift (restart, manual close, broker-side SL/TP while offline)
+        try:
+            every = float(self.cfg.get("risk", {}).get("reconcile_seconds", 300) or 300)
+            if time.time() - self._last_reconcile >= every:
+                self._last_reconcile = time.time()
+                rec = reconcile(self.executor)
+                if not rec.get("ok"):
+                    report["reconcile"] = rec
+        except Exception:                            # noqa: BLE001
+            log.warning("position reconciliation failed", exc_info=True)
         if flatten and not self.dry_run:
             n_flat = self.guardian.flatten(self.executor)
             report["flattened"] = n_flat
@@ -261,14 +274,20 @@ class TradingAgentRunner:
                        bar_time=bar_ts)
             return report
 
-        # ---- grade the previous closed-bar forecast against this new bar
-        prev_fc = (self._board_state.get(symbol) or {}).get("forecast")
-        if prev_fc:
-            graded = self._grade_forecast(prev_fc, symbol, tf, closed_df)
-            if graded:
-                log.info("Kronos score %s %s: %s (%.2f%% realized)",
-                         symbol, tf, "HIT" if graded["hit"] else "MISS",
+        # ---- grade every queued forecast whose horizon has now closed
+        # (1/4/16 bars; counted in bars so weekend gaps cannot stall a grade)
+        try:
+            bars = [(float(ts.timestamp()), float(close))
+                    for ts, close in closed_df["close"].items()]
+            for graded in kronos_score.grade_due(symbol, tf, bars):
+                log.info("Kronos score %s %s h%s: %s (%.2f%% realized)",
+                         symbol, tf, graded.get("horizon"),
+                         "HIT" if graded["hit"] else
+                         "NEUTRAL" if graded["hit"] is None else "MISS",
                          graded["realized_pct"])
+        except Exception:                            # noqa: BLE001
+            log.warning("kronos grading failed for %s %s", symbol, tf,
+                        exc_info=True)
 
         # ---- volatility regime gate: dead market = no trades
         atr_now = float(closed_df["atr"].iloc[-1])
@@ -304,6 +323,7 @@ class TradingAgentRunner:
             report["forecast"] = payload or None
             if payload:
                 report.setdefault("forecasts", {})["M15"] = payload   # TF tab view
+                kronos_score.queue_forecast(payload, symbol, tf)
             if k_sig.direction or payload:
                 log.info("Kronos %s: dir=%d conf=%.2f | %s", symbol, k_sig.direction,
                          k_sig.confidence, payload.get("summary", k_sig.reason))
@@ -496,29 +516,6 @@ class TradingAgentRunner:
         return report
 
     # ------------------------------------------------- multi-timeframe forecasts
-    def _grade_forecast(self, payload: dict, symbol: str, timeframe: str, df) -> dict | None:
-        """Grade a forecast once the bar *after* its base bar has closed."""
-        try:
-            if not payload or df is None or df.empty:
-                return None
-            base_ts = float(payload.get("base_ts") or 0.0)
-            ts = float(df.index[-1].timestamp())
-            if base_ts <= 0 or ts <= base_ts:
-                return None
-            if len(df.index) >= 2:
-                step = float((df.index[-1] - df.index[-2]).total_seconds())
-            else:
-                step = ts - base_ts
-            # must be exactly the next bar, otherwise the outcome is not recent
-            if not (0.5 * step <= (ts - base_ts) <= 1.5 * step):
-                return None
-            return kronos_score.grade(payload, symbol, timeframe,
-                                      float(df["close"].iloc[-1]), ts)
-        except Exception:                            # noqa: BLE001
-            log.warning("kronos grading failed for %s %s", symbol, timeframe,
-                        exc_info=True)
-            return None
-
     def _extra_forecasts(self, symbol: str) -> dict:
         """Kronos forecasts on the higher timeframes (H1/H4/D1 from config).
 
@@ -551,18 +548,25 @@ class TradingAgentRunner:
                 if cache and cache[0] == last_ts:
                     payload = cache[1]
                 else:
-                    if cache and cache[1]:                     # new bar → score old call
-                        graded = self._grade_forecast(cache[1], symbol, tf, df)
-                        if graded:
-                            log.info("Kronos score %s %s: %s (%.2f%% realized)",
-                                     symbol, tf,
-                                     "HIT" if graded["hit"] else "MISS",
+                    # grade every queued call whose horizon has closed
+                    try:
+                        bars = [(float(ts.timestamp()), float(close))
+                                for ts, close in df["close"].items()]
+                        for graded in kronos_score.grade_due(symbol, tf, bars):
+                            log.info("Kronos score %s %s h%s: %s (%.2f%% realized)",
+                                     symbol, tf, graded.get("horizon"),
+                                     "HIT" if graded["hit"] else
+                                     "NEUTRAL" if graded["hit"] is None else "MISS",
                                      graded["realized_pct"])
+                    except Exception:                     # noqa: BLE001
+                        log.warning("kronos grading failed for %s %s", symbol, tf,
+                                    exc_info=True)
                     payload = kronos_agent.forecast(
                         df, self.kronos_cfg, runs=self.kronos_runs) or {}
                     self._kronos_tf_cache[key] = (last_ts, payload)
                     self._kronos_cache_dirty = True
                     if payload:
+                        kronos_score.queue_forecast(payload, symbol, tf)
                         log.info("Kronos %s %s: dir=%s agree=%.2f | %s", symbol, tf,
                                  payload.get("dir"), float(payload.get("agreement", 1)),
                                  payload.get("summary", "")[:96])
