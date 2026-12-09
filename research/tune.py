@@ -39,6 +39,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.config_schema import validate_config                 # noqa: E402
 from research import backtest as bt                            # noqa: E402
 from research import manifest as repro                         # noqa: E402
+from research import trials as trial_registry                  # noqa: E402
 from research.measure_upgrade import (                         # noqa: E402
     DEFAULT_COSTS, floor_for, row_from, summarize,
 )
@@ -662,6 +663,16 @@ def main() -> None:
     parser.add_argument("--start-equity", type=float, default=None)
     parser.add_argument("--apply", action="store_true",
                         help="write the winner only if every holdout gate passes")
+    parser.add_argument("--register-trial", action="store_true",
+                        help="append this study to the research trial registry")
+    parser.add_argument("--trial-family", type=str, default="tuning",
+                        help="registry family label (default: tuning)")
+    parser.add_argument("--trial-hypothesis", type=str, default=None,
+                        help="pre-registered hypothesis; default describes "
+                             "the holdout test")
+    parser.add_argument("--trial-path", type=str,
+                        default=trial_registry.DEFAULT_PATH,
+                        help="trial registry JSONL path")
     parser.add_argument("--out", type=str,
                         default=os.path.join(STATE, "tuning_result.json"))
     args = parser.parse_args()
@@ -822,6 +833,32 @@ def main() -> None:
             print("backup: config.json.bak_pre_tune — restart the runner")
     else:
         print("\n(dry run — --apply is gated on every holdout gate above)")
+
+    if args.register_trial:
+        try:
+            trial = trial_registry.record_study_report(
+                report, path=args.trial_path, family=args.trial_family,
+                hypothesis=args.trial_hypothesis)
+        except (OSError, ValueError) as exc:
+            print(f"\nTRIAL NOT RECORDED: {exc}")
+        else:
+            try:
+                trial_path = os.path.relpath(
+                    os.path.abspath(args.trial_path), ROOT).replace(os.sep, "/")
+                if trial_path.startswith(".."):
+                    trial_path = os.path.basename(args.trial_path)
+            except ValueError:
+                trial_path = os.path.basename(args.trial_path)
+            report["trial"] = {
+                "trial_id": trial["trial_id"],
+                "revision": int(trial["revision"]),
+                "decision": trial["decision"],
+                "registry": trial_path,
+            }
+            with open(args.out, "w", encoding="utf-8") as handle:
+                json.dump(report, handle, indent=1)
+            print(f"\nTRIAL: {trial['trial_id']} "
+                  f"({trial['decision']}, revision {trial['revision']})")
     print(f"\nstudy -> {args.out}")
 
 

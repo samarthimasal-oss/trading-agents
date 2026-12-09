@@ -56,6 +56,16 @@ now embeds a manifest with data, config, signal-cache and code hashes, so a
 result can be tied back to its exact inputs; details and the full gate table
 are in section 10 of the report.
 
+## Validation infrastructure (Python research, 2026-12-09)
+
+[`validation-infrastructure-2026-12-09.md`](validation-infrastructure-2026-12-09.md)
+adds the missing multiple-testing layer: an append-only trial registry, purged
+and embargoed walk-forward splits, the Deflated Sharpe Ratio, CSCV Probability
+of Backtest Overfitting, White's Reality Check with a block bootstrap, Wilson
+and bootstrap intervals, and Brier/ECE calibration. Recording is opt-in
+(`python research/tune.py --register-trial`); the live runner never imports the
+new modules. 370 Python tests pass. The strategy verdict is unchanged.
+
 ## Phase 3 EA Strategy Tester runs
 
 | Folder | Period | Tester model | Trades | Win rate | Net R | Profit factor | Max DD |
