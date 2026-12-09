@@ -70,19 +70,33 @@ def cooldown_bars(min_gap_seconds: float, timeframe: str) -> int:
     return max(1, int(math.ceil(gap / timeframe_seconds(timeframe))))
 
 
-def bars_path(symbol: str, timeframe: str = "M15") -> str:
+def _cache_tag(tag: str | None) -> str:
+    """Filename suffix for an alternate cache (e.g. a forward window).
+
+    Only letters, digits, dash and underscore are kept so a tag can never
+    escape ``state/`` or collide with the timeframe suffix.
+    """
+    clean = "".join(ch for ch in str(tag or "") if ch.isalnum() or ch in "-_")
+    return f"_{clean}" if clean else ""
+
+
+def bars_path(symbol: str, timeframe: str = "M15",
+              tag: str | None = None) -> str:
     suffix = "" if str(timeframe).upper() == "M15" else f"_{str(timeframe).upper()}"
-    return os.path.join(STATE, f"bt_{symbol}{suffix}.csv")
+    return os.path.join(STATE, f"bt_{symbol}{suffix}{_cache_tag(tag)}.csv")
 
 
-def signals_path(symbol: str, timeframe: str = "M15") -> str:
+def signals_path(symbol: str, timeframe: str = "M15",
+                 tag: str | None = None) -> str:
     suffix = "" if str(timeframe).upper() == "M15" else f"_{str(timeframe).upper()}"
-    return os.path.join(STATE, f"bt_sig_{symbol}{suffix}.pkl")
+    return os.path.join(STATE,
+                        f"bt_sig_{symbol}{suffix}{_cache_tag(tag)}.pkl")
 
 
-def bars_meta_path(symbol: str, timeframe: str = "M15") -> str:
+def bars_meta_path(symbol: str, timeframe: str = "M15",
+                   tag: str | None = None) -> str:
     """Sidecar that records whether the bar cache is UTC or legacy server time."""
-    return os.path.splitext(bars_path(symbol, timeframe))[0] + ".meta.json"
+    return os.path.splitext(bars_path(symbol, timeframe, tag))[0] + ".meta.json"
 
 
 def _read_meta(path: str) -> dict:
@@ -129,9 +143,10 @@ def _server_series_to_utc(values, offset: int,
 
 
 def _normalise_legacy_bars(df: pd.DataFrame, path: str, symbol: str,
-                           timeframe: str, offline: bool) -> pd.DataFrame:
+                           timeframe: str, offline: bool,
+                           tag: str | None = None) -> pd.DataFrame:
     """Convert a pre-UTC CSV cache once, then mark it so it is not shifted twice."""
-    meta_path = bars_meta_path(symbol, timeframe)
+    meta_path = bars_meta_path(symbol, timeframe, tag)
     meta = _read_meta(meta_path)
     if meta.get("time_basis") == "utc":
         return df
@@ -171,7 +186,8 @@ def _normalise_legacy_bars(df: pd.DataFrame, path: str, symbol: str,
 
 # ================================================================== data
 def load_bars(symbol: str, days: int, timeframe: str = "M15",
-              force: bool = False, offline: bool = False) -> pd.DataFrame:
+              force: bool = False, offline: bool = False,
+              tag: str | None = None) -> pd.DataFrame:
     """Closed bars with a CSV cache (fresh for 10h unless ``offline``).
 
     ``offline`` is for reproducible research runs: it replays the cached file
@@ -181,7 +197,7 @@ def load_bars(symbol: str, days: int, timeframe: str = "M15",
     tf = str(timeframe).upper()
     if tf not in TIMEFRAME_SECONDS:
         raise SystemExit(f"unsupported timeframe {timeframe!r}")
-    path = bars_path(symbol, tf)
+    path = bars_path(symbol, tf, tag)
     per_day = bars_per_day(tf)
     if os.path.exists(path) and not force:
         age_h = (time.time() - os.path.getmtime(path)) / 3600
@@ -191,7 +207,7 @@ def load_bars(symbol: str, days: int, timeframe: str = "M15",
                 df["spread"] = 0.0
             if "tick_volume" not in df.columns:
                 df["tick_volume"] = 0.0
-            df = _normalise_legacy_bars(df, path, symbol, tf, offline)
+            df = _normalise_legacy_bars(df, path, symbol, tf, offline, tag)
             if offline or len(df) >= days * per_day * 0.9:
                 return df
     if offline:
@@ -226,7 +242,7 @@ def load_bars(symbol: str, days: int, timeframe: str = "M15",
     df["time"] = _server_series_to_utc(df["time"], offset, timezone_name)
     df = df.sort_values("time").reset_index(drop=True)
     df.to_csv(path, index=False)
-    _write_meta(bars_meta_path(symbol, tf), {
+    _write_meta(bars_meta_path(symbol, tf, tag), {
         "time_basis": "utc",
         "server_utc_offset_seconds": offset,
         "server_utc_offset_minutes": offset / 60.0,
@@ -355,13 +371,14 @@ def median_atr_ratio(atrs: np.ndarray, i: int, look: int = 96) -> float:
 
 # ================================================================== signals cache
 def dump_signals(symbols: list[str], days: int, timeframe: str = "M15",
-                 offline: bool = False) -> None:
+                 offline: bool = False, tag: str | None = None) -> None:
     """Run every agent on every bar once; cache votes for fast replay."""
     cfg = json.load(open(os.path.join(ROOT, "config.json"), encoding="utf-8"))
     a = cfg["agents"]
     for symbol in symbols:
-        df = load_bars(symbol, days, timeframe=timeframe, offline=offline)
-        meta = _read_meta(bars_meta_path(symbol, timeframe))
+        df = load_bars(symbol, days, timeframe=timeframe, offline=offline,
+                       tag=tag)
+        meta = _read_meta(bars_meta_path(symbol, timeframe, tag))
         if meta.get("time_basis") != "utc":
             raise SystemExit(
                 f"bar cache for {symbol} {timeframe} is not UTC-normalised; "
@@ -382,7 +399,7 @@ def dump_signals(symbols: list[str], days: int, timeframe: str = "M15",
                      "server_utc_offset_seconds": meta.get(
                          "server_utc_offset_seconds"),
                      "server_timezone": meta.get("server_timezone")},
-                    open(signals_path(symbol, timeframe), "wb"))
+                    open(signals_path(symbol, timeframe, tag), "wb"))
         print(f"cached signals for {symbol} {timeframe}: "
               f"{len(full)} bars x {len(names)} agents", flush=True)
 
@@ -416,8 +433,9 @@ def _migrate_signal_cache(cache: dict, path: str) -> dict:
     return cache
 
 
-def load_signals(symbol: str, timeframe: str = "M15") -> dict:
-    path = signals_path(symbol, timeframe)
+def load_signals(symbol: str, timeframe: str = "M15",
+                 tag: str | None = None) -> dict:
+    path = signals_path(symbol, timeframe, tag)
     if not os.path.exists(path):
         raise SystemExit(f"no signal cache for {symbol} {timeframe} — "
                          f"run with --dump-signals first")

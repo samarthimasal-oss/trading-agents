@@ -371,6 +371,23 @@ def test_cache_paths_separate_m5_from_the_legacy_m15_names(tmp_path, monkeypatch
         bt.load_bars("EURUSD", days=1, timeframe="M5", offline=True)
 
 
+def test_tagged_cache_paths_never_touch_the_frozen_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(bt, "STATE", str(tmp_path))
+    assert bt.bars_path("XAUUSD", "M15", "fwd").endswith("bt_XAUUSD_fwd.csv")
+    assert bt.signals_path("XAUUSD", "M15", "fwd").endswith(
+        "bt_sig_XAUUSD_fwd.pkl")
+    assert bt.bars_meta_path("XAUUSD", "M15", "fwd").endswith(
+        "bt_XAUUSD_fwd.meta.json")
+    assert bt.bars_path("XAUUSD", "M5", "fwd").endswith("bt_XAUUSD_M5_fwd.csv")
+    assert bt._cache_tag("../evil tag") == "_eviltag"
+    path = tmp_path / "bt_XAUUSD_fwd.csv"
+    frame([2000, 2001], [2000, 2001], [2000, 2001], [2000, 2001]).to_csv(
+        path, index=False)
+    loaded = bt.load_bars("XAUUSD", days=1, offline=True, tag="fwd")
+    assert len(loaded) == 2
+    assert not (tmp_path / "bt_XAUUSD.csv").exists()
+
+
 # --------------------------------------------------------------------- metrics
 def test_metrics_report_streaks_sides_months_and_costs():
     trades = [
