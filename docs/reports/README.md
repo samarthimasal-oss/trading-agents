@@ -77,6 +77,18 @@ ensemble reported full agreement — evidence that agreement is not yet a
 calibrated probability. 385 Python tests pass; the strategy verdict is
 unchanged.
 
+## Session/regime edge scan (Python research, 2026-12-09)
+
+[`session-regime-edge-scan-2026-12-09.md`](session-regime-edge-scan-2026-12-09.md)
+pre-registers a 15-cell session × ATR-regime family, replays the live quant
+baseline on the tuning split's train+validation bars (the holdout is excluded)
+and tests it with White's Reality Check. **No cell survives:** the best eligible
+cell is `asia|high_vol` at −0.024R over 138 trades, every session and symbol
+marginal is negative, and RC p = 1.0. A session filter could only remove trades,
+so none was added. The family is recorded in the trial registry as
+`…-e4f48235` (decision `fail`); 401 Python tests pass and the strategy verdict
+remains **NO CHANGE**.
+
 ## Phase 3 EA Strategy Tester runs
 
 | Folder | Period | Tester model | Trades | Win rate | Net R | Profit factor | Max DD |
