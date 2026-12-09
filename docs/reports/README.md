@@ -89,6 +89,17 @@ so none was added. The family is recorded in the trial registry as
 `…-e4f48235` (decision `fail`); 401 Python tests pass and the strategy verdict
 remains **NO CHANGE**.
 
+## Forward test of the live configuration (Python research, 2026-12-09)
+
+[`forward-live-config-2026-12-09.md`](forward-live-config-2026-12-09.md) is the
+first test on bars no study has seen. Fresh M15 bars were fetched into a tagged
+cache (the frozen 7,980-bar caches are untouched) and the unchanged live config
+was replayed from 2026-10-26 19:30 → 2026-12-09 05:45 UTC: 2,010 trades,
+**−381.9R, PF(R) 0.61, −$64,636.78**, 95% interval [−0.229, −0.150]. Every
+economic gate fails; XAUUSD is flat on R despite a small positive USD PnL. The
+forward window is now spent and `config.json` is unchanged (verdict **NO
+CHANGE**). The trial is `…-a70cdb8c` (decision `fail`); 414 Python tests pass.
+
 ## Phase 3 EA Strategy Tester runs
 
 | Folder | Period | Tester model | Trades | Win rate | Net R | Profit factor | Max DD |
