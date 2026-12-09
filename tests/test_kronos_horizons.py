@@ -11,12 +11,12 @@ STEP = 900.0
 BASE_CLOSE = 2000.0
 
 
-def _payload(dir_=1, pred_len=16):
+def _payload(dir_=1, pred_len=16, runs=1, agreement=1.0):
     candles = [[BASE_TS + STEP * (i + 1), 0.0, 0.0, 0.0,
                 BASE_CLOSE + 2.0 * (i + 1)] for i in range(pred_len)]
     return {"base_ts": BASE_TS, "base_close": BASE_CLOSE, "dir": dir_,
-            "pred_len": pred_len, "candles": candles, "runs": 1,
-            "agreement": 1.0}
+            "pred_len": pred_len, "candles": candles, "runs": runs,
+            "agreement": agreement}
 
 
 def _bars(n=17):
@@ -79,6 +79,31 @@ def test_neutral_forecast_is_recorded_but_not_a_hit(score_path):
     summary = kronos_score.summary()
     assert summary["graded"] == 0
     assert summary["by_horizon"]["1"]["graded"] == 0
+
+
+def test_summary_calibrates_ensemble_agreement(score_path):
+    assert kronos_score.queue_forecast(
+        _payload(runs=4, agreement=0.75), "XAUUSD", "M15")
+    assert len(kronos_score.grade_due("XAUUSD", "M15", _bars())) == 3
+
+    summary = kronos_score.summary()
+    calibration = summary["calibration"]
+    assert calibration["n"] == 1
+    assert calibration["brier"] == pytest.approx((0.75 - 1.0) ** 2)
+    assert calibration["ece"] == pytest.approx(0.25)
+    assert calibration["base_rate"] == pytest.approx(1.0)
+    assert calibration["bins"][0]["count"] == 1
+    assert summary["calibration_by_horizon"]["1"]["n"] == 1
+    assert summary["calibration_by_horizon"]["16"]["n"] == 1
+
+
+def test_single_run_is_excluded_from_calibration(score_path):
+    assert kronos_score.queue_forecast(_payload(), "XAUUSD", "M15")
+    kronos_score.grade_due("XAUUSD", "M15", _bars())
+    calibration = kronos_score.summary()["calibration"]
+    assert calibration["n"] == 0
+    assert calibration["brier"] is None
+    assert calibration["bins"] == []
 
 
 def test_normal_path_is_not_ood():

@@ -1321,6 +1321,12 @@ function renderKronos(s){
   }else{
     $('ksnote').textContent='Every forecast is graded against the next closed bar. A coin-flip model scores 50% here \u2014 the scorecard tells you whether Kronos is earning its vote.';
   }
+  const cal=k.calibration||{};
+  if(cal.n&&cal.brier!=null){
+    $('ksnote').innerHTML+=' Ensemble calibration: Brier <b>'+(+cal.brier).toFixed(3)+
+      '</b>, ECE <b>'+(+cal.ece).toFixed(3)+'</b> over '+cal.n+
+      ' calls (lower is better).';
+  }
 }
 
 async function snap(){
@@ -1347,7 +1353,11 @@ async function snap(){
   $('freemargin').textContent=on?fmt(m.free_margin):DASH;
   $('mlsub').textContent=on?('margin level '+m.margin_level+'%'):'';
   const lots=on?(m.positions.reduce((a,p)=>a+(+p.volume||0),0)):0;
-  $('flush').textContent=on?(m.positions.length+' pos \u00B7 '+lots.toFixed(2)+' lots'):'';
+  const pf=(s.live||{}).portfolio||{};
+  const heat=pf.heat_pct==null?null:(+pf.heat_pct).toFixed(2)+'%';
+  const corr=(pf.correlation&&pf.correlation.max_pair)?pf.correlation.max_pair.correlation:null;
+  $('flush').textContent=on?(m.positions.length+' pos \u00B7 '+lots.toFixed(2)+' lots'+
+    (heat?' \u00B7 heat '+heat:'')+(corr!=null?' \u00B7 \u03C1 '+corr:'')):'';
   $('counts').textContent=s.stats.decisions+' / '+s.stats.filled_orders;
   $('jstat').textContent=s.stats.decisions+' logged, '+s.stats.filled_orders+' filled'+
     (s.stats.p90_slippage_points!=null?' \u00B7 slip p90 '+s.stats.p90_slippage_points+' pts':'')+

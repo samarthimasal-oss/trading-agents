@@ -11,6 +11,7 @@ import time
 from agents import quant
 from agents import kronos_agent
 from core import kronos_score
+from core import portfolio as portfolio_view
 from core.news_filter import NewsGuard
 from core.notifier import Notifier
 from core.reconciler import reconcile
@@ -25,6 +26,13 @@ from execution.guardian import Guardian
 log = logging.getLogger("runner")
 
 _KRONOS_TF_CACHE = os.path.join("state", "kronos_tf_cache.json")
+
+
+def _position_field(position, key: str, default=None):
+    """Read a position from either an MT5 namedtuple or an EA dict."""
+    if isinstance(position, dict):
+        return position.get(key, default)
+    return getattr(position, key, default)
 
 
 class TradingAgentRunner:
@@ -69,6 +77,9 @@ class TradingAgentRunner:
         self.symbol: str | None = None
         self._last_bar_time: float = 0.0
         self._last_reconcile: float = 0.0
+        self._portfolio_summary: dict = {}
+        self._portfolio_key: tuple = ()
+        self._portfolio_checked: float = 0.0
 
     # ------------------------------------------------------------------ setup
     def symbols_list(self) -> list[str]:
@@ -188,6 +199,9 @@ class TradingAgentRunner:
             # never wipe the rich per-bar data (consensus / kronos forecast)
             self._board_state.setdefault(symbol, {}).update(rec)
             report[symbol] = rec
+        portfolio = self._portfolio_snapshot(account, t["timeframe"])
+        if portfolio:
+            report["portfolio"] = portfolio
         self._write_live(report)
         return report
 
@@ -578,6 +592,66 @@ class TradingAgentRunner:
         return out
 
 
+    # ------------------------------------------------------- portfolio visibility
+    def _portfolio_snapshot(self, account: AccountSnapshot, timeframe: str) -> dict:
+        """Read-only heat/correlation for the open book; never blocks trading."""
+        try:
+            positions = list(self.executor.bot_positions() or [])
+            equity = float(getattr(account, "equity", 0.0) or 0.0)
+            key = tuple(sorted(
+                (str(_position_field(position, "ticket", "") or ""),
+                 float(_position_field(position, "volume", 0.0) or 0.0),
+                 float(_position_field(position, "sl", 0.0) or 0.0))
+                for position in positions))
+            now = time.time()
+            if (key == self._portfolio_key
+                    and now - self._portfolio_checked < 60.0):
+                return self._portfolio_summary
+
+            contract_sizes: dict[str, float] = {}
+            for position in positions:
+                symbol = str(_position_field(position, "symbol", "") or "").upper()
+                if not symbol or symbol in contract_sizes:
+                    continue
+                try:
+                    info = MT5Client.symbol_settings(self.client.prepare(symbol))
+                    contract_sizes[symbol] = float(
+                        info.get("trade_contract_size") or 0.0)
+                except Exception:                    # noqa: BLE001
+                    contract_sizes[symbol] = 0.0
+
+            heat = portfolio_view.portfolio_heat(positions, equity, contract_sizes)
+            series: dict[str, list[float]] = {}
+            symbols = sorted({str(row.get("symbol") or "")
+                              for row in heat.get("positions") or []
+                              if row.get("symbol")})
+            if len(symbols) > 1:
+                for symbol in symbols:
+                    try:
+                        series[symbol] = portfolio_view.close_series(
+                            self.client.copy_bars(symbol, timeframe, 96))
+                    except Exception:                # noqa: BLE001
+                        continue
+            summary = portfolio_view.portfolio_summary(
+                positions, equity, contract_sizes, series)
+            self._portfolio_summary = summary
+            self._portfolio_key = key
+            self._portfolio_checked = now
+            if summary.get("open_positions"):
+                corr = (summary.get("correlation") or {}).get("max_abs")
+                heat_pct = summary.get("heat_pct")
+                log.info(
+                    "portfolio: %d pos, heat %s ($%.2f), unprotected %d%s",
+                    int(summary.get("open_positions") or 0),
+                    f"{heat_pct:.2f}%" if heat_pct is not None else "n/a",
+                    float(summary.get("open_risk_usd") or 0.0),
+                    int(summary.get("unprotected") or 0),
+                    f", max |corr| {corr:.2f}" if corr is not None else "")
+            return summary
+        except Exception:                            # noqa: BLE001
+            log.debug("portfolio snapshot failed", exc_info=True)
+            return self._portfolio_summary or {}
+
     # ------------------------------------------------------------------ live board
     def _write_live(self, report: dict) -> None:
         """Persist a compact per-symbol signal board for the dashboard."""
@@ -615,7 +689,9 @@ class TradingAgentRunner:
                        "mode": "dry-run" if self.dry_run else "LIVE",
                        "symbols": board,
                        "equity": report.get("equity"),
-                       "daily_pnl": report.get("daily_pnl")}
+                       "daily_pnl": report.get("daily_pnl"),
+                       "portfolio": report.get("portfolio")
+                       or self._portfolio_summary}
             tmp = os.path.join("state", "live.json.tmp")
             with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump(payload, fh, default=str)

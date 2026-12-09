@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -275,6 +276,65 @@ def _primary(records: list[dict]) -> list[dict]:
     return [r for r in records if int(r.get("horizon", 1) or 1) == 1]
 
 
+def _calibration(records: list[dict], *, bins: int = 5) -> dict:
+    """Brier score and reliability bins for ensemble agreement vs hit.
+
+    Only multi-run forecasts carry a meaningful probability: a single run
+    always reports ``agreement=1.0``, which would look perfectly confident no
+    matter what happened.  ``agreement`` is the share of independent passes
+    that voted for the chosen direction, so it is a natural predicted
+    probability for calibration.
+    """
+    pairs: list[tuple[float, float]] = []
+    for rec in records:
+        if rec.get("hit") is None:
+            continue
+        if int(rec.get("runs", 1) or 1) <= 1:
+            continue
+        try:
+            probability = float(rec.get("agreement"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(probability):
+            continue
+        pairs.append((max(0.0, min(1.0, probability)),
+                      1.0 if int(rec["hit"]) else 0.0))
+    size = len(pairs)
+    if not pairs:
+        return {"n": 0, "brier": None, "ece": None, "base_rate": None,
+                "bins": []}
+
+    brier = sum((p - y) ** 2 for p, y in pairs) / size
+    bins = max(1, int(bins))
+    edges = [index / bins for index in range(bins + 1)]
+    rows: list[dict] = []
+    ece = 0.0
+    for index in range(bins):
+        low, high = edges[index], edges[index + 1]
+        if index == bins - 1:
+            bucket = [(p, y) for p, y in pairs if low <= p <= high]
+        else:
+            bucket = [(p, y) for p, y in pairs if low <= p < high]
+        if not bucket:
+            continue
+        predicted = sum(p for p, _ in bucket) / len(bucket)
+        observed = sum(y for _, y in bucket) / len(bucket)
+        ece += len(bucket) * abs(predicted - observed)
+        rows.append({
+            "bin": index, "low": round(low, 3), "high": round(high, 3),
+            "count": len(bucket),
+            "mean_predicted": round(predicted, 3),
+            "observed": round(observed, 3),
+        })
+    return {
+        "n": size,
+        "brier": round(brier, 4),
+        "ece": round(ece / size, 4),
+        "base_rate": round(sum(y for _, y in pairs) / size, 3),
+        "bins": rows,
+    }
+
+
 def summary() -> dict:
     """Dashboard-ready aggregate: overall, last-20 form, per-timeframe split."""
     data = _load()
@@ -297,6 +357,10 @@ def summary() -> dict:
         by_horizon.setdefault(h, []).append(rec)
     out["by_horizon"] = {h: _stats(rows) for h, rows in
                          sorted(by_horizon.items(), key=lambda kv: int(kv[0]))}
+    out["calibration"] = _calibration(primary)
+    out["calibration_by_horizon"] = {
+        h: _calibration(rows) for h, rows in
+        sorted(by_horizon.items(), key=lambda kv: int(kv[0]))}
     out["pending"] = len(data.get("pending") or [])
 
     # did agreement actually predict accuracy? split graded ensemble calls

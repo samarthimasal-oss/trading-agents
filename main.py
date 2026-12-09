@@ -139,7 +139,8 @@ def cmd_run(cfg: dict, dry_run: bool, seconds: float = 0.0,
             summary["symbols"] = {
                 symbol: {field: rec.get(field) for field in
                          ("action", "why", "price", "spread")}
-                for symbol, rec in report.items() if isinstance(rec, dict)
+                for symbol in getattr(runner, "symbols", [])
+                for rec in (report.get(symbol),) if isinstance(rec, dict)
             }
             log.info("Single cycle finished: %s", summary)
         else:

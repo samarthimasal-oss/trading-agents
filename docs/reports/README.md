@@ -66,6 +66,17 @@ and bootstrap intervals, and Brier/ECE calibration. Recording is opt-in
 (`python research/tune.py --register-trial`); the live runner never imports the
 new modules. 370 Python tests pass. The strategy verdict is unchanged.
 
+## Portfolio visibility and Kronos calibration (Python, 2026-12-09)
+
+[`portfolio-visibility-2026-12-09.md`](portfolio-visibility-2026-12-09.md)
+adds read-only portfolio heat and open-book correlation to the runner, the live
+board and the dashboard, plus Brier/ECE calibration for multi-run Kronos
+forecasts. Neither is a filter: no trade is blocked or promoted by the new
+numbers. On the current sample, unanimous Kronos calls hit 46.2% while the
+ensemble reported full agreement — evidence that agreement is not yet a
+calibrated probability. 385 Python tests pass; the strategy verdict is
+unchanged.
+
 ## Phase 3 EA Strategy Tester runs
 
 | Folder | Period | Tester model | Trades | Win rate | Net R | Profit factor | Max DD |
