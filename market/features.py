@@ -113,6 +113,11 @@ def _session_label(hour: int) -> str:
     return "off"
 
 
+def session_label(hour: int) -> str:
+    """Public name for the UTC-hour session mapping used by research."""
+    return _session_label(int(hour))
+
+
 def add_sessions(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     if "hour_utc" not in out.columns:
