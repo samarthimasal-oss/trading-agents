@@ -460,8 +460,11 @@ Safety model:
 Honest tester evidence: three in-sample XAUUSD M15 passes lost money
 (202 trades, -18.66R, PF 0.77 over 2026-08-01 → 2026-11-01; 65 trades,
 -14.33R on the one-month check). The EA is therefore **not** promoted to live
-execution. Full reports, caveats and the sizing bug found during the pass are in
-[`docs/reports/README.md`](docs/reports/README.md).
+execution. The Python live configuration is equally negative on genuinely new
+bars: 2,010 trades after 2026-10-26 produced -381.9R, PF 0.61 and -$64,636.78,
+and no session/regime cell survived a Reality Check family test. `config.json`
+is unchanged. Full reports, caveats and the sizing bug found during the pass
+are in [`docs/reports/README.md`](docs/reports/README.md).
 
 ## 8. Test before going live (in this order)
 
@@ -473,7 +476,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (330 tests)
+python -m pytest                           # regression suite (414 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -498,10 +501,11 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits). On 2026-12-04 the suite stands at 330 tests, including 15
+hits). On 2026-12-09 the suite stands at 414 tests, including 15
 server-clock/session parity tests, 4 two-way reconciliation/coalescing
-regressions, a malformed-frame redaction/connection-survival regression, and 8
-tick-spread aggregation/alignment tests; the frontend suite (30) and production
+regressions, a malformed-frame redaction/connection-survival regression, 8
+tick-spread aggregation/alignment tests, and the pre-registered validation,
+session/regime and forward-test suites; the frontend suite (30) and production
 build still pass.
 
 On Monday 2026-11-30, with the market open, the PAPER lifecycle passed:

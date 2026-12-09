@@ -237,7 +237,9 @@ The same pass also:
 - Walk-forward, out-of-sample and holdout validation: **completed and FAILED**
   on 2026-11-12 (see above). The study was rerun after the 2026-12-03 UTC
   session-clock fix and still returned **NO CHANGE**; no engine may be promoted
-  on this evidence.
+  on this evidence. The first true forward test (bars after the frozen caches,
+  2026-10-26 → 2026-12-09) also failed: 2,010 trades, −381.9R, PF 0.61; see the
+  forward-test section above.
 - Monte Carlo / parameter-stability checks: **completed in the same run**;
   median bootstrap negative and 1/10 variants positive.
 - Real tick data with variable spread and realistic commission: **completed for
