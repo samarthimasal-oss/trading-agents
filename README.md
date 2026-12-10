@@ -476,7 +476,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (414 tests)
+python -m pytest                           # regression suite (455 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -501,10 +501,12 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits). On 2026-12-09 the suite stands at 414 tests, including 15
+hits). On 2026-12-10 the suite stands at 455 tests, including 15
 server-clock/session parity tests, 4 two-way reconciliation/coalescing
 regressions, a malformed-frame redaction/connection-survival regression, 8
-tick-spread aggregation/alignment tests, and the pre-registered validation,
+tick-spread aggregation/alignment tests, the signal-information suite, and 25
+funded-profile tests (caps, sizing, live gate, account-wide daily loss,
+per-login peak scoping, startup refusal); the pre-registered validation,
 session/regime and forward-test suites; the frontend suite (30) and production
 build still pass.
 
@@ -572,6 +574,7 @@ the CLI facade. `demo_1min.csv` is a synthetic fixture for determinism tests,
 
 | Knob | Default | Meaning |
 |---|---|---|
+| `profile` | standard | `funded` tightens every limit and gates live entries |
 | `risk_percent_per_trade` | 0.5 | equity % risked per trade (ATR-sized) |
 | `max_positions` / `max_open_same_symbol` | 2 / 1 | concurrency limits |
 | `max_daily_loss_percent` | 3.0 | day loss → flatten + rest of day |
@@ -583,6 +586,20 @@ the CLI facade. `demo_1min.csv` is a synthetic fixture for determinism tests,
 | `partial_close_enabled` | true | book profit at 1R |
 | `partial_close_at_r` / `partial_close_pct` | 1.0 / 50 | trigger and size of the partial |
 | `time_stop_minutes` | 0 (off) | close positions that never worked out |
+
+### Funded profile
+
+`risk.profile = "funded"` is a hard prop-firm profile: 0.25% risk, 1.0x
+notional per position, 2 positions, 2% account-wide daily loss and 5% peak
+drawdown. It only ever tightens the config. A funded **live** start is
+refused until `risk.funded_validation_trial_id` names a `pass` record in
+`research/trials/trials.jsonl`, so a good-looking backtest cannot put funded
+capital at risk on its own. See [docs/funded-account.md](docs/funded-account.md).
+
+```powershell
+python main.py check --profile funded
+python main.py run --dry-run --profile funded
+```
 
 ## 11. Agents section (tuning)
 

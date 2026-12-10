@@ -12,9 +12,11 @@ from agents import quant
 from agents import kronos_agent
 from core import kronos_score
 from core import portfolio as portfolio_view
+from core.funded_preflight import require_funded_gate
 from core.news_filter import NewsGuard
 from core.notifier import Notifier
 from core.reconciler import reconcile
+from core.risk_profile import apply_profile, describe, is_funded
 from agents.risk_agent import RiskAgent
 from core.models import AccountSnapshot
 from core.mt5_client import MT5Client, MT5Error
@@ -37,9 +39,11 @@ def _position_field(position, key: str, default=None):
 
 class TradingAgentRunner:
     def __init__(self, cfg: dict, store: StateStore, dry_run: bool = False):
+        apply_profile(cfg)
         self.cfg = cfg
         self.store = store
         self.dry_run = dry_run
+        log.info("Risk profile: %s", describe(cfg))
 
         self.client = MT5Client(cfg["mt5"])
         self.risk = RiskAgent(cfg, self.client)
@@ -89,6 +93,21 @@ class TradingAgentRunner:
 
     def start(self) -> AccountSnapshot:
         self.client.connect()
+        account = self.client.account()
+
+        # Funded capital is gated on a passed, pre-registered forward trial.
+        # This runs before any symbol resolution or order path, and a refusal
+        # aborts startup instead of merely pausing entries.
+        if is_funded(self.cfg):
+            gate = require_funded_gate(self.cfg, account,
+                                       live=not self.dry_run)
+            if gate.get("skipped"):
+                log.warning("FUNDED profile in dry-run: live validation gate "
+                            "skipped (no orders will be sent)")
+            else:
+                log.info("Funded live gate passed: trial %s (%s)",
+                         gate.get("trial_id"), describe(self.cfg))
+
         resolved = []
         for raw in self.symbols_list():
             sym = self.client.resolve_symbol(raw)
@@ -99,7 +118,7 @@ class TradingAgentRunner:
         self.cfg["trading"]["symbol"] = resolved[0]
         self._last_bar_time: dict[str, float] = {}
         log.info("Trading %d symbols: %s", len(resolved), ", ".join(resolved))
-        return self.client.account()
+        return account
 
     def stop(self):
         self.client.shutdown()

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from core.models import MarketContext, AccountSnapshot, Consensus, TradePlan
 from core.mt5_client import MT5Client
 from core.quotes import spread_limit_for
+from core.risk_profile import apply_profile
 
 log = logging.getLogger("risk")
 
@@ -25,6 +26,7 @@ class RiskGate:
 
 class RiskAgent:
     def __init__(self, cfg: dict, client: MT5Client):
+        apply_profile(cfg)
         self.cfg = cfg
         self.client = client
         self._last_entry_time: dict[str, float] = {}

@@ -9,7 +9,11 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+import pytest
+
 import runner as runner_mod
+from core.funded_preflight import FundedGateError
+from core.models import AccountSnapshot
 from runner import TradingAgentRunner
 
 
@@ -62,6 +66,62 @@ def test_start_resolves_symbols_and_returns_the_account():
 
     obj.stop()
     assert obj.client.shutdown_calls == 1
+
+
+def test_funded_live_start_is_refused_before_symbols_are_resolved():
+    class FakeClient:
+        def __init__(self):
+            self.resolved = []
+
+        def connect(self):
+            return True
+
+        def account(self):
+            return AccountSnapshot(login=123, balance=100_000.0,
+                                   equity=100_000.0, trade_mode=2)
+
+        def resolve_symbol(self, raw):
+            self.resolved.append(raw)
+            return raw
+
+    obj = _bare_runner({
+        "trading": {"symbol": "XAUUSD", "symbols": ["XAUUSD"]},
+        "risk": {"profile": "funded", "funded_starting_balance": 100_000.0},
+    })
+    obj.client = FakeClient()
+    obj.dry_run = False
+
+    with pytest.raises(FundedGateError):
+        obj.start()
+    assert obj.client.resolved == [], "gate must abort before symbol setup"
+
+
+def test_funded_dry_run_can_rehearse_without_a_trial():
+    class FakeClient:
+        def __init__(self):
+            self.resolved = []
+
+        def connect(self):
+            return True
+
+        def account(self):
+            return AccountSnapshot(login=123, balance=100_000.0,
+                                   equity=100_000.0, trade_mode=2)
+
+        def resolve_symbol(self, raw):
+            self.resolved.append(raw)
+            return raw
+
+    obj = _bare_runner({
+        "trading": {"symbol": "XAUUSD", "symbols": ["XAUUSD"]},
+        "risk": {"profile": "funded", "funded_starting_balance": 100_000.0},
+    })
+    obj.client = FakeClient()
+    obj.dry_run = True
+
+    account = obj.start()
+    assert account.equity == 100_000.0
+    assert obj.client.resolved == ["XAUUSD"]
 
 
 def test_kronos_cache_round_trips_through_disk(monkeypatch, tmp_path):

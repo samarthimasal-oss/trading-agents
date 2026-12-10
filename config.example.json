@@ -82,6 +82,7 @@
     "max_len": 900
   },
   "risk": {
+    "profile": "standard",
     "risk_percent_per_trade": 0.5,
     "fixed_lot": 0.0,
     "max_notional_leverage_per_position": 2.5,

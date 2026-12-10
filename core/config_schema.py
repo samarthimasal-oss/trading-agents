@@ -14,6 +14,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from core.risk_profile import apply_profile
+
 TIMEFRAMES = {"M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"}
 
 
@@ -157,6 +159,9 @@ def validate_config(cfg: dict) -> dict:
             errors.append("agents.ema_fast: must be smaller than agents.ema_slow")
 
     risk = _section(cfg, "risk", errors)
+    profile = risk.get("profile", "standard")
+    if not isinstance(profile, str) or profile.strip().lower() not in ("standard", "funded"):
+        errors.append("risk.profile: must be 'standard' or 'funded'")
     _number(errors, risk, "risk", "risk_percent_per_trade", lo=0, hi=5)
     _number(errors, risk, "risk", "fixed_lot", lo=0, hi=1000, required=False)
     _number(errors, risk, "risk", "max_notional_leverage_per_position", lo=0, hi=100, required=False)
@@ -167,6 +172,12 @@ def validate_config(cfg: dict) -> dict:
     _number(errors, risk, "risk", "max_daily_loss_percent", lo=0, hi=100)
     _number(errors, risk, "risk", "max_equity_drawdown_percent", lo=0, hi=100)
     _number(errors, risk, "risk", "max_spread_points", lo=0, hi=1_000_000)
+    _integer(errors, risk, "risk", "funded_account_login", lo=0,
+             required=False)
+    _number(errors, risk, "risk", "funded_starting_balance", lo=1,
+            hi=1_000_000_000, required=False)
+    _string(errors, risk, "risk", "funded_validation_trial_id",
+            required=False)
     per_symbol_spreads = risk.get("max_spread_points_by_symbol")
     if per_symbol_spreads is not None:
         if not isinstance(per_symbol_spreads, dict):
@@ -316,4 +327,8 @@ def validate_config(cfg: dict) -> dict:
 
     if errors:
         raise ConfigError(errors)
+
+    # Funded mode is enforced here, not only in the runner: every caller that
+    # validates a config (CLI, API settings, tuner) gets the tightened limits.
+    apply_profile(cfg)
     return cfg

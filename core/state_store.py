@@ -7,6 +7,8 @@ import os
 import sqlite3
 import time
 
+_KEEP = object()
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS decisions (
   ts REAL, symbol TEXT, action TEXT, direction INTEGER, volume REAL,
@@ -28,7 +30,7 @@ CREATE TABLE IF NOT EXISTS fills (
   position_id INTEGER, status TEXT, magic INTEGER, comment TEXT, detail TEXT
 );
 CREATE TABLE IF NOT EXISTS equity_log (
-  ts REAL, equity REAL, balance REAL, margin REAL, floating REAL
+  ts REAL, equity REAL, balance REAL, margin REAL, floating REAL, login INTEGER
 );
 CREATE TABLE IF NOT EXISTS guardian_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -37,7 +39,8 @@ CREATE TABLE IF NOT EXISTS guardian_state (
   halted_day TEXT,
   halt_reason TEXT,
   halted_at REAL,
-  updated REAL
+  updated REAL,
+  login INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_decisions_ts ON decisions(ts);
 CREATE INDEX IF NOT EXISTS idx_evaluations_ts ON evaluations(ts);
@@ -53,10 +56,21 @@ class StateStore:
         os.makedirs(os.path.dirname(db_file) or ".", exist_ok=True)
         self.db = sqlite3.connect(db_file)
         self.db.executescript(_SCHEMA)
+        self._migrate()
         self.db.commit()
         self.log_file = log_file
         if log_file:
             os.makedirs(os.path.dirname(log_file) or ".", exist_ok=True)
+
+    def _migrate(self) -> None:
+        """Add columns introduced after the first journal was created."""
+        for table, column, decl in (
+            ("equity_log", "login", "INTEGER"),
+            ("guardian_state", "login", "INTEGER"),
+        ):
+            cols = {row[1] for row in self.db.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     # ---------------------------------------------------------------- logging
     def attach_file_log(self, root_logger: logging.Logger, level=logging.INFO):
@@ -131,10 +145,12 @@ class StateStore:
         )
         self.db.commit()
 
-    def equity(self, equity: float, balance: float, margin: float, floating: float):
+    def equity(self, equity: float, balance: float, margin: float,
+               floating: float, login: int | None = None):
         self.db.execute(
-            "INSERT INTO equity_log VALUES (?,?,?,?,?)",
-            (time.time(), equity, balance, margin, floating),
+            "INSERT INTO equity_log "
+            "(ts, equity, balance, margin, floating, login) VALUES (?,?,?,?,?,?)",
+            (time.time(), equity, balance, margin, floating, login),
         )
         self.db.commit()
 
@@ -188,8 +204,18 @@ class StateStore:
             pass
         return out
 
-    def peak_equity(self) -> float:
-        cur = self.db.execute("SELECT MAX(equity) FROM equity_log")
+    def peak_equity(self, login: int | None = None) -> float:
+        """Historical equity peak, optionally scoped to one account login.
+
+        The login filter matters when a demo journal is reused for a funded
+        account: mixing the two peaks would make the drawdown guard compare
+        the funded equity against demo history.
+        """
+        if login is None:
+            cur = self.db.execute("SELECT MAX(equity) FROM equity_log")
+        else:
+            cur = self.db.execute(
+                "SELECT MAX(equity) FROM equity_log WHERE login=?", (int(login),))
         val = cur.fetchone()[0]
         return float(val) if val else 0.0
 
@@ -223,8 +249,8 @@ class StateStore:
     def guardian_state(self) -> dict | None:
         """Return the persisted guardian snapshot, or None on a fresh DB."""
         cur = self.db.execute(
-            "SELECT day, day_start_equity, halted_day, halt_reason, halted_at, updated "
-            "FROM guardian_state WHERE id=1")
+            "SELECT day, day_start_equity, halted_day, halt_reason, halted_at, "
+            "updated, login FROM guardian_state WHERE id=1")
         row = cur.fetchone()
         if not row:
             return None
@@ -235,21 +261,34 @@ class StateStore:
             "halt_reason": row[3] or "",
             "halted_at": float(row[4]) if row[4] is not None else None,
             "updated": float(row[5]) if row[5] is not None else None,
+            "login": int(row[6]) if row[6] is not None else None,
         }
 
     def save_guardian_state(self, *, day: str, day_start_equity: float | None,
                             halted_day: str | None, halt_reason: str = "",
-                            halted_at: float | None = None) -> None:
-        """Atomically upsert the singleton guardian row."""
+                            halted_at: float | None = None,
+                            login: int | None | object = _KEEP) -> None:
+        """Atomically upsert the singleton guardian row.
+
+        ``login`` is omitted by callers that only want to reset the guard
+        (the dashboard/API); in that case the existing account binding is
+        preserved instead of being wiped.
+        """
+        if login is _KEEP:
+            current = self.guardian_state()
+            login = current.get("login") if current else None
         self.db.execute(
             "INSERT INTO guardian_state "
-            "(id, day, day_start_equity, halted_day, halt_reason, halted_at, updated) "
-            "VALUES (1, ?, ?, ?, ?, ?, ?) "
+            "(id, day, day_start_equity, halted_day, halt_reason, halted_at, "
+            "updated, login) "
+            "VALUES (1, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET "
             "day=excluded.day, day_start_equity=excluded.day_start_equity, "
             "halted_day=excluded.halted_day, halt_reason=excluded.halt_reason, "
-            "halted_at=excluded.halted_at, updated=excluded.updated",
-            (day, day_start_equity, halted_day, halt_reason, halted_at, time.time()),
+            "halted_at=excluded.halted_at, updated=excluded.updated, "
+            "login=excluded.login",
+            (day, day_start_equity, halted_day, halt_reason, halted_at,
+             time.time(), login),
         )
         self.db.commit()
 

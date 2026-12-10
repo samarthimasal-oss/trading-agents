@@ -62,7 +62,10 @@ STRATEGY_INFO = {
 
 def load_cfg() -> dict:
     with open(CFG_PATH, "r", encoding="utf-8") as fh:
-        return json.load(fh)
+        cfg = json.load(fh)
+    # Display the *effective* funded caps even before the runner starts.
+    from core.risk_profile import apply_profile
+    return apply_profile(cfg)
 
 
 def get_client():
@@ -496,6 +499,9 @@ def api_snapshot() -> Response:
         "trading_cfg": {
             "symbols": cfg["trading"].get("symbols") or [cfg["trading"]["symbol"]],
             "timeframe": cfg["trading"]["timeframe"],
+            "profile": (cfg["risk"].get("profile") or "standard"),
+            "funded": (str(cfg["risk"].get("profile") or "standard").lower()
+                       == "funded"),
             "risk_pct": cfg["risk"]["risk_percent_per_trade"],
             "daily_loss_limit": cfg["risk"]["max_daily_loss_percent"],
             "dead_ratio": float(cfg["risk"].get("dead_market_atr_ratio", 0.62)),
@@ -1364,7 +1370,7 @@ async function snap(){
     (s.stats.avg_latency_ms!=null?' \u00B7 '+Math.round(s.stats.avg_latency_ms)+' ms':'');
   drawEquity(s.equity);
   const t=s.trading_cfg;
-  $('cfgline').textContent=(t.symbols||[]).join(' \u00B7 ')+' '+t.timeframe+' \u00B7 risk '+t.risk_pct+'%';
+  $('cfgline').textContent=(t.symbols||[]).join(' \u00B7 ')+' '+t.timeframe+' \u00B7 risk '+t.risk_pct+'%'+(t.funded?' \u00B7 FUNDED':'');
   $('eqmeta').textContent=((s.equity||[]).length)+' pts \u00B7 '+t.timeframe;
 
   const sel=$('symsel'), names=t.symbols||[];

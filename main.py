@@ -29,13 +29,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core.state_store import StateStore  # noqa: E402
 from core.config_schema import ConfigError, validate_config  # noqa: E402
 from core.quotes import assess_quote, spread_limit_for  # noqa: E402
+from core.risk_profile import apply_profile, describe  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
-def load_config(path: str) -> dict:
+def load_config(path: str, profile: str | None = None) -> dict:
     with open(path, "r", encoding="utf-8") as fh:
         cfg = json.load(fh)
+    if profile:
+        apply_profile(cfg, profile)
     try:
         validate_config(cfg)
     except ConfigError as exc:
@@ -83,6 +86,7 @@ def cmd_check(cfg: dict) -> int:
               f"balance={raw.balance:.2f} margin_level={raw.margin_level:.0f}")
         print("      account trade mode:", {0: "demo", 1: "contest",
                                           2: "real"}.get(raw.trade_mode, raw.trade_mode))
+        print("      risk profile:", describe(cfg))
         syms = cfg["trading"].get("symbols") or [cfg["trading"]["symbol"]]
         resolved_names = []
         quarantined = []
@@ -643,12 +647,17 @@ def main() -> int:
                         help="run/ea-server: stop after N seconds (0 = until Ctrl+C)")
     parser.add_argument("--once", action="store_true",
                         help="run: execute exactly one poll cycle and exit")
+    parser.add_argument("--profile", default=None,
+                        choices=["standard", "funded"],
+                        help="override risk.profile for this process; "
+                             "'funded' tightens every limit and refuses live "
+                             "entries until a forward trial passes")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                         datefmt="%H:%M:%S")
-    cfg = load_config(args.config)
+    cfg = load_config(args.config, profile=args.profile)
     if args.symbol:
         cfg["trading"]["symbol"] = args.symbol
 
