@@ -100,6 +100,18 @@ economic gate fails; XAUUSD is flat on R despite a small positive USD PnL. The
 forward window is now spent and `config.json` is unchanged (verdict **NO
 CHANGE**). The trial is `…-a70cdb8c` (decision `fail`); 414 Python tests pass.
 
+## Signal information (Python research, 2026-12-10)
+
+[`signal-information-2026-12-10.md`](signal-information-2026-12-10.md) removes
+the exit policy and asks whether the entries themselves carry direction. Across
+four windows (M15 and H1, train/validation and forward), the +1R touch race is
+45.1–50.2%, every 95% lower bound is below 50%, and every primary-horizon skill
+interval includes zero. **VERDICT: NO INFORMATION.** The M15 forward net is
+−0.191R per trade and even the gross expectancy is negative (−0.128R), so costs
+are not the cause. No stop/target/filter/sizing change can make these entries
+funded-safe; funded size stays 0.00. The forward runs are registered as
+`…-dc0c1708` and `…-b661d199` (both `fail`). 455 Python tests pass.
+
 ## Phase 3 EA Strategy Tester runs
 
 | Folder | Period | Tester model | Trades | Win rate | Net R | Profit factor | Max DD |
