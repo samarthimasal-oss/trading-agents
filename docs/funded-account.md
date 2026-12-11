@@ -34,6 +34,7 @@ Edit `config.json` (never commit it):
   "funded_account_login": 12345678,
   "funded_starting_balance": 100000,
   "funded_validation_trial_id": "2026-...-forward-...",
+  "funded_day_boundary": "server",
   ...
 }
 ```
@@ -48,7 +49,9 @@ python main.py run --dry-run --profile funded   # rehearsal, gate skipped
 
 `funded_account_login` pins the profile to one broker login.
 `funded_starting_balance` anchors the 5% peak-drawdown rule even on a fresh
-journal.
+journal. `funded_day_boundary` is `server` (the default for funded accounts)
+or `utc`; `server` uses the persisted broker offset, and falls back to UTC
+when the offset has not been observed yet.
 
 ## The live gate
 
@@ -62,14 +65,15 @@ order path**. A funded live start is refused unless:
    `research/trials/trials.jsonl` whose `decision` is `pass`.
 
 A refusal raises `FundedGateError` and aborts startup. Dry runs skip the gate
-so a candidate can still be rehearsed. The current registry has two trials,
-both `fail`, so funded live size is **0.00** by construction.
+so a candidate can still be rehearsed. The current registry has four trials,
+all `fail`, so funded live size is **0.00** by construction.
 
 ## Guardian differences
 
 | Behaviour | Standard | Funded |
 |---|---|---|
 | Daily loss measured on | bot magic only | whole account (realized + floating) |
+| Day boundary | UTC | broker server day (`funded_day_boundary`, UTC fallback) |
 | Day anchor | equity at rollover | `max(equity, balance)` at rollover |
 | Peak drawdown | journal peak | `max(journal peak, funded_starting_balance)` |
 | Account switch | journal state reused | day budget and lockout reset for the new login |
@@ -78,9 +82,32 @@ The guardian binds itself to one broker login and stores that login with the
 guardian row. Equity peaks are queried per login, so a demo journal reused for
 a funded login cannot inflate or hide the funded drawdown.
 
-A lockout flattens positions and persists until the next UTC day. Restarting
-the process or pressing Stop/Start does not clear it; only the explicit
-guardian reset does.
+A lockout flattens positions and persists until the next guardian day (the
+broker server day for funded accounts, UTC otherwise). Restarting the process
+or pressing Stop/Start does not clear it; only the explicit guardian reset
+does.
+
+## Status command
+
+`python main.py funded-status --profile funded` is a read-only pre-flight. It
+connects to MT5, reads the persisted day-start and peak, and prints the two
+hard buffers plus the live-gate verdict. It never sends an order and never
+resets guardian state.
+
+```text
+Funded status :: login 12345678 (trade_mode 2)
+profile        FUNDED (0.25%/trade, 1.0x notional, max 2 pos, 2.0% daily, 5.0% max DD)
+equity         100,000.00   balance 100,000.00
+daily loss     0.00 / 2,000.00 (2%)   remaining 2,000.00
+drawdown       0.00% / 5%   from peak 100,000.00   remaining 5,000.00
+live gate      REFUSED
+  - risk.funded_validation_trial_id is empty: ...
+verdict        BLOCKED
+```
+
+The dashboard shows the same numbers in the header pill (`FUNDED BLOCKED · day
+$… · DD $…`); hover it for the blocker list. Both views use the same
+`core/funded_status.py` calculation.
 
 ## Sizing example
 
@@ -117,8 +144,11 @@ a new trial on a clean commit instead.
 
 ## Limits of this layer
 
-- The day boundary is **UTC**, not the broker server's midnight. If the firm
-  uses server time, the daily budget resets at a slightly different moment.
+- The day boundary defaults to the **broker server day** for funded accounts,
+  using the last observed server UTC offset. If the offset is unknown the
+  guardian falls back to UTC; set `funded_day_boundary` to `utc` to force it.
+  A firm that resets on a different clock than the trading server still needs a
+  matching offset/timezone.
 - The 2% / 5% values assume common prop rules. They are conservative, not a
   substitute for the signed terms of a specific firm.
 - Maximum drawdown is treated as static from the peak. Firms that use
@@ -134,4 +164,7 @@ a new trial on a clean commit instead.
 
 `tests/test_risk_profile.py` covers the caps, the gate (missing/failed/passed
 trial, demo account, login pin, dry-run), funded daily loss, the starting
-balance anchor and per-login peak scoping.
+balance anchor and per-login peak scoping. `tests/test_funded_status.py`
+covers the buffer maths, the starting-balance anchor, failed/passed trials and
+the CLI formatting. `tests/test_runner_startup.py` proves a funded live start
+is refused before symbol setup while a funded dry run can rehearse.

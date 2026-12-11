@@ -104,6 +104,7 @@ def get_account_snapshot() -> dict:
             "connected": True,
             "login": acc.login,
             "currency": acc.currency,
+            "trade_mode": acc.trade_mode,
             "balance": round(acc.balance, 2),
             "equity": round(acc.equity, 2),
             "free_margin": round(acc.free_margin, 2),
@@ -179,6 +180,30 @@ def journal_snapshot() -> dict:
         return {"decisions": decisions, "strength": strength,
                 "equity": equity, "stats": stats,
                 "funnel": funnel, "events": events, "peak": store.peak_equity()}
+    finally:
+        store.close()
+
+
+def funded_status_snapshot(cfg: dict, mt5_state: dict) -> dict:
+    """Read-only funded buffers + gate for the dashboard (never trades)."""
+    from core.funded_status import build_status
+
+    if not (mt5_state or {}).get("connected"):
+        return {"funded": False, "verdict": "OFFLINE", "blockers": []}
+    store = StateStore(cfg["logging"]["db_file"])
+    try:
+        login = int((mt5_state or {}).get("login") or 0)
+        guardian = store.guardian_state()
+        day_start = None
+        if guardian and guardian.get("login") in (None, 0, login):
+            day_start = guardian.get("day_start_equity")
+        peak = store.peak_equity(login) if login else None
+        return build_status(cfg, mt5_state, day_start_equity=day_start,
+                            peak_equity=peak)
+    except Exception as exc:                          # noqa: BLE001
+        log.warning("funded status unavailable: %s", exc)
+        return {"funded": False, "verdict": "UNAVAILABLE",
+                "blockers": [str(exc)[:120]]}
     finally:
         store.close()
 
@@ -517,6 +542,7 @@ def api_snapshot() -> Response:
         },
         "strategies": strategies_list(),
         "live": live,
+        "funded": funded_status_snapshot(cfg, mt5_state),
         "plan": trade_plans(mt5_state, live),
         "kronos_score": kronos_score_summary(),
         **js,
@@ -908,6 +934,7 @@ PAGE = r"""<!doctype html>
  <span id="mode" class="badge b-stop">STOPPED</span>
  <span class="hstat"><span class="dot off" id="mt5dot"></span><b id="mt5label">connecting&#8230;</b></span>
  <span class="pill" id="cfgline"></span>
+ <span class="pill" id="fundpill" style="display:none"></span>
  <span class="grow"></span>
  <span class="pill" id="autosync">&#8635; &hellip;</span>
  <span class="pill" id="clock">&ndash;:&ndash;&ndash;</span>
@@ -1371,6 +1398,13 @@ async function snap(){
   drawEquity(s.equity);
   const t=s.trading_cfg;
   $('cfgline').textContent=(t.symbols||[]).join(' \u00B7 ')+' '+t.timeframe+' \u00B7 risk '+t.risk_pct+'%'+(t.funded?' \u00B7 FUNDED':'');
+  const f=s.funded||{}, fp=$('fundpill');
+  if(f.funded){
+    fp.style.display='inline-block';
+    fp.textContent='FUNDED '+f.verdict+' \u00B7 day $'+fmt(f.daily_remaining,0)+' \u00B7 DD $'+fmt(f.drawdown_remaining,0);
+    fp.style.color=f.verdict=='READY'?'#86efac':'#fca5a5';
+    fp.title=(f.blockers||[]).join('\n');
+  } else { fp.style.display='none'; fp.title=''; }
   $('eqmeta').textContent=((s.equity||[]).length)+' pts \u00B7 '+t.timeframe;
 
   const sel=$('symsel'), names=t.symbols||[];

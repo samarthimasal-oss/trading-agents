@@ -71,6 +71,17 @@ def test_per_symbol_spread_map_accepts_numbers():
     assert validated["risk"]["max_spread_points_by_symbol"]["XAUUSD"] == 80
 
 
+def test_funded_day_boundary_must_be_server_or_utc():
+    cfg = copy.deepcopy(_example())
+    cfg["risk"]["funded_day_boundary"] = "midnight"
+    with pytest.raises(ConfigError) as exc:
+        validate_config(cfg)
+    assert "funded_day_boundary" in str(exc.value)
+
+    cfg["risk"]["funded_day_boundary"] = "server"
+    assert validate_config(cfg)["risk"]["funded_day_boundary"] == "server"
+
+
 def test_unknown_strategy_engine_is_rejected():
     cfg = copy.deepcopy(_example())
     cfg["strategies"]["engines"]["unknown"] = {"enabled": True}

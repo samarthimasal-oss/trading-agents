@@ -30,15 +30,42 @@ class Guardian:
         self.store = store
         self.magic = None
         self.account_login: int | None = None
+        self.day_boundary = str(self.risk_cfg.get("funded_day_boundary")
+                                or "server").strip().lower()
         self._halted_day: str | None = None
         self._halt_reason: str = ""
         self._halted_at: float | None = None
         self._last_day: str | None = None
         self.day_start_equity: float | None = None
+        if self.funded:
+            log.info("Funded guardian: day boundary=%s, daily=%s%%, "
+                     "max DD=%s%%", self.day_boundary,
+                     self.risk_cfg.get("max_daily_loss_percent"),
+                     self.risk_cfg.get("max_equity_drawdown_percent"))
         self._load_state()
 
     def utc_day(self) -> str:
         return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    def day_key(self, now: float | None = None) -> str:
+        """Calendar day for the risk budget.
+
+        Standard mode keeps the original UTC boundary.  Funded accounts use the
+        broker's server day when its offset is known, because prop-firm daily
+        loss rules reset at the server day, not at UTC midnight.  Falling back
+        to UTC is safe but can understate a loss near the boundary, so the
+        chosen basis is logged once at startup.
+        """
+        stamp = time.time() if now is None else float(now)
+        if self.funded and self.day_boundary == "server":
+            try:
+                from market.clock import load_server_offset_seconds
+                offset = load_server_offset_seconds()
+            except Exception:                        # noqa: BLE001
+                offset = None
+            if offset is not None:
+                stamp += float(offset)
+        return datetime.fromtimestamp(stamp, tz=timezone.utc).strftime("%Y-%m-%d")
 
     # ------------------------------------------------------------- persistence
     def _load_state(self) -> None:
@@ -69,7 +96,7 @@ class Guardian:
             return
         try:
             self.store.save_guardian_state(
-                day=self._last_day or self.utc_day(),
+                day=self._last_day or self.day_key(),
                 day_start_equity=self.day_start_equity,
                 halted_day=self._halted_day,
                 halt_reason=self._halt_reason,
@@ -100,7 +127,7 @@ class Guardian:
             self.account_login = login
             self.day_start_equity = (max(float(acc.equity), float(acc.balance))
                                      if self.funded else float(acc.equity))
-            self._last_day = self.utc_day()
+            self._last_day = self.day_key()
             self._halted_day = None
             self._halt_reason = ""
             self._halted_at = None
@@ -108,13 +135,13 @@ class Guardian:
 
     # ------------------------------------------------------------------- halt
     def is_halted(self) -> tuple[bool, str]:
-        if self._halted_day == self.utc_day():
+        if self._halted_day == self.day_key():
             reason = self._halt_reason or "guardian lockout (risk limit hit today)"
             return True, reason
         return False, ""
 
     def _lockout_until_tomorrow(self, why: str) -> None:
-        self._halted_day = self.utc_day()
+        self._halted_day = self.day_key()
         self._halt_reason = why
         self._halted_at = time.time()
         log.error("GUARDIAN LOCKOUT: %s", why)
@@ -142,7 +169,7 @@ class Guardian:
         login = self.account_login or 0
 
         # roll the day and expire yesterday's lockout
-        today = self.utc_day()
+        today = self.day_key()
         if self._last_day != today:
             self._last_day = today
             # Funded firms measure the daily loss against the account, not

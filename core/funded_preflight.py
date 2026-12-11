@@ -71,6 +71,7 @@ def check_funded_gate(cfg: dict, account: Any, *,
     """Evaluate every funded gate.  Never raises for a normal refusal.
 
     Returns ``{"funded": bool, "ok": bool, "reasons": [...], ...}``.
+    Accepts either an :class:`AccountSnapshot` or the dashboard's account dict.
     """
     if not is_funded(cfg):
         return {"funded": False, "ok": True, "reasons": []}
@@ -81,7 +82,12 @@ def check_funded_gate(cfg: dict, account: Any, *,
     risk = cfg.get("risk") or {}
     reasons: list[str] = []
 
-    login = int(getattr(account, "login", 0) or 0)
+    def field(name: str, default: Any = None) -> Any:
+        if isinstance(account, dict):
+            return account.get(name, default)
+        return getattr(account, name, default)
+
+    login = int(field("login", 0) or 0)
     pin_raw = risk.get("funded_account_login")
     if pin_raw not in (None, "", 0):
         try:
@@ -93,7 +99,7 @@ def check_funded_gate(cfg: dict, account: Any, *,
                 reasons.append(
                     f"account login {login} does not match the funded pin {pin}")
 
-    if getattr(account, "trade_mode", None) == 0:
+    if field("trade_mode") == 0:
         reasons.append(
             "funded profile is pointed at a DEMO account; "
             "use risk.profile=standard for demos")

@@ -11,6 +11,7 @@ Usage:
   python main.py run --dry-run --once # one live cycle, then exit
   python main.py run                  # LIVE trading on MT5 (careful!)
   python main.py status               # account + bot positions + journal
+  python main.py funded-status        # funded buffers + live-gate verdict
   python main.py strategies --csv x   # five-engine research report
   python main.py walkforward --bars 12000  # walk-forward + untouched holdout
   python main.py ea-token             # create shared EA token (loopback bridge)
@@ -567,6 +568,35 @@ def cmd_status(cfg: dict) -> int:
     return 0
 
 
+def cmd_funded_status(cfg: dict) -> int:
+    """Read-only funded buffers + live-gate verdict (never sends orders)."""
+    from core.funded_status import build_status, format_status
+    from core.mt5_client import MT5Client
+
+    store = StateStore(cfg["logging"]["db_file"])
+    client = MT5Client(cfg["mt5"])
+    try:
+        client.connect()
+        account = client.account()
+        guardian = store.guardian_state()
+        day_start = None
+        if guardian and guardian.get("login") in (None, 0, account.login):
+            day_start = guardian.get("day_start_equity")
+        peak = store.peak_equity(account.login) if account.login else None
+        status = build_status(cfg, account, day_start_equity=day_start,
+                              peak_equity=peak)
+        print(format_status(status))
+        return 0
+    except Exception as exc:                          # noqa: BLE001
+        print(f"funded-status unavailable: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        try:
+            client.shutdown()
+        finally:
+            store.close()
+
+
 def cmd_dashboard(cfg: dict, args) -> int:
     """Serve the local FastAPI + React control room."""
     import uvicorn
@@ -592,8 +622,8 @@ def cmd_dashboard(cfg: dict, args) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="TradingAgents for MT5")
     parser.add_argument("command", choices=["check", "run", "backtest", "status",
-                                            "testorder", "strategies",
-                                            "walkforward",
+                                            "funded-status", "testorder",
+                                            "strategies", "walkforward",
                                             "ea-token", "ea-server", "dashboard"])
     parser.add_argument("--config", default=os.path.join(ROOT, "config.json"))
     parser.add_argument("--symbol", default=None)
@@ -666,6 +696,8 @@ def main() -> int:
         return cmd_check(cfg)
     if args.command == "run":
         return cmd_run(cfg, args.dry_run, seconds=args.seconds, once=args.once)
+    if args.command == "funded-status":
+        return cmd_funded_status(cfg)
     if args.command == "backtest":
         return cmd_backtest(cfg, args)
     if args.command == "strategies":

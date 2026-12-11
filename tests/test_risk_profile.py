@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -287,6 +288,15 @@ def test_gate_passes_with_pin_baseline_and_passed_trial(tmp_path):
     assert report["trial_decision"] == "pass"
 
 
+def test_gate_accepts_the_dashboard_account_dict(tmp_path):
+    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    cfg = _gate_cfg(funded_account_login=123,
+                    funded_validation_trial_id="t1")
+    report = check_funded_gate(cfg, {"login": 123, "trade_mode": 2},
+                               trials_path=trials)
+    assert report["ok"] is True
+
+
 def test_require_gate_raises_with_actionable_message():
     with pytest.raises(FundedGateError) as exc:
         require_funded_gate(_gate_cfg(),
@@ -338,7 +348,7 @@ def test_funded_guardian_anchors_drawdown_to_starting_balance(tmp_path):
         # Day-start is already below the baseline, so the daily budget is not
         # the reason: the 5% peak-drawdown rule must fire.
         g.day_start_equity = 95_000.0
-        g._last_day = g.utc_day()
+        g._last_day = g.day_key()
         allowed, reason, flatten = g.check()
         assert allowed is False
         assert flatten is True
@@ -367,6 +377,32 @@ def test_guardian_resets_day_state_when_account_changes(tmp_path):
         assert second.day_start_equity == 10_000.0
     finally:
         store.close()
+
+
+def test_funded_day_boundary_uses_the_server_offset(monkeypatch):
+    from market import clock as market_clock
+
+    stamp = datetime(2026, 12, 11, 23, 30, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(market_clock, "load_server_offset_seconds",
+                        lambda: 7200)
+    g = Guardian({"risk": _funded_risk(funded_day_boundary="server")},
+                 FakeClient(100_000.0), None)
+    assert g.day_key(stamp) == "2026-12-12"
+
+    h = Guardian({"risk": _funded_risk(funded_day_boundary="utc")},
+                 FakeClient(100_000.0), None)
+    assert h.day_key(stamp) == "2026-12-11"
+
+    # Standard mode keeps the UTC boundary even if a stale server clock exists.
+    s = Guardian({"risk": {"profile": "standard",
+                           "max_daily_loss_percent": 3.0,
+                           "max_equity_drawdown_percent": 15.0}},
+                 FakeClient(100_000.0), None)
+    assert s.day_key(stamp) == "2026-12-11"
+
+    monkeypatch.setattr(market_clock, "load_server_offset_seconds",
+                        lambda: None)
+    assert g.day_key(stamp) == "2026-12-11"
 
 
 def test_peak_equity_is_scoped_by_login(tmp_path):

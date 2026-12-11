@@ -476,7 +476,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (455 tests)
+python -m pytest                           # regression suite (467 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -501,14 +501,14 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits). On 2026-12-10 the suite stands at 455 tests, including 15
+hits). On 2026-12-11 the suite stands at 467 tests, including 15
 server-clock/session parity tests, 4 two-way reconciliation/coalescing
 regressions, a malformed-frame redaction/connection-survival regression, 8
-tick-spread aggregation/alignment tests, the signal-information suite, and 25
-funded-profile tests (caps, sizing, live gate, account-wide daily loss,
-per-login peak scoping, startup refusal); the pre-registered validation,
-session/regime and forward-test suites; the frontend suite (30) and production
-build still pass.
+tick-spread aggregation/alignment tests, the signal-information suite, and 37
+funded-profile tests (caps, sizing, live gate, status buffers, account-wide
+daily loss, server-day boundary, per-login peak scoping, startup refusal); the pre-registered
+validation, session/regime and forward-test suites; the frontend suite (30) and
+production build still pass.
 
 On Monday 2026-11-30, with the market open, the PAPER lifecycle passed:
 `ea_live_smoke.py --timeout 120` returned `ACK1 dry_run`, `ACK2 duplicate`
@@ -598,6 +598,7 @@ capital at risk on its own. See [docs/funded-account.md](docs/funded-account.md)
 
 ```powershell
 python main.py check --profile funded
+python main.py funded-status --profile funded   # read-only buffers + gate
 python main.py run --dry-run --profile funded
 ```
 

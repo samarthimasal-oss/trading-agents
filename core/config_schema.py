@@ -178,6 +178,9 @@ def validate_config(cfg: dict) -> dict:
             hi=1_000_000_000, required=False)
     _string(errors, risk, "risk", "funded_validation_trial_id",
             required=False)
+    boundary = risk.get("funded_day_boundary", "server")
+    if boundary not in ("server", "utc"):
+        errors.append("risk.funded_day_boundary: must be 'server' or 'utc'")
     per_symbol_spreads = risk.get("max_spread_points_by_symbol")
     if per_symbol_spreads is not None:
         if not isinstance(per_symbol_spreads, dict):
