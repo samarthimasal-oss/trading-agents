@@ -8,10 +8,11 @@ last possible moment: ``TradingAgentRunner.start()`` calls
 
 Checks (all must pass for a funded live start):
 
-* ``risk.funded_account_login`` (optional pin) matches the MT5 login;
+* ``risk.funded_account_login`` is present and matches the MT5 login;
 * the terminal is not a demo account (funded capital is real/contest);
 * ``risk.funded_starting_balance`` is present, so the 5% peak-drawdown guard
   has a baseline even on a brand-new journal;
+* current equity is not already below the starting-balance drawdown floor;
 * ``risk.funded_validation_trial_id`` points at a trial in
   ``research/trials/trials.jsonl`` whose ``decision`` is ``pass``.
 
@@ -89,7 +90,11 @@ def check_funded_gate(cfg: dict, account: Any, *,
 
     login = int(field("login", 0) or 0)
     pin_raw = risk.get("funded_account_login")
-    if pin_raw not in (None, "", 0):
+    if pin_raw in (None, "", 0):
+        reasons.append(
+            "risk.funded_account_login is required: pin the funded profile to "
+            "one broker login")
+    else:
         try:
             pin = int(pin_raw)
         except (TypeError, ValueError):
@@ -105,10 +110,27 @@ def check_funded_gate(cfg: dict, account: Any, *,
             "use risk.profile=standard for demos")
 
     starting = risk.get("funded_starting_balance")
-    if starting is None or not isinstance(starting, (int, float)) or float(starting) <= 0:
+    starting_ok = (isinstance(starting, (int, float)) and
+                   not isinstance(starting, bool) and float(starting) > 0)
+    if not starting_ok:
         reasons.append(
             "risk.funded_starting_balance is required for the peak-drawdown "
             "guard (for example 100000)")
+    else:
+        max_dd = risk.get("max_equity_drawdown_percent")
+        equity = field("equity", None)
+        try:
+            equity_value = float(equity) if equity is not None else None
+            dd_pct = float(max_dd) if max_dd is not None else 0.0
+        except (TypeError, ValueError):
+            equity_value, dd_pct = None, 0.0
+        if equity_value and equity_value > 0 and dd_pct > 0:
+            floor = float(starting) * (1.0 - dd_pct / 100.0)
+            if equity_value < floor:
+                reasons.append(
+                    f"account equity {equity_value:.2f} is already below the "
+                    f"{dd_pct:g}% drawdown floor {floor:.2f}; reset the funded "
+                    f"account before starting live")
 
     trial_id = str(risk.get("funded_validation_trial_id") or "").strip()
     trial: dict | None = None

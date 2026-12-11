@@ -58,10 +58,13 @@ when the offset has not been observed yet.
 `TradingAgentRunner.start()` calls `core.funded_preflight.py` **before any
 order path**. A funded live start is refused unless:
 
-1. the account login matches the optional pin;
+1. `risk.funded_account_login` is set and matches the MT5 login;
 2. the terminal is not a demo account (`trade_mode != 0`);
 3. `funded_starting_balance` is set;
-4. `funded_validation_trial_id` names a record in
+4. current equity is not already below
+   `funded_starting_balance × (1 − max_equity_drawdown_percent)` — a breach
+   already happened, so there is nothing safe to trade;
+5. `funded_validation_trial_id` names a record in
    `research/trials/trials.jsonl` whose `decision` is `pass`.
 
 A refusal raises `FundedGateError` and aborts startup. Dry runs skip the gate

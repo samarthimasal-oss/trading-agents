@@ -297,6 +297,40 @@ def test_gate_accepts_the_dashboard_account_dict(tmp_path):
     assert report["ok"] is True
 
 
+def test_gate_refuses_missing_login_pin(tmp_path):
+    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    cfg = _gate_cfg(funded_validation_trial_id="t1",
+                    max_equity_drawdown_percent=5.0)
+    report = check_funded_gate(cfg, AccountSnapshot(login=123, equity=100_000.0,
+                                                    trade_mode=2),
+                               trials_path=trials)
+    assert report["ok"] is False
+    assert "funded_account_login is required" in " ".join(report["reasons"])
+
+
+def test_gate_refuses_equity_already_below_the_drawdown_floor(tmp_path):
+    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    cfg = _gate_cfg(funded_account_login=123,
+                    funded_validation_trial_id="t1",
+                    max_equity_drawdown_percent=5.0)
+    report = check_funded_gate(cfg, AccountSnapshot(login=123, equity=94_999.0,
+                                                    trade_mode=2),
+                               trials_path=trials)
+    assert report["ok"] is False
+    assert "drawdown floor 95000.00" in " ".join(report["reasons"])
+
+
+def test_gate_allows_equity_exactly_at_the_drawdown_floor(tmp_path):
+    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    cfg = _gate_cfg(funded_account_login=123,
+                    funded_validation_trial_id="t1",
+                    max_equity_drawdown_percent=5.0)
+    report = check_funded_gate(cfg, AccountSnapshot(login=123, equity=95_000.0,
+                                                    trade_mode=2),
+                               trials_path=trials)
+    assert report["ok"] is True
+
+
 def test_require_gate_raises_with_actionable_message():
     with pytest.raises(FundedGateError) as exc:
         require_funded_gate(_gate_cfg(),
