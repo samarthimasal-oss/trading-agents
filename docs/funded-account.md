@@ -65,7 +65,9 @@ order path**. A funded live start is refused unless:
    `funded_starting_balance × (1 − max_equity_drawdown_percent)` — a breach
    already happened, so there is nothing safe to trade;
 5. `funded_validation_trial_id` names a record in
-   `research/trials/trials.jsonl` whose `decision` is `pass`.
+   `research/trials/trials.jsonl` whose `decision` is `pass`;
+6. that record's `code_digest` matches the source tree that is running, so a
+   pass cannot be reused after the strategy code changes.
 
 A refusal raises `FundedGateError` and aborts startup. Dry runs skip the gate
 so a candidate can still be rehearsed. The current registry has four trials,
@@ -166,8 +168,9 @@ a new trial on a clean commit instead.
 ## Tests
 
 `tests/test_risk_profile.py` covers the caps, the gate (missing/failed/passed
-trial, demo account, login pin, dry-run), funded daily loss, the starting
-balance anchor and per-login peak scoping. `tests/test_funded_status.py`
+trial, demo account, login pin, drawdown floor, missing/mismatched
+`code_digest`, dry-run), funded daily loss, the starting balance anchor and
+per-login peak scoping. `tests/test_funded_status.py`
 covers the buffer maths, the starting-balance anchor, failed/passed trials and
 the CLI formatting. `tests/test_runner_startup.py` proves a funded live start
 is refused before symbol setup while a funded dry run can rehearse.

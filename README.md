@@ -476,7 +476,7 @@ python -m research.backtest --offline --timeframe M15  # causal quant/Kronos rep
 python -m research.measure_upgrade --baseline-ref a88a920  # before/after report
 python main.py run --dry-run --once        # one real cycle, NO real orders
 python main.py run --dry-run --seconds 60  # bounded loop, NO real orders
-python -m pytest                           # regression suite (470 tests)
+python -m pytest                           # regression suite (472 tests)
 ```
 
 For the native EA, also verify the bridge before attaching it:
@@ -501,13 +501,13 @@ were sent. The same pass had 302 Python tests and 30 frontend tests green, a
 passing web build, 64% reported coverage (risk/execution modules 67–94%, with
 new guard tests lifting `main.py` to 37% and `runner.py` to 21%), a
 clean EA compile (0 errors, 0 warnings), and a clean secret audit (0 credential
-hits). On 2026-12-11 the suite stands at 470 tests, including 15
+hits). On 2026-12-12 the suite stands at 472 tests, including 15
 server-clock/session parity tests, 4 two-way reconciliation/coalescing
 regressions, a malformed-frame redaction/connection-survival regression, 8
-tick-spread aggregation/alignment tests, the signal-information suite, and 40
+tick-spread aggregation/alignment tests, the signal-information suite, and 42
 funded-profile tests (caps, sizing, live gate, pinned login, drawdown floor,
-status buffers, account-wide daily loss, server-day boundary, per-login peak
-scoping, startup refusal); the pre-registered
+code-digest binding, status buffers, account-wide daily loss, server-day
+boundary, per-login peak scoping, startup refusal); the pre-registered
 validation, session/regime and forward-test suites; the frontend suite (30) and
 production build still pass.
 

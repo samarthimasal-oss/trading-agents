@@ -14,6 +14,7 @@ from core.config_schema import ConfigError, validate_config
 from core.funded_preflight import (
     FundedGateError,
     check_funded_gate,
+    current_code_digest,
     load_trials,
     require_funded_gate,
 )
@@ -47,6 +48,12 @@ def _write_trials(tmp_path, *records) -> str:
     path.write_text(
         "\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
     return str(path)
+
+
+def _pass_trial(trial_id: str = "t1", **extra) -> dict:
+    """A pass on the source tree that is running right now."""
+    return {"trial_id": trial_id, "decision": "pass",
+            "code_digest": current_code_digest(), **extra}
 
 
 class FakeClient:
@@ -250,7 +257,7 @@ def test_gate_refuses_funded_live_without_trial_or_baseline():
 
 
 def test_gate_refuses_demo_account_and_login_mismatch(tmp_path):
-    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    trials = _write_trials(tmp_path, _pass_trial())
     cfg = _gate_cfg(funded_account_login=999, funded_validation_trial_id="t1")
     report = check_funded_gate(cfg, AccountSnapshot(login=111, trade_mode=0),
                                trials_path=trials)
@@ -270,7 +277,7 @@ def test_gate_refuses_failed_trial(tmp_path):
 
 
 def test_gate_refuses_unknown_trial(tmp_path):
-    trials = _write_trials(tmp_path, {"trial_id": "other", "decision": "pass"})
+    trials = _write_trials(tmp_path, _pass_trial("other"))
     report = check_funded_gate(_gate_cfg(funded_validation_trial_id="t1"),
                                AccountSnapshot(login=1, trade_mode=2),
                                trials_path=trials)
@@ -279,7 +286,7 @@ def test_gate_refuses_unknown_trial(tmp_path):
 
 
 def test_gate_passes_with_pin_baseline_and_passed_trial(tmp_path):
-    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    trials = _write_trials(tmp_path, _pass_trial())
     cfg = _gate_cfg(funded_account_login=123,
                     funded_validation_trial_id="t1")
     report = check_funded_gate(cfg, AccountSnapshot(login=123, trade_mode=2),
@@ -288,8 +295,33 @@ def test_gate_passes_with_pin_baseline_and_passed_trial(tmp_path):
     assert report["trial_decision"] == "pass"
 
 
-def test_gate_accepts_the_dashboard_account_dict(tmp_path):
+def test_gate_refuses_a_pass_recorded_for_different_code(tmp_path):
+    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass",
+                                      "code_digest": "0" * 64})
+    cfg = _gate_cfg(funded_account_login=123,
+                    funded_validation_trial_id="t1",
+                    max_equity_drawdown_percent=5.0)
+    report = check_funded_gate(cfg, AccountSnapshot(login=123, equity=100_000.0,
+                                                    trade_mode=2),
+                               trials_path=trials)
+    assert report["ok"] is False
+    assert "different source tree" in " ".join(report["reasons"])
+
+
+def test_gate_refuses_a_pass_without_a_code_digest(tmp_path):
     trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    cfg = _gate_cfg(funded_account_login=123,
+                    funded_validation_trial_id="t1",
+                    max_equity_drawdown_percent=5.0)
+    report = check_funded_gate(cfg, AccountSnapshot(login=123, equity=100_000.0,
+                                                    trade_mode=2),
+                               trials_path=trials)
+    assert report["ok"] is False
+    assert "no code_digest" in " ".join(report["reasons"])
+
+
+def test_gate_accepts_the_dashboard_account_dict(tmp_path):
+    trials = _write_trials(tmp_path, _pass_trial())
     cfg = _gate_cfg(funded_account_login=123,
                     funded_validation_trial_id="t1")
     report = check_funded_gate(cfg, {"login": 123, "trade_mode": 2},
@@ -298,7 +330,7 @@ def test_gate_accepts_the_dashboard_account_dict(tmp_path):
 
 
 def test_gate_refuses_missing_login_pin(tmp_path):
-    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    trials = _write_trials(tmp_path, _pass_trial())
     cfg = _gate_cfg(funded_validation_trial_id="t1",
                     max_equity_drawdown_percent=5.0)
     report = check_funded_gate(cfg, AccountSnapshot(login=123, equity=100_000.0,
@@ -309,7 +341,7 @@ def test_gate_refuses_missing_login_pin(tmp_path):
 
 
 def test_gate_refuses_equity_already_below_the_drawdown_floor(tmp_path):
-    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    trials = _write_trials(tmp_path, _pass_trial())
     cfg = _gate_cfg(funded_account_login=123,
                     funded_validation_trial_id="t1",
                     max_equity_drawdown_percent=5.0)
@@ -321,7 +353,7 @@ def test_gate_refuses_equity_already_below_the_drawdown_floor(tmp_path):
 
 
 def test_gate_allows_equity_exactly_at_the_drawdown_floor(tmp_path):
-    trials = _write_trials(tmp_path, {"trial_id": "t1", "decision": "pass"})
+    trials = _write_trials(tmp_path, _pass_trial())
     cfg = _gate_cfg(funded_account_login=123,
                     funded_validation_trial_id="t1",
                     max_equity_drawdown_percent=5.0)

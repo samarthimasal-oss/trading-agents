@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 
 from core.funded_status import build_status, format_status
+from core.funded_preflight import current_code_digest
 from core.models import AccountSnapshot
 
 
@@ -25,7 +26,8 @@ def _account(equity=100_000.0, balance=None, login=123, trade_mode=2):
 
 def _trials(tmp_path, decision="pass"):
     path = tmp_path / "trials.jsonl"
-    path.write_text(json.dumps({"trial_id": "t1", "decision": decision}) + "\n",
+    path.write_text(json.dumps({"trial_id": "t1", "decision": decision,
+                                "code_digest": current_code_digest()}) + "\n",
                     encoding="utf-8")
     return str(path)
 

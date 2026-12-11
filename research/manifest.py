@@ -174,6 +174,11 @@ def _source_digest(root: str) -> tuple[str, int]:
     return digest.hexdigest(), len(set(paths))
 
 
+def source_digest(root: str) -> str:
+    """SHA-256 of the Python source tree that produces a research result."""
+    return _source_digest(root)[0]
+
+
 def code_summary(root: str) -> dict:
     """Git identity plus a source hash that also covers dirty trees."""
     status = _git_output(root, "status", "--porcelain")

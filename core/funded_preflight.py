@@ -14,7 +14,9 @@ Checks (all must pass for a funded live start):
   has a baseline even on a brand-new journal;
 * current equity is not already below the starting-balance drawdown floor;
 * ``risk.funded_validation_trial_id`` points at a trial in
-  ``research/trials/trials.jsonl`` whose ``decision`` is ``pass``.
+  ``research/trials/trials.jsonl`` whose ``decision`` is ``pass`` and whose
+  ``code_digest`` matches the running source tree (a pass cannot be reused on
+  different strategy code).
 
 Dry runs skip the gate: rehearsal must stay possible while a candidate is
 still being measured.
@@ -23,13 +25,14 @@ from __future__ import annotations
 
 import json
 import os
+from functools import lru_cache
 from typing import Any
 
 from core.risk_profile import is_funded
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_TRIALS = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "research", "trials", "trials.jsonl")
+    ROOT, "research", "trials", "trials.jsonl")
 
 
 class FundedGateError(RuntimeError):
@@ -42,6 +45,20 @@ class FundedGateError(RuntimeError):
             "\n".join(f"  - {reason}" for reason in self.reasons) +
             "\nFunded live entries stay at 0.00 lots until every item passes. "
             "Use --dry-run to rehearse, or risk.profile=standard for the demo.")
+
+
+@lru_cache(maxsize=4)
+def current_code_digest(root: str | None = None) -> str | None:
+    """Hash the running Python source tree, or ``None`` if it cannot be read.
+
+    The live gate compares this with ``code_digest`` on the passing trial.  A
+    pass recorded against older strategy code must not authorise a new build.
+    """
+    try:
+        from research.manifest import source_digest
+        return source_digest(root or ROOT)
+    except Exception:                                # noqa: BLE001
+        return None
 
 
 def load_trials(path: str | None = None) -> dict[str, dict]:
@@ -146,6 +163,22 @@ def check_funded_gate(cfg: dict, account: Any, *,
             reasons.append(
                 f"validation trial {trial_id!r} decision is "
                 f"{trial.get('decision')!r}, not 'pass'")
+        else:
+            expected = str(trial.get("code_digest") or "").strip()
+            current = current_code_digest()
+            if not expected:
+                reasons.append(
+                    f"validation trial {trial_id!r} has no code_digest; rerun "
+                    f"and register it on the deployed source")
+            elif current is None:
+                reasons.append(
+                    "could not hash the running source tree; refusing a funded "
+                    "live start")
+            elif expected != current:
+                reasons.append(
+                    f"validation trial {trial_id!r} was recorded for a "
+                    f"different source tree (trial {expected[:12]}, running "
+                    f"{current[:12]}); rerun it on the deployed code")
 
     return {
         "funded": True,
@@ -171,6 +204,7 @@ __all__ = [
     "DEFAULT_TRIALS",
     "FundedGateError",
     "check_funded_gate",
+    "current_code_digest",
     "load_trials",
     "require_funded_gate",
 ]
