@@ -145,3 +145,40 @@ def test_backtest_history_must_be_long_enough():
     with pytest.raises(ConfigError) as exc:
         validate_config(cfg)
     assert "bars_history" in str(exc.value)
+
+
+def test_v2_live_execution_is_opt_in_and_allowlist_is_checked():
+    cfg = validate_config(copy.deepcopy(_example()))
+    assert "live_enabled" not in cfg["strategies"] or \
+        cfg["strategies"]["live_enabled"] is False
+
+    bad = copy.deepcopy(_example())
+    bad["strategies"]["live_engines"] = ["trend", "unknown"]
+    with pytest.raises(ConfigError) as exc:
+        validate_config(bad)
+    assert "unknown engine" in str(exc.value)
+
+    bad["strategies"]["live_engines"] = ["trend"]
+    bad["strategies"]["live_enabled"] = "yes"
+    with pytest.raises(ConfigError) as exc:
+        validate_config(bad)
+    assert "live_enabled" in str(exc.value)
+
+
+def test_ai_section_defaults_off_and_validates_probabilities():
+    cfg = validate_config(copy.deepcopy(_example()))
+    assert cfg["ai"] == {}
+
+    bad = copy.deepcopy(_example())
+    bad["ai"] = {"enabled": True, "threshold": 1.5}
+    with pytest.raises(ConfigError) as exc:
+        validate_config(bad)
+    assert "threshold" in str(exc.value)
+
+
+def test_governor_limits_are_validated_when_present():
+    cfg = copy.deepcopy(_example())
+    cfg["risk"]["max_gross_leverage"] = -1
+    with pytest.raises(ConfigError) as exc:
+        validate_config(cfg)
+    assert "max_gross_leverage" in str(exc.value)

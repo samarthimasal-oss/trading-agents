@@ -80,6 +80,14 @@ class TradePlan:
     entry_hint: float = 0.0
     consensus: Consensus = field(default_factory=Consensus)
     reason: str = ""
+    # V2 attribution: optional so the legacy path keeps working unchanged.
+    strategy: str = ""
+    setup_id: str = ""
+    regime: str = ""
+    session: str = ""
+    ai_confidence: float | None = None
+    ai_verdict: str = ""
+    ai_reason: str = ""
     created_at: float = field(default_factory=time.time)
 
     def summary(self) -> str:

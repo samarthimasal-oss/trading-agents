@@ -101,6 +101,31 @@ class FakeJournal:
     def stats(self):
         return {"decisions": 107, "executed": 7, "filled_orders": 7}
 
+    def trades(self, limit=100, status=None):
+        rows = [
+            {"id": 1, "position_id": 11, "symbol": "XAUUSD", "side": "buy",
+             "volume": 0.10, "entry_price": 3850.0, "exit_price": 3860.0,
+             "sl": 3840.0, "tp": 3870.0, "strategy": "smc",
+             "setup_id": "setup-1", "status": "closed", "net_pnl": 100.0,
+             "r_multiple": 1.0, "exit_reason": "target"},
+            {"id": 2, "position_id": 12, "symbol": "EURUSD", "side": "sell",
+             "volume": 0.20, "entry_price": 1.10, "exit_price": None,
+             "sl": 1.11, "tp": 1.08, "strategy": "legacy",
+             "setup_id": "", "status": "open", "net_pnl": None,
+             "r_multiple": None, "exit_reason": ""},
+        ]
+        if status:
+            rows = [r for r in rows if r["status"] == status]
+        return rows[:limit]
+
+    def open_trades(self):
+        return self.trades(status="open")
+
+    def trade_stats(self):
+        return {"available": True, "total": 2, "open": 1, "closed": 1,
+                "wins": 1, "losses": 0, "win_rate": 100.0,
+                "expectancy_r": 1.0, "net_pnl": 100.0}
+
 
 class FakeRunner:
     def __init__(self):
@@ -432,6 +457,31 @@ def test_emergency_close_requires_confirmation_for_a_real_close(client, services
     assert good.status_code == 200
     assert good.json()["closed"] == 2
     assert services.mt5.close_calls == 1
+
+
+def test_trade_journal_exposes_open_closed_and_stats(client):
+    payload = client.get("/api/v1/trades", headers=AUTH).json()
+    assert payload["stats"]["closed"] == 1
+    assert payload["open"][0]["symbol"] == "EURUSD"
+    assert payload["trades"][0]["strategy"] in {"smc", "legacy"}
+
+
+def test_governor_stop_and_resume_write_flags_only(client, services):
+    headers = {**MUTATE, "Idempotency-Key": "gov-stop-1"}
+    stop = client.post("/api/v1/risk/governor-stop", headers=headers,
+                       json={"reason": "test halt"})
+    assert stop.status_code == 200
+    assert stop.json()["ok"] is True
+    flag = services.settings.root / "state" / "emergency_stop.flg"
+    assert flag.read_text(encoding="utf-8") == "test halt"
+    audit = services.store.recent_audit(5)
+    assert any(row["action"] == "risk.governor_stop" for row in audit)
+
+    resume_headers = {**MUTATE, "Idempotency-Key": "gov-resume-1"}
+    resume = client.post("/api/v1/risk/governor-resume", headers=resume_headers)
+    assert resume.status_code == 200
+    assert (services.settings.root / "state" /
+            "emergency_resume.flg").exists()
 
 
 # ---------------------------------------------------------------- settings

@@ -42,10 +42,46 @@ CREATE TABLE IF NOT EXISTS guardian_state (
   updated REAL,
   login INTEGER
 );
+CREATE TABLE IF NOT EXISTS trades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  position_id INTEGER,
+  symbol TEXT NOT NULL,
+  side TEXT NOT NULL,
+  strategy TEXT DEFAULT '',
+  setup_id TEXT DEFAULT '',
+  entry_ts REAL NOT NULL,
+  entry_price REAL NOT NULL,
+  volume REAL NOT NULL,
+  sl REAL DEFAULT 0,
+  tp REAL DEFAULT 0,
+  planned_rr REAL DEFAULT 0,
+  regime TEXT DEFAULT '',
+  session TEXT DEFAULT '',
+  reasons TEXT DEFAULT '',
+  ai_confidence REAL,
+  ai_verdict TEXT DEFAULT '',
+  ai_reason TEXT DEFAULT '',
+  spread_at_entry REAL DEFAULT 0,
+  slippage_points REAL DEFAULT 0,
+  exit_ts REAL,
+  exit_price REAL,
+  exit_reason TEXT DEFAULT '',
+  gross_pnl REAL,
+  commission REAL,
+  swap REAL,
+  net_pnl REAL,
+  r_multiple REAL,
+  mfe_r REAL DEFAULT 0,
+  mae_r REAL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open',
+  detail TEXT DEFAULT ''
+);
 CREATE INDEX IF NOT EXISTS idx_decisions_ts ON decisions(ts);
 CREATE INDEX IF NOT EXISTS idx_evaluations_ts ON evaluations(ts);
 CREATE INDEX IF NOT EXISTS idx_evaluations_stage ON evaluations(stage, ts);
 CREATE INDEX IF NOT EXISTS idx_fills_ts ON fills(ts);
+CREATE INDEX IF NOT EXISTS idx_trades_open ON trades(status, symbol);
+CREATE INDEX IF NOT EXISTS idx_trades_entry ON trades(entry_ts);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_evaluations_bar
   ON evaluations(bar_time, symbol, stage);
 """
@@ -244,6 +280,203 @@ class StateStore:
             tuple(params))
         cur.row_factory = sqlite3.Row
         return [dict(row) for row in cur.fetchall()]
+
+    # ------------------------------------------------------------ trade journal
+    def open_trade(self, *, symbol: str, side: str, volume: float,
+                   entry_price: float, entry_ts: float | None = None,
+                   position_id: int = 0, strategy: str = "",
+                   setup_id: str = "", sl: float = 0.0, tp: float = 0.0,
+                   planned_rr: float = 0.0, regime: str = "",
+                   session: str = "", reasons: str = "",
+                   ai_confidence: float | None = None, ai_verdict: str = "",
+                   ai_reason: str = "", spread_at_entry: float = 0.0,
+                   slippage_points: float = 0.0, detail: str = "") -> int:
+        """Insert one open trade; return its row id.
+
+        A position can be re-seen after a restart, so an existing open row for
+        the same broker position id is returned instead of duplicated.  Fake
+        clients in tests may pass ``position_id=0``; those rows are allowed to
+        coexist.
+        """
+        pid = int(position_id or 0)
+        if pid > 0:
+            cur = self.db.execute(
+                "SELECT id FROM trades WHERE position_id=? AND status='open' "
+                "ORDER BY id DESC LIMIT 1", (pid,))
+            row = cur.fetchone()
+            if row:
+                return int(row[0])
+        cur = self.db.execute(
+            "INSERT INTO trades "
+            "(position_id, symbol, side, strategy, setup_id, entry_ts, "
+            " entry_price, volume, sl, tp, planned_rr, regime, session, "
+            " reasons, ai_confidence, ai_verdict, ai_reason, spread_at_entry, "
+            " slippage_points, status, detail) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?)",
+            (pid, str(symbol).upper(), str(side).lower(), str(strategy),
+             str(setup_id), float(entry_ts if entry_ts is not None else time.time()),
+             float(entry_price), float(volume), float(sl or 0.0),
+             float(tp or 0.0), float(planned_rr or 0.0), str(regime),
+             str(session), str(reasons)[:2000],
+             None if ai_confidence is None else float(ai_confidence),
+             str(ai_verdict), str(ai_reason)[:1000],
+             float(spread_at_entry or 0.0), float(slippage_points or 0.0),
+             str(detail)[:2000]))
+        self.db.commit()
+        return int(cur.lastrowid)
+
+    def update_trade_extremes(self, position_id: int, *,
+                              mfe_r: float | None = None,
+                              mae_r: float | None = None) -> None:
+        """Raise MFE / lower MAE for an open trade (never moves them back)."""
+        pid = int(position_id or 0)
+        if pid <= 0:
+            return
+        sets: list[str] = []
+        params: list = []
+        if mfe_r is not None:
+            sets.append("mfe_r = MAX(COALESCE(mfe_r, 0), ?)")
+            params.append(float(mfe_r))
+        if mae_r is not None:
+            sets.append("mae_r = MIN(COALESCE(mae_r, 0), ?)")
+            params.append(float(mae_r))
+        if not sets:
+            return
+        params.append(pid)
+        self.db.execute(
+            f"UPDATE trades SET {', '.join(sets)} "
+            "WHERE position_id=? AND status='open'", tuple(params))
+        self.db.commit()
+
+    def note_trade_exit(self, position_id: int, reason: str) -> None:
+        """Record why a position is being closed before the broker confirms."""
+        pid = int(position_id or 0)
+        if pid <= 0:
+            return
+        self.db.execute(
+            "UPDATE trades SET exit_reason=? "
+            "WHERE position_id=? AND status='open'",
+            (str(reason)[:500], pid))
+        self.db.commit()
+
+    def close_trade(self, position_id: int, *, exit_ts: float | None = None,
+                    exit_price: float | None = None, exit_reason: str = "",
+                    gross_pnl: float | None = None,
+                    commission: float | None = None,
+                    swap: float | None = None, net_pnl: float | None = None,
+                    r_multiple: float | None = None,
+                    mfe_r: float | None = None, mae_r: float | None = None,
+                    detail: str = "") -> bool:
+        """Mark an open trade closed and store the broker/proxy facts.
+
+        Returns False when there was no matching open row.  Missing values are
+        left untouched instead of being invented.
+        """
+        pid = int(position_id or 0)
+        if pid <= 0:
+            return False
+        sets = ["status='closed'",
+                "exit_ts=COALESCE(?, exit_ts)",
+                "exit_price=COALESCE(?, exit_price)",
+                "gross_pnl=COALESCE(?, gross_pnl)",
+                "commission=COALESCE(?, commission)",
+                "swap=COALESCE(?, swap)",
+                "net_pnl=COALESCE(?, net_pnl)",
+                "r_multiple=COALESCE(?, r_multiple)"]
+        params: list = [exit_ts, exit_price, gross_pnl, commission, swap,
+                        net_pnl, r_multiple]
+        if exit_reason:
+            sets.append("exit_reason=?")
+            params.append(str(exit_reason)[:500])
+        if mfe_r is not None:
+            sets.append("mfe_r=MAX(COALESCE(mfe_r, 0), ?)")
+            params.append(float(mfe_r))
+        if mae_r is not None:
+            sets.append("mae_r=MIN(COALESCE(mae_r, 0), ?)")
+            params.append(float(mae_r))
+        if detail:
+            sets.append("detail=?")
+            params.append(str(detail)[:2000])
+        params.append(pid)
+        cur = self.db.execute(
+            f"UPDATE trades SET {', '.join(sets)} "
+            "WHERE position_id=? AND status='open'", tuple(params))
+        self.db.commit()
+        return cur.rowcount > 0
+
+    def open_trades(self, symbol: str | None = None) -> list[dict]:
+        sql = "SELECT * FROM trades WHERE status='open'"
+        params: list = []
+        if symbol:
+            sql += " AND symbol=?"
+            params.append(symbol.upper())
+        sql += " ORDER BY entry_ts"
+        cur = self.db.execute(sql, tuple(params))
+        cur.row_factory = sqlite3.Row
+        return [dict(row) for row in cur.fetchall()]
+
+    def trade_history(self, limit: int = 200,
+                      status: str | None = None) -> list[dict]:
+        sql = "SELECT * FROM trades"
+        params: list = []
+        if status:
+            sql += " WHERE status=?"
+            params.append(status)
+        sql += " ORDER BY COALESCE(exit_ts, entry_ts) DESC, id DESC LIMIT ?"
+        params.append(max(1, min(int(limit), 5000)))
+        cur = self.db.execute(sql, tuple(params))
+        cur.row_factory = sqlite3.Row
+        return [dict(row) for row in cur.fetchall()]
+
+    def trade_stats(self) -> dict:
+        """Closed-trade statistics from journal rows, never from guesses."""
+        rows = self.trade_history(limit=5000, status="closed")
+        closed = [r for r in rows if r.get("net_pnl") is not None]
+        rs = [float(r["r_multiple"]) for r in closed
+              if r.get("r_multiple") is not None]
+        wins = [r for r in closed if float(r.get("net_pnl") or 0.0) > 0]
+        losses = [r for r in closed if float(r.get("net_pnl") or 0.0) < 0]
+        gross_win = sum(float(r["net_pnl"]) for r in wins)
+        gross_loss = abs(sum(float(r["net_pnl"]) for r in losses))
+        reasons: dict[str, int] = {}
+        for row in rows:
+            key = str(row.get("exit_reason") or "unknown")
+            reasons[key] = reasons.get(key, 0) + 1
+        by_strategy: dict[str, dict] = {}
+        for row in closed:
+            name = str(row.get("strategy") or "unknown")
+            bucket = by_strategy.setdefault(
+                name, {"trades": 0, "wins": 0, "net": 0.0, "r_total": 0.0})
+            bucket["trades"] += 1
+            bucket["wins"] += 1 if float(row.get("net_pnl") or 0.0) > 0 else 0
+            bucket["net"] += float(row.get("net_pnl") or 0.0)
+            if row.get("r_multiple") is not None:
+                bucket["r_total"] += float(row["r_multiple"])
+        for bucket in by_strategy.values():
+            n = bucket["trades"]
+            bucket["win_rate"] = round(100.0 * bucket["wins"] / n, 2) if n else 0.0
+            bucket["expectancy_r"] = round(bucket["r_total"] / n, 4) if n else 0.0
+            bucket["net"] = round(bucket["net"], 2)
+        return {
+            "open": len(self.open_trades()),
+            "closed": len(rows),
+            "priced": len(closed),
+            "wins": len(wins),
+            "losses": len(losses),
+            "win_rate": round(100.0 * len(wins) / len(closed), 2)
+            if closed else 0.0,
+            "expectancy_r": round(sum(rs) / len(rs), 4) if rs else 0.0,
+            "profit_factor": round(gross_win / gross_loss, 3)
+            if gross_loss > 0 else (None if not gross_win else 0.0),
+            "net_pnl": round(sum(float(r["net_pnl"]) for r in closed), 2),
+            "avg_mfe_r": round(sum(float(r.get("mfe_r") or 0.0)
+                                   for r in rows) / len(rows), 3) if rows else 0.0,
+            "avg_mae_r": round(sum(float(r.get("mae_r") or 0.0)
+                                   for r in rows) / len(rows), 3) if rows else 0.0,
+            "exit_reasons": dict(sorted(reasons.items(),
+                                        key=lambda kv: -kv[1])),
+            "by_strategy": dict(sorted(by_strategy.items())),
+        }
 
     # ------------------------------------------------------------ guardian
     def guardian_state(self) -> dict | None:

@@ -393,16 +393,20 @@ def test_metrics_report_streaks_sides_months_and_costs():
     trades = [
         {"pnl": 30.0, "pnl_gross": 37.0, "commission": 7.0,
          "r_multiple": 1.0, "side": 1, "exit_bar": 2,
-         "exit_time": "2026-01-15 10:00", "bars_held": 4},
+         "exit_time": "2026-01-15 10:00", "bars_held": 4,
+         "session": "london", "regime": "low_vol"},
         {"pnl": -10.0, "pnl_gross": -3.0, "commission": 7.0,
          "r_multiple": -0.5, "side": 1, "exit_bar": 4,
-         "exit_time": "2026-01-20 11:00", "bars_held": 2},
+         "exit_time": "2026-01-20 11:00", "bars_held": 2,
+         "session": "london", "regime": "normal_vol"},
         {"pnl": -5.0, "pnl_gross": -5.0, "commission": 0.0,
          "r_multiple": -0.25, "side": -1, "exit_bar": 6,
-         "exit_time": "2026-02-02 09:00", "bars_held": 3},
+         "exit_time": "2026-02-02 09:00", "bars_held": 3,
+         "session": "london", "regime": "high_vol"},
         {"pnl": 20.0, "pnl_gross": 27.0, "commission": 7.0,
          "r_multiple": 1.0, "side": -1, "exit_bar": 8,
-         "exit_time": "2026-02-10 12:00", "bars_held": 5},
+         "exit_time": "2026-02-10 12:00", "bars_held": 5,
+         "session": "overlap", "regime": "normal_vol"},
     ]
     m = bt.metrics(trades, [100, 100, 130, 130, 120, 120, 115, 115, 135],
                    timeframe="M15", start_equity=100.0)
@@ -426,6 +430,32 @@ def test_metrics_report_streaks_sides_months_and_costs():
                           "pnl": 15.0, "avg_r": 0.375}
     assert m["monthly"] == {"2026-01": 20.0, "2026-02": 15.0}
     assert m["bars_per_year"] == 96 * 252
+    assert m["trades_per_day"] == pytest.approx(4 / (9 / 96), abs=1e-3)
+    assert m["by_session"]["london"] == {
+        "trades": 3, "wins": 1, "win_rate_pct": 33.3, "pnl": 15.0,
+        "avg_r": 0.083}
+    assert m["by_session"]["overlap"]["pnl"] == 20.0
+    assert m["by_regime"]["normal_vol"]["trades"] == 2
+    assert m["by_session_regime"]["london|high_vol"]["pnl"] == -5.0
+
+
+def test_session_and_regime_labels_are_causal_and_serialisable():
+    assert bt.session_of("2026-01-05 10:00:00") == "london"
+    assert bt.session_of("2026-01-05 13:00:00") == "overlap"
+    assert bt.session_of("2026-01-05 18:00:00") == "newyork"
+    assert bt.session_of(1_767_650_400) == "off"
+    assert bt.regime_of_ratio(0.5) == "low_vol"
+    assert bt.regime_of_ratio(1.0) == "normal_vol"
+    assert bt.regime_of_ratio(1.5) == "high_vol"
+    json.dumps({"s": bt.session_of("2026-01-05 10:00:00")})
+
+
+def test_replay_records_session_and_regime_on_the_trade():
+    res = run(entry_frame())
+    trade = res["trades"][0]
+    assert trade["session"] == "asia"
+    assert trade["regime"] in {"low_vol", "normal_vol", "high_vol"}
+    assert trade["atr_ratio"] > 0
 
 
 def test_metrics_annualise_sharpe_per_timeframe_and_handle_no_trades():

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from api.auth import require_auth, require_mutation, run_idempotent
@@ -26,6 +26,10 @@ class EmergencyClose(BaseModel):
     dry_run: bool = True
     confirm: str = ""
     reason: str = ""
+
+
+class GovernorStop(BaseModel):
+    reason: str = "operator halt"
 
 
 class StrategyUpdate(BaseModel):
@@ -100,6 +104,29 @@ def runner_stop(request: Request) -> dict:
 @router.get("/risk", dependencies=[Depends(require_auth)])
 def risk(request: Request) -> dict:
     return _services(request).risk.snapshot()
+
+
+@router.get("/trades", dependencies=[Depends(require_auth)])
+def trades(request: Request, limit: int = Query(100, ge=1, le=1000),
+           status: str | None = None) -> dict:
+    journal = _services(request).journal
+    return {
+        "stats": journal.trade_stats(),
+        "open": journal.open_trades(),
+        "trades": journal.trades(limit=limit, status=status),
+    }
+
+
+@router.post("/risk/governor-stop", dependencies=[Depends(require_auth),
+                                                   Depends(require_mutation)])
+def governor_stop(payload: GovernorStop, request: Request) -> dict:
+    return _services(request).risk.governor_stop(payload.reason)
+
+
+@router.post("/risk/governor-resume", dependencies=[Depends(require_auth),
+                                                     Depends(require_mutation)])
+def governor_resume(request: Request) -> dict:
+    return _services(request).risk.governor_resume()
 
 
 @router.post("/risk/emergency-close", dependencies=[Depends(require_auth),

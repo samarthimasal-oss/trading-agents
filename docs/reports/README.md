@@ -7,6 +7,17 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## V2 upgrade and risk governor (Python, 2026-12-13)
+
+[`v2-upgrade-2026-12-13.md`](v2-upgrade-2026-12-13.md) covers the
+`upgrade/next-generation` work: trade journal, independent risk governor,
+reject-only AI veto, promotion gate, one-decision pipeline and dashboard
+controls. Full suite: **540 passed**. The XAUUSD M15 replay remains
+**-$15,631.33 after costs (PF 0.96, 30.4% max DD, 16.1 trades/day)** and the
+out-of-sample forward window fails every net-R gate (455 trades, -0.178R,
+PF 1.00, bootstrap interval crossing zero). No engine is promoted; funded
+live remains blocked.
+
 ## Phase 2 walk-forward / holdout (Python, 2026-11-12)
 
 `phase2_walkforward_2026-11-12.md` runs the five fixed rule engines across four

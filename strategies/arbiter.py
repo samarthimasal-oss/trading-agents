@@ -52,13 +52,19 @@ class StrategyArbiter:
                                                   DEFAULT_STRATEGY_CONFIG["max_signals_per_bar"])))
         self.allow_opposite = bool(section.get("allow_opposite_directions", False))
         self.master_on = bool(section.get("enabled", True))
+        self.cooldown_seconds = max(
+            0.0, float(section.get("cooldown_seconds", 0.0) or 0.0))
 
     def score(self, signal: StrategySignal) -> float:
         weight = float(self.weights.get(signal.strategy, 1.0))
         rr_bonus = 1.0 + 0.05 * min(4.0, max(0.0, float(signal.rr)))
         return float(signal.confidence) * weight * rr_bonus
 
-    def arbitrate(self, signals, now: float) -> ArbitrationResult:
+    def arbitrate(self, signals, now: float, *,
+                  allowed_engines: set[str] | None = None,
+                  open_setup_ids: set[str] | None = None,
+                  last_entries: dict | None = None,
+                  max_signals: int | None = None) -> ArbitrationResult:
         signal_list = list(signals)
         result = ArbitrationResult(considered=len(signal_list))
         if not self.master_on:
@@ -66,13 +72,38 @@ class StrategyArbiter:
                 result.rejected.append(RejectedSignal(signal, "strategy master switch off"))
             return result
 
+        allowed = ({str(name) for name in allowed_engines}
+                   if allowed_engines is not None else None)
+        open_setups = {str(name) for name in (open_setup_ids or ())}
+        entries = dict(last_entries or {})
+        cooldown = self.cooldown_seconds
         candidates: list[StrategySignal] = []
         seen_setups: set[str] = set()
         seen_strategies: set[str] = set()
 
         for signal in sorted(signal_list, key=lambda s: (-self.score(s), s.setup_id)):
+            if allowed is not None and signal.strategy not in allowed:
+                result.rejected.append(
+                    RejectedSignal(signal, "engine is not live-approved"))
+                continue
             if not self._signal_ok(signal, now, result):
                 continue
+            if signal.setup_id in open_setups:
+                result.rejected.append(
+                    RejectedSignal(signal, "setup is already open"))
+                continue
+            if cooldown > 0:
+                key = f"{signal.strategy}|{signal.symbol}"
+                last = entries.get(key, entries.get(
+                    (signal.strategy, signal.symbol), 0.0))
+                try:
+                    wait = cooldown - (float(now) - float(last or 0.0))
+                except (TypeError, ValueError):
+                    wait = 0.0
+                if last and wait > 0:
+                    result.rejected.append(
+                        RejectedSignal(signal, f"cooldown {wait:.0f}s remaining"))
+                    continue
             if signal.setup_id in seen_setups:
                 result.rejected.append(RejectedSignal(signal, "duplicate setup id"))
                 continue
@@ -92,8 +123,10 @@ class StrategyArbiter:
                         RejectedSignal(signal, "opposite direction to top-ranked signal"))
             candidates = allowed
 
+        cap = (self.max_signals if max_signals is None
+               else max(1, int(max_signals)))
         for index, signal in enumerate(candidates):
-            if index < self.max_signals:
+            if index < cap:
                 result.selected.append(signal)
             else:
                 result.rejected.append(RejectedSignal(signal, "per-bar signal cap"))

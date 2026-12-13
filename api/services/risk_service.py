@@ -4,11 +4,13 @@ from __future__ import annotations
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 from api.errors import APIError
 from api.services import ApiSettings
 from api.services.settings_service import SettingsService
+from core import governor_status
 
 _PEAK_TTL_SECONDS = 60.0
 _DAILY_TTL_SECONDS = 15.0
@@ -50,6 +52,7 @@ class RiskService:
         return {
             "limits": risk,
             "guardian": guardian,
+            "governor": self.governor(),
             "account": account,
             "open_positions": len(positions),
             "equity": equity,
@@ -66,6 +69,39 @@ class RiskService:
             "magic": magic,
             "runner": self.runner.status(),
         }
+
+    def _governor_state_file(self) -> str:
+        cfg = self.config.raw()
+        risk = cfg.get("risk") or {}
+        value = risk.get("governor_state_file")
+        if value:
+            path = Path(str(value))
+            return str(path if path.is_absolute()
+                       else self.settings.root / path)
+        return str(self.settings.root / "state" / "governor_state.json")
+
+    def governor(self) -> dict:
+        try:
+            return governor_status.status(
+                self.config.raw(), state_file=self._governor_state_file())
+        except Exception as exc:                            # noqa: BLE001
+            return {"emergency": False, "locked_out": False,
+                    "error": str(exc)[:120]}
+
+    def governor_stop(self, reason: str = "operator halt") -> dict:
+        result = governor_status.request_stop(
+            reason, cfg=self.config.raw(),
+            state_file=self._governor_state_file())
+        self.store.audit("local", "risk.governor_stop", target="governor",
+                         detail=str(reason)[:200])
+        return {**result, "governor": self.governor()}
+
+    def governor_resume(self) -> dict:
+        result = governor_status.request_resume(
+            cfg=self.config.raw(), state_file=self._governor_state_file())
+        self.store.audit("local", "risk.governor_resume", target="governor",
+                         detail="resume requested")
+        return {**result, "governor": self.governor()}
 
     def _daily_pnl(self, account: dict, guardian: dict,
                    day: str) -> tuple[float | None, str | None]:

@@ -42,6 +42,7 @@ from agents import quant                                     # noqa: E402
 from agents.kronos_agent import forecast_signal              # noqa: E402
 from market import clock as market_clock                     # noqa: E402
 from market.data_engine import epoch_seconds, normalize_epoch  # noqa: E402
+from market.features import session_label                    # noqa: E402
 from research import manifest as repro                        # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -602,6 +603,9 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
                 if "spread" in full.columns else np.zeros(len(full)))
     spreads = np.maximum(recorded, float(spread_floor_points or 0.0)) * point
     atrs = full["atr"].to_numpy(dtype=float)
+    # causal volatility baseline: only closed bars up to the decision bar
+    atr_base = (full["atr"].rolling(200, min_periods=50).median()
+                .to_numpy(dtype=float))
     times = full["time"].astype(str).to_numpy()
     if end is None:
         end = len(full) - 6
@@ -720,9 +724,15 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
                 if vol > 0 and fill > 0:
                     risk_usd = (abs(_settle(symbol, fill, sl, side, vol, info))
                                 + vol * commission)
+                    base = (float(atr_base[i])
+                            if np.isfinite(atr_base[i]) else atr_val)
+                    atr_ratio = atr_val / base if base > 0 else 1.0
                     opened.append({"side": side, "volume": vol, "entry": fill,
                                    "entry_bar": i + 1,
                                    "entry_time": str(times[i + 1]),
+                                   "session": session_of(times[i + 1]),
+                                   "atr_ratio": round(atr_ratio, 4),
+                                   "regime": regime_of_ratio(atr_ratio),
                                    "sl": sl, "tp": tp,
                                    "atr": round(atr_val, 8),
                                    "risk_usd": round(risk_usd, 2),
@@ -839,6 +849,64 @@ def _streaks(trades: list[dict]) -> tuple[int, int]:
     return best_win, best_loss
 
 
+def session_of(stamp) -> str | None:
+    """UTC session label for a bar stamp (ISO text or unix seconds)."""
+    try:
+        if isinstance(stamp, (int, float, np.integer, np.floating)):
+            ts = pd.Timestamp(float(stamp), unit="s", tz="UTC")
+        else:
+            text = str(stamp).strip()
+            if text.replace(".", "", 1).isdigit():
+                ts = pd.Timestamp(float(text), unit="s", tz="UTC")
+            else:
+                ts = pd.Timestamp(text)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if ts is pd.NaT:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    else:
+        ts = ts.tz_convert("UTC")
+    return session_label(int(ts.hour))
+
+
+def regime_of_ratio(ratio: float | None) -> str:
+    """Volatility regime from ATR / its own rolling median (preregistered)."""
+    if ratio is None or not np.isfinite(ratio) or ratio <= 0:
+        return "normal_vol"
+    if ratio < 0.85:
+        return "low_vol"
+    if ratio >= 1.15:
+        return "high_vol"
+    return "normal_vol"
+
+
+def _group_block(trades: list[dict], key) -> dict:
+    """Per-cell performance, using the same fields as the side block."""
+    keys = (key,) if isinstance(key, str) else tuple(key)
+    groups: dict[str, list[dict]] = {}
+    for trade in trades:
+        if trade.get("pnl") is None:
+            continue
+        labels = [str(trade.get(k) or "unknown") for k in keys]
+        groups.setdefault("|".join(labels), []).append(trade)
+    out = {}
+    for name, rows in sorted(groups.items()):
+        pnls = [float(t["pnl"]) for t in rows]
+        rs = [float(t["r_multiple"]) for t in rows
+              if t.get("r_multiple") is not None]
+        wins = sum(1 for p in pnls if p > 0)
+        out[name] = {
+            "trades": len(rows),
+            "wins": wins,
+            "win_rate_pct": round(wins / len(pnls) * 100, 1) if pnls else 0.0,
+            "pnl": round(sum(pnls), 2),
+            "avg_r": round(float(np.mean(rs)), 3) if rs else None,
+        }
+    return out
+
+
 def _side_block(trades: list[dict], side: int) -> dict:
     rows = [t for t in trades
             if int(t.get("side") or 0) == side and t.get("pnl") is not None]
@@ -904,8 +972,11 @@ def metrics(trades: list[dict], curve: list[float], timeframe: str = "M15",
     avg_bars = (float(np.mean([t["bars_held"] for t in trades
                                if t.get("bars_held") is not None]))
                 if any(t.get("bars_held") is not None for t in trades) else 0.0)
+    replay_days = (len(curve) / bars_per_day(timeframe)) if len(curve) else 0.0
     return {
         "trades": len(trades),
+        "trades_per_day": (round(len(trades) / replay_days, 3)
+                           if replay_days else 0.0),
         "win_rate_pct": round(len(wins) / len(pnls) * 100, 1) if pnls else 0.0,
         "pnl": round(sum(pnls), 2),
         "gross_pnl": round(sum(gross), 2),
@@ -929,6 +1000,9 @@ def metrics(trades: list[dict], curve: list[float], timeframe: str = "M15",
         "timeframe": str(timeframe).upper(),
         "long": _side_block(trades, 1),
         "short": _side_block(trades, -1),
+        "by_session": _group_block(trades, "session"),
+        "by_regime": _group_block(trades, "regime"),
+        "by_session_regime": _group_block(trades, ("session", "regime")),
         "monthly": _monthly(trades),
     }
 

@@ -116,7 +116,7 @@ def validate_config(cfg: dict) -> dict:
     errors: list[str] = []
 
     # optional sections get empty defaults so downstream code can rely on them
-    for name in ("kronos", "news", "telegram", "ea"):
+    for name in ("kronos", "news", "telegram", "ea", "ai"):
         cfg.setdefault(name, {})
 
     mt5 = _section(cfg, "mt5", errors)
@@ -201,6 +201,16 @@ def validate_config(cfg: dict) -> dict:
     _number(errors, risk, "risk", "partial_close_pct", lo=1, hi=100, required=False)
     _number(errors, risk, "risk", "time_stop_minutes", lo=0, hi=100000, required=False)
     _boolean(errors, risk, "risk", "partial_close_enabled")
+    # V2 governor limits: optional, safe defaults live in the governor itself.
+    for key in ("max_gross_leverage", "max_entry_slippage_atr",
+                "min_stop_atr", "max_stop_atr", "min_rr",
+                "min_margin_level", "min_scale", "soft_loss_scale"):
+        _number(errors, risk, "risk", key, lo=0, hi=1000, required=False)
+    for key in ("max_daily_trades", "max_loss_streak", "soft_loss_streak"):
+        _integer(errors, risk, "risk", key, lo=0, hi=10000, required=False)
+    _number(errors, risk, "risk", "loss_streak_cooldown_hours", lo=0,
+            hi=336, required=False)
+    _string(errors, risk, "risk", "governor_state_file", required=False)
     hours = risk.get("trading_hours_utc")
     if not isinstance(hours, list) or len(hours) != 2 or not all(_num(h) for h in hours):
         errors.append("risk.trading_hours_utc: must be [start_hour, end_hour]")
@@ -260,6 +270,25 @@ def validate_config(cfg: dict) -> dict:
             _integer(errors, strategies, "strategies", "max_signals_per_bar",
                      lo=1, hi=20, required=False)
             _boolean(errors, strategies, "strategies", "allow_opposite_directions")
+            _boolean(errors, strategies, "strategies", "live_enabled")
+            _number(errors, strategies, "strategies", "cooldown_seconds",
+                    lo=0, hi=86400, required=False)
+            _string(errors, strategies, "strategies", "promotion_file",
+                    required=False)
+            live_engines = strategies.get("live_engines")
+            known_live = {"trend", "breakout", "smc", "momentum",
+                          "mean_reversion"}
+            if live_engines is not None:
+                if not isinstance(live_engines, list) or not all(
+                        isinstance(name, str) and name.strip()
+                        for name in live_engines):
+                    errors.append(
+                        "strategies.live_engines: must be a list of engine names")
+                else:
+                    for name in live_engines:
+                        if name not in known_live:
+                            errors.append(
+                                f"strategies.live_engines: unknown engine {name!r}")
             weights = strategies.get("weights")
             if weights is not None and not isinstance(weights, dict):
                 errors.append("strategies.weights: must be an object")
@@ -295,6 +324,14 @@ def validate_config(cfg: dict) -> dict:
                              lo=1, hi=100000, required=False)
                     _integer(errors, replay, "strategies.replay",
                              "max_open_positions", lo=1, hi=100, required=False)
+
+    ai = cfg.get("ai") or {}
+    _boolean(errors, ai, "ai", "enabled")
+    _boolean(errors, ai, "ai", "fail_closed")
+    _number(errors, ai, "ai", "threshold", lo=0, hi=1, required=False)
+    _number(errors, ai, "ai", "min_oos_auc", lo=0, hi=1, required=False)
+    _string(errors, ai, "ai", "model_path", required=False)
+    _string(errors, ai, "ai", "metadata_path", required=False)
 
     backtest = cfg.get("backtest")
     if backtest is not None:

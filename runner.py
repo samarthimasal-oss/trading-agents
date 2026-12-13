@@ -7,12 +7,24 @@ import json
 import logging
 import os
 import time
+from types import SimpleNamespace
+
+import pandas as pd
 
 from agents import quant
 from agents import kronos_agent
 from core import kronos_score
 from core import portfolio as portfolio_view
-from core.funded_preflight import require_funded_gate
+from core.ai_veto import AIVeto
+from core.funded_preflight import current_code_digest, require_funded_gate
+from core.risk_governor import RiskGovernor
+from core.strategy_pipeline import StrategyPipeline
+from core.trade_journal import TradeJournal
+from market.features import build_features
+from strategies.arbiter import StrategyArbiter
+from strategies.base import StrategyContext
+from strategies.promotion import approved_engines
+from strategies.registry import build_strategies
 from core.news_filter import NewsGuard
 from core.notifier import Notifier
 from core.reconciler import reconcile
@@ -78,6 +90,14 @@ class TradingAgentRunner:
         self.kronos_min_agreement = float(self.kronos_cfg.get("min_agreement", 0.6) or 0.6)
         self.htf_confluence = float(self.kronos_cfg.get("htf_confluence", 0.0) or 0.0)
 
+        # ---- V2 trade journal and governor (safe when the V2 path is off)
+        self.journal = TradeJournal(store)
+        self.governor = RiskGovernor(cfg)
+        self.ai_veto = AIVeto(cfg)
+        self.pipeline: StrategyPipeline | None = None
+        if bool((cfg.get("strategies") or {}).get("live_enabled", False)):
+            self._build_pipeline()
+
         self.symbol: str | None = None
         self._last_bar_time: float = 0.0
         self._last_reconcile: float = 0.0
@@ -86,6 +106,26 @@ class TradingAgentRunner:
         self._portfolio_checked: float = 0.0
 
     # ------------------------------------------------------------------ setup
+    def _build_pipeline(self) -> None:
+        """Build the opt-in V2 path; unvalidated engines remain disabled."""
+        digest = current_code_digest()
+        approved = approved_engines(
+            self.cfg,
+            (self.cfg.get("strategies") or {}).get("promotion_file"),
+            current_digest=digest)
+        self.pipeline = StrategyPipeline(
+            self.cfg, strategies=build_strategies(self.cfg),
+            arbiter=StrategyArbiter(self.cfg), risk=self.risk,
+            governor=self.governor, ai_veto=self.ai_veto,
+            approved=approved, current_digest=digest)
+        if approved:
+            log.warning("V2 LIVE PATH ENABLED for promoted engines: %s",
+                        ", ".join(sorted(approved)))
+        else:
+            log.warning("V2 live path enabled but no engine is promoted; "
+                        "all entries will be flat until a passing trial and "
+                        "an explicit strategies.live_engines entry exist")
+
     def symbols_list(self) -> list[str]:
         t = self.cfg["trading"]
         syms = list(t.get("symbols") or [t["symbol"]])
@@ -181,13 +221,109 @@ class TradingAgentRunner:
             log.exception("Unexpected error in cycle: %s", exc)
             return {"error": str(exc)}
 
+    def _poll_control_flags(self) -> None:
+        """Honor dashboard emergency controls written as flag files.
+
+        The governor object lives in this process, so the dashboard cannot
+        call it directly.  The flags are consumed exactly once and the
+        governor state itself is persisted, so a restart cannot clear a halt.
+        """
+        stop = os.path.join(os.path.dirname(self.governor.state_file) or ".",
+                            "emergency_stop.flg")
+        resume = os.path.join(os.path.dirname(self.governor.state_file) or ".",
+                              "emergency_resume.flg")
+        if os.path.exists(stop):
+            reason = "dashboard emergency stop"
+            try:
+                with open(stop, "r", encoding="utf-8") as fh:
+                    reason = (fh.read().strip() or reason)[:200]
+            except OSError:
+                pass
+            self.governor.emergency_stop(reason)
+            self.notify.trade("guard", f"EMERGENCY STOP: {reason}")
+            try:
+                os.remove(stop)
+            except OSError:
+                pass
+        if os.path.exists(resume):
+            self.governor.resume()
+            try:
+                os.remove(resume)
+            except OSError:
+                pass
+
+    def _governor_halt(self) -> str:
+        """Operator/streak halt reason, or an empty string when entries are open.
+
+        The legacy consensus path does not run the full governor, so it must
+        still honor the independent emergency/lockout state; exits are managed
+        earlier in the cycle and remain allowed.
+        """
+        status = self.governor.status()
+        if status.get("emergency"):
+            return ("governor emergency stop: "
+                    + str(status.get("emergency_reason") or "manual"))
+        if status.get("locked_out"):
+            until = float(status.get("lockout_until") or 0.0)
+            stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(until))
+            return f"governor lockout active until {stamp}"
+        return ""
+
+    def _journal_sync(self, positions) -> None:
+        """Mirror broker positions into the trade journal, exit facts included."""
+        try:
+            for position in positions:
+                price = float(_position_field(position, "price_current", 0.0) or 0.0)
+                if price > 0:
+                    self.journal.observe(position, price)
+            if not self.journal.open_trades():
+                return
+            closed_rows: list[dict] = []
+            result = self.journal.sync(positions)
+            closed_rows.extend(result.get("closed_rows") or [])
+            if result.get("unresolved"):
+                try:
+                    history = self.client.history_positions(
+                        days=14, magic=int(self.cfg["trading"]["magic"]))
+                except Exception:                    # noqa: BLE001
+                    history = []
+                if history:
+                    extra = self.journal.sync(positions, history)
+                    closed_rows.extend(extra.get("closed_rows") or [])
+            for row in closed_rows:
+                self.governor.note_result(
+                    row.get("net_pnl"), row.get("r_multiple"))
+        except Exception:                            # noqa: BLE001
+            log.warning("trade journal sync failed", exc_info=True)
+
+    def _journal_fill(self, plan, symbol: str, *, spread_points: float = 0.0,
+                      point: float = 0.0) -> None:
+        """Record the confirmed entry, matching the newest unjournaled ticket."""
+        try:
+            positions = self.executor.bot_positions(symbol)
+            known = {int(row.get("position_id") or 0)
+                     for row in self.journal.open_trades()}
+            for position in positions:
+                ticket = int(_position_field(position, "ticket", 0) or 0)
+                if ticket > 0 and ticket not in known:
+                    self.journal.record_entry(
+                        plan, position, spread_points=spread_points,
+                        point=point)
+                    return
+        except Exception:                            # noqa: BLE001
+            log.warning("trade journal entry failed", exc_info=True)
+
     def _cycle_inner(self) -> dict:
         t = self.cfg["trading"]
         a = self.cfg["agents"]
 
+        # ---- operator emergency controls (dashboard flag files)
+        self._poll_control_flags()
+
         # ---- guardian supervision (once per poll, account-wide)
         account = self.client.account()
         account.daily_pnl = self.client.daily_bot_profit(int(t["magic"]))
+        self._journal_sync(self.executor.bot_positions())
         allowed, reason, flatten = self.guardian.check()
         report = {"equity": round(account.equity, 2),
                   "daily_pnl": round(account.daily_pnl, 2)}
@@ -203,6 +339,10 @@ class TradingAgentRunner:
         except Exception:                            # noqa: BLE001
             log.warning("position reconciliation failed", exc_info=True)
         if flatten and not self.dry_run:
+            for position in self.executor.bot_positions():
+                self.journal.note_exit_reason(
+                    int(_position_field(position, "ticket", 0) or 0),
+                    "guardian flatten")
             n_flat = self.guardian.flatten(self.executor)
             report["flattened"] = n_flat
             self.notify.trade("guard", f"daily-loss guard: flattened {n_flat} positions ({reason})")
@@ -444,6 +584,8 @@ class TradingAgentRunner:
                                  pos.ticket, fdir, fmove_atr)
                     else:
                         try:
+                            self.journal.note_exit_reason(
+                                int(pos.ticket), "kronos exit")
                             self.executor.close_position(pos)
                             self.notify.trade(
                                 "close", f"{symbol} Kronos exit: ticket {pos.ticket} "
@@ -470,11 +612,31 @@ class TradingAgentRunner:
                     if self.dry_run:
                         log.info("DRY-RUN would close opposite #%s", pos.ticket)
                     else:
+                        self.journal.note_exit_reason(
+                            int(pos.ticket), "opposite consensus")
                         self.executor.close_position(pos)
                         self.notify.trade("close",
                                           f"{symbol} closed ticket {pos.ticket} "
                                           f"(opposite consensus)")
                         positions = self.executor.bot_positions()
+
+        # ---- V2 opt-in path: promoted engines -> arbiter -> AI veto -> governor
+        # The legacy consensus above still drives exits and the dashboard, but
+        # entries come from the promoted engines and the independent governor.
+        if self.pipeline is not None:
+            return self._v2_cycle(
+                symbol, ctx, bars, account,
+                self.executor.bot_positions(), quote, atr_now, bar_ts,
+                report, consensus)
+
+        halt = self._governor_halt()
+        if halt:
+            report["action"] = "blocked"
+            report["why"] = halt
+            self._record(symbol, "blocked", None, consensus, halt, False)
+            self._eval(symbol, "governor", "reject", reason=halt,
+                       bar_time=bar_ts)
+            return report
 
         if consensus.direction == 0:
             report["action"] = "flat"
@@ -529,6 +691,9 @@ class TradingAgentRunner:
                 last = getattr(self.executor, "last_order", {}) or {}
                 if executed:
                     self.risk.note_entry(symbol)
+                    self._journal_fill(plan, symbol,
+                                       spread_points=quote.spread_points,
+                                       point=ctx.point)
                     self._eval(
                         symbol, "execution", "filled", direction=plan.direction,
                         confidence=consensus.confidence, bar_time=bar_ts,
@@ -545,6 +710,139 @@ class TradingAgentRunner:
             report["why"] = plan.reason or "zero volume after risk review"
         report["plan"] = {"volume": plan.volume, "sl": plan.sl, "tp": plan.tp}
         self._record(symbol, plan.action, plan, consensus,
+                     plan.reason or "generated", executed)
+        return report
+
+    # ---------------------------------------------------------------- V2 path
+    def _strategy_frame(self, bars) -> "pd.DataFrame":
+        """Causal feature frame for the modular engines (closed bars only)."""
+        rows = [b.__dict__ if hasattr(b, "__dict__") else dict(b) for b in bars]
+        raw = pd.DataFrame(rows)
+        if raw.empty:
+            raise ValueError("no bars")
+        raw = raw.dropna(subset=["open", "high", "low", "close"])
+        if len(raw) < 2:
+            raise ValueError("not enough closed bars")
+        # keep the original unix-second timestamps: build_features requires
+        # them and a datetime round-trip is unit-dependent across pandas builds
+        raw = raw.iloc[:-1].reset_index(drop=True)
+        return build_features(
+            raw, (self.cfg.get("market") or {}).get("features"))
+
+    def _v2_cycle(self, symbol: str, ctx, bars, account, positions, quote,
+                  atr_now: float, bar_ts: float, report: dict,
+                  consensus) -> dict:
+        """One transparent V2 entry decision; exits remain with the executor."""
+        news_blocked, news_why = self.news.impacted(symbol)
+        if news_blocked:
+            report["action"] = "blocked"
+            report["why"] = news_why
+            self._record(symbol, "blocked", None, consensus, news_why, False)
+            self._eval(symbol, "v2", "reject", reason=news_why, bar_time=bar_ts)
+            return report
+
+        gate = self.risk.pre_trade_gate(ctx, account, positions)
+        if not gate.ok:
+            report["action"] = "blocked"
+            report["why"] = gate.reason
+            self._record(symbol, "blocked", None, consensus, gate.reason, False)
+            self._eval(symbol, "v2", "reject", reason=gate.reason,
+                       bar_time=bar_ts)
+            return report
+
+        try:
+            info = MT5Client.symbol_settings(self.client.prepare(symbol))
+            frame = self._strategy_frame(bars)
+            strategy_ctx = StrategyContext(
+                symbol=symbol,
+                timeframe=str(self.cfg["trading"]["timeframe"]),
+                frame=frame,
+                point=float(info.get("point") or ctx.point),
+                digits=int(info.get("digits") or ctx.digits),
+                spread_points=float(quote.spread_points or 0.0),
+                config=self.cfg)
+        except Exception as exc:                     # noqa: BLE001
+            report["action"] = "blocked"
+            report["why"] = f"V2 feature build failed: {exc}"
+            self._record(symbol, "blocked", None, consensus, report["why"],
+                         False)
+            self._eval(symbol, "v2", "reject", reason=report["why"],
+                       bar_time=bar_ts)
+            return report
+
+        open_setups = {
+            str(row.get("setup_id")) for row in self.journal.open_trades()
+            if str(row.get("symbol") or "").upper() == symbol.upper()
+            and row.get("setup_id")}
+        view = SimpleNamespace(
+            bid=ctx.bid, ask=ctx.ask,
+            spread_points=float(quote.spread_points or 0.0))
+        decision = self.pipeline.decide(
+            strategy_ctx, account=account, positions=positions, quote=view,
+            atr=atr_now, info=info, open_setup_ids=open_setups, now=bar_ts)
+        report["v2"] = decision.as_dict()
+        if decision.action != "trade" or decision.plan is None:
+            report["action"] = "flat"
+            report["why"] = ("; ".join(decision.reasons[-3:])
+                             or "V2: no trade")
+            self._record(symbol, "none", None, consensus, report["why"],
+                         False)
+            self._eval(symbol, "v2", "reject", reason=report["why"],
+                       bar_time=bar_ts)
+            return report
+
+        plan = decision.plan
+        confidence = (decision.signal.confidence
+                      if decision.signal is not None else 0.0)
+        record_view = SimpleNamespace(
+            direction=plan.direction,
+            strength=confidence * plan.direction,
+            confidence=confidence)
+        tradeable = plan.action in ("buy", "sell") and plan.volume > 0
+        if not tradeable:
+            report["action"] = "skipped (zero volume)"
+            report["why"] = plan.reason or "V2 size is zero"
+            self._record(symbol, "none", plan, record_view, report["why"],
+                         False)
+            self._eval(symbol, "v2", "reject", reason=report["why"],
+                       bar_time=bar_ts)
+            return report
+
+        self._eval(symbol, "v2", "pass", direction=plan.direction,
+                   confidence=confidence, bar_time=bar_ts,
+                   detail=f"volume={plan.volume:g} sl={plan.sl} tp={plan.tp}")
+        if self.dry_run:
+            log.info("DRY-RUN V2 plan: %s", plan.summary())
+            report["action"] = f"dry-run {plan.action}"
+            report["plan"] = {"volume": plan.volume, "sl": plan.sl,
+                              "tp": plan.tp}
+            self._eval(symbol, "execution", "skip", reason="dry run",
+                       direction=plan.direction, confidence=confidence,
+                       bar_time=bar_ts, detail=plan.summary())
+            self._record(symbol, plan.action, plan, record_view,
+                         "V2 dry run", False)
+            return report
+
+        executed = self.executor.place(plan)
+        last = getattr(self.executor, "last_order", {}) or {}
+        report["action"] = plan.action if executed else "order-failed"
+        if executed:
+            self.risk.note_entry(symbol)
+            if decision.signal is not None:
+                self.pipeline.note_entry(decision.signal, bar_ts)
+            self._journal_fill(plan, symbol,
+                               spread_points=quote.spread_points,
+                               point=ctx.point)
+            self._eval(symbol, "execution", "filled", direction=plan.direction,
+                       confidence=confidence, bar_time=bar_ts,
+                       detail=str(last.get("detail") or plan.summary()))
+        else:
+            self._eval(symbol, "execution", "reject",
+                       reason=str(last.get("detail") or "order failed"),
+                       direction=plan.direction, confidence=confidence,
+                       bar_time=bar_ts, detail=str(last.get("kind") or ""))
+        report["plan"] = {"volume": plan.volume, "sl": plan.sl, "tp": plan.tp}
+        self._record(symbol, plan.action, plan, record_view,
                      plan.reason or "generated", executed)
         return report
 
@@ -703,12 +1001,20 @@ class TradingAgentRunner:
                     "forecasts": rep.get("forecasts") or {},
                     "htf": (rep.get("consensus") or {}).get("htf"),
                     "news": rep.get("news") or "",
+                    "v2": rep.get("v2"),
                 }
             payload = {"ts": time.time(),
                        "mode": "dry-run" if self.dry_run else "LIVE",
                        "symbols": board,
                        "equity": report.get("equity"),
                        "daily_pnl": report.get("daily_pnl"),
+                       "governor": self.governor.status(),
+                       "ai": self.ai_veto.status(),
+                       "v2": {
+                           "enabled": self.pipeline is not None,
+                           "approved": sorted(self.pipeline.approved)
+                           if self.pipeline is not None else [],
+                       },
                        "portfolio": report.get("portfolio")
                        or self._portfolio_summary}
             tmp = os.path.join("state", "live.json.tmp")

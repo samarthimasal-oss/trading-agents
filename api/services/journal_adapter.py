@@ -85,6 +85,49 @@ class JournalAdapter:
             "SELECT * FROM (SELECT * FROM equity_log ORDER BY ts DESC LIMIT ?) "
             "ORDER BY ts ASC", (limit,))
 
+    # ------------------------------------------------------------ trade journal
+    def trades(self, limit: int = 100, status: str | None = None) -> list[dict]:
+        limit = max(1, min(int(limit), 1000))
+        params: list[Any] = []
+        where = ""
+        if status:
+            where = "WHERE status = ?"
+            params.append(str(status))
+        params.append(limit)
+        return self._query(
+            f"SELECT * FROM trades {where} "
+            "ORDER BY COALESCE(exit_ts, entry_ts) DESC, id DESC LIMIT ?",
+            tuple(params))
+
+    def open_trades(self) -> list[dict]:
+        return self._query(
+            "SELECT * FROM trades WHERE status='open' ORDER BY entry_ts")
+
+    def trade_stats(self) -> dict:
+        rows = self._query(
+            "SELECT COUNT(*) AS total, "
+            "COALESCE(SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END),0) AS closed, "
+            "COALESCE(SUM(CASE WHEN status='open' THEN 1 ELSE 0 END),0) AS open, "
+            "COALESCE(SUM(CASE WHEN status='closed' AND net_pnl > 0 THEN 1 ELSE 0 END),0) AS wins, "
+            "COALESCE(SUM(CASE WHEN status='closed' AND net_pnl < 0 THEN 1 ELSE 0 END),0) AS losses, "
+            "AVG(CASE WHEN status='closed' THEN r_multiple END) AS expectancy_r, "
+            "COALESCE(SUM(CASE WHEN status='closed' THEN net_pnl ELSE 0 END),0) AS net_pnl "
+            "FROM trades")
+        row = rows[0] if rows else {}
+        closed = int(row.get("closed") or 0)
+        wins = int(row.get("wins") or 0)
+        return {
+            "available": self.available,
+            "total": int(row.get("total") or 0),
+            "open": int(row.get("open") or 0),
+            "closed": closed,
+            "wins": wins,
+            "losses": int(row.get("losses") or 0),
+            "win_rate": round(100.0 * wins / closed, 2) if closed else 0.0,
+            "expectancy_r": round(float(row.get("expectancy_r") or 0.0), 4),
+            "net_pnl": round(float(row.get("net_pnl") or 0.0), 2),
+        }
+
     def guardian(self) -> dict:
         rows = self._query(
             "SELECT day, day_start_equity, halted_day, halt_reason, halted_at, "

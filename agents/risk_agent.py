@@ -178,6 +178,58 @@ class RiskAgent:
                 note += ("; " if note else "") + f"margin cap {volume:.3f}"
         return volume, note
 
+    def risk_amount(self, symbol: str, side: int, volume: float,
+                    entry: float, sl: float,
+                    info: dict | None = None) -> float:
+        """Account-currency loss at the stop for ``volume`` lots.
+
+        Uses the broker's own profit calculator when available, then falls
+        back to tick value.  Commission is added because the governor must
+        budget the all-in cost, not only the price distance.
+        """
+        try:
+            volume = float(volume)
+            entry = float(entry)
+            sl = float(sl)
+        except (TypeError, ValueError):
+            return 0.0
+        if volume <= 0 or entry <= 0 or sl <= 0:
+            return 0.0
+        loss: float | None = None
+        calc = getattr(self.client, "profit_if_closed", None)
+        if callable(calc):
+            try:
+                value = calc(symbol, "buy" if side > 0 else "sell",
+                             1.0, entry, sl)
+                if value is not None and math.isfinite(float(value)) \
+                        and float(value) < 0:
+                    loss = abs(float(value))
+            except Exception:                        # noqa: BLE001
+                loss = None
+        if loss is None:
+            if info is None:
+                try:
+                    info = MT5Client.symbol_settings(self.client.prepare(symbol))
+                except Exception:                    # noqa: BLE001
+                    info = None
+            if not info:
+                return 0.0
+            tick_size = float(info.get("trade_tick_size") or info.get("point")
+                              or 0.0)
+            tick_value = float(info.get("trade_tick_value") or 0.0)
+            if tick_size <= 0 or tick_value <= 0:
+                return 0.0
+            loss = abs(entry - sl) / tick_size * tick_value
+        per_lot = loss * volume
+        commission = float((self.cfg.get("risk") or {}).get(
+            "commission_per_lot_round_turn") or 0.0)
+        return per_lot + commission * volume
+
+    @staticmethod
+    def round_volume(volume: float, info: dict) -> float:
+        """Public wrapper for broker-step rounding (always floor)."""
+        return RiskAgent._round_volume(volume, info)
+
     @staticmethod
     def _round_volume(volume: float, info: dict) -> float:
         """Round DOWN to the broker step; 0 means 'not tradeable'."""
