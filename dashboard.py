@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import os
 import subprocess
 import sys
@@ -28,6 +29,7 @@ from flask import Flask, Response, jsonify, request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from core.state_store import StateStore          # noqa: E402
+from core.quotes import assess_quote, spread_limit_for             # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.path.join(ROOT, "config.json")
@@ -60,7 +62,10 @@ STRATEGY_INFO = {
 
 def load_cfg() -> dict:
     with open(CFG_PATH, "r", encoding="utf-8") as fh:
-        return json.load(fh)
+        cfg = json.load(fh)
+    # Display the *effective* funded caps even before the runner starts.
+    from core.risk_profile import apply_profile
+    return apply_profile(cfg)
 
 
 def get_client():
@@ -83,16 +88,30 @@ def get_account_snapshot() -> dict:
         cfg = load_cfg()
         magic = int(cfg["trading"]["magic"])
         poss = c.positions(magic=magic)
+        quotes = {}
+        for sym in cfg["trading"].get("symbols") or [cfg["trading"]["symbol"]]:
+            try:
+                resolved = c.resolve_symbol(sym)
+                info = c.prepare(resolved)
+                t = c.tick(resolved)
+                q = assess_quote(t.bid, t.ask, info.point,
+                                 max_spread_points=spread_limit_for(sym, cfg["risk"]))
+                quotes[sym] = {"resolved": resolved, "bid": t.bid, "ask": t.ask,
+                               **q.as_dict()}
+            except Exception as exc:              # one bad symbol must not blank the page
+                quotes[sym] = {"valid": False, "reason": str(exc)[:80]}
         return {
             "connected": True,
             "login": acc.login,
             "currency": acc.currency,
+            "trade_mode": acc.trade_mode,
             "balance": round(acc.balance, 2),
             "equity": round(acc.equity, 2),
             "free_margin": round(acc.free_margin, 2),
             "margin_level": round(acc.margin_level, 0),
             "floating": round(acc.profit, 2),
             "daily_pnl": round(c.daily_bot_profit(magic), 2),
+            "quotes": quotes,
             "positions": [
                 {"ticket": p.ticket,
                  "dir": "BUY" if p.type == 0 else "SELL",
@@ -165,6 +184,30 @@ def journal_snapshot() -> dict:
         store.close()
 
 
+def funded_status_snapshot(cfg: dict, mt5_state: dict) -> dict:
+    """Read-only funded buffers + gate for the dashboard (never trades)."""
+    from core.funded_status import build_status
+
+    if not (mt5_state or {}).get("connected"):
+        return {"funded": False, "verdict": "OFFLINE", "blockers": []}
+    store = StateStore(cfg["logging"]["db_file"])
+    try:
+        login = int((mt5_state or {}).get("login") or 0)
+        guardian = store.guardian_state()
+        day_start = None
+        if guardian and guardian.get("login") in (None, 0, login):
+            day_start = guardian.get("day_start_equity")
+        peak = store.peak_equity(login) if login else None
+        return build_status(cfg, mt5_state, day_start_equity=day_start,
+                            peak_equity=peak)
+    except Exception as exc:                          # noqa: BLE001
+        log.warning("funded status unavailable: %s", exc)
+        return {"funded": False, "verdict": "UNAVAILABLE",
+                "blockers": [str(exc)[:120]]}
+    finally:
+        store.close()
+
+
 def live_board() -> dict:
     """The runner's compact signal board (state/live.json)."""
     try:
@@ -174,6 +217,44 @@ def live_board() -> dict:
         return data
     except Exception:
         return {}
+
+
+def governor_state_file(cfg: dict | None = None) -> str:
+    """One state-file path for reads and flag writes, anchored at the repo."""
+    cfg = cfg or load_cfg()
+    risk = cfg.get("risk") or {}
+    value = str(risk.get("governor_state_file") or "").strip()
+    if not value:
+        return os.path.join(ROOT, "state", "governor_state.json")
+    return value if os.path.isabs(value) else os.path.join(ROOT, value)
+
+
+def governor_snapshot() -> dict:
+    """Persisted governor state + configured limits, for display only."""
+    from core.governor_status import status
+
+    cfg = load_cfg()
+    try:
+        return status(cfg, state_file=governor_state_file(cfg))
+    except Exception as exc:                          # noqa: BLE001
+        log.warning("governor status unavailable: %s", exc)
+        return {"emergency": False, "locked_out": False,
+                "error": str(exc)[:120]}
+
+
+def trade_journal_snapshot() -> dict:
+    """Trade-level journal: open rows, recent closed rows and aggregate stats."""
+    cfg = load_cfg()
+    store = StateStore(cfg["logging"]["db_file"])
+    try:
+        return {"stats": store.trade_stats(),
+                "open": store.open_trades(),
+                "recent": store.trade_history(limit=25)}
+    except Exception as exc:                          # noqa: BLE001
+        log.warning("trade journal snapshot unavailable: %s", exc)
+        return {"stats": {}, "open": [], "recent": [], "error": str(exc)[:120]}
+    finally:
+        store.close()
 
 
 def kronos_score_summary() -> dict:
@@ -296,10 +377,22 @@ def trade_plans(mt5_state: dict, live: dict) -> list[dict]:
             sl = entry - stop if row["dir"] > 0 else entry + stop
             tp = entry + tp_dist if row["dir"] > 0 else entry - tp_dist
 
-            # position size — same maths as RiskAgent.size_position
-            ticks = stop / s["trade_tick_size"]
-            loss_per_lot = ticks * s["trade_tick_value"]
-            vol = (risk_usd / loss_per_lot) if loss_per_lot > 0 else s["volume_min"]
+            # position size — same rules as RiskAgent: broker profit math,
+            # floor to the step, reject when the minimum lot is over budget
+            loss_per_lot = None
+            calc = getattr(c, "profit_if_closed", None)
+            if callable(calc):
+                try:
+                    pnl = calc(sym, "buy" if row["dir"] > 0 else "sell",
+                               1.0, entry, sl)
+                except Exception:                    # noqa: BLE001
+                    pnl = None
+                if pnl is not None and float(pnl) < 0:
+                    loss_per_lot = abs(float(pnl))
+            if not loss_per_lot:
+                ticks = stop / s["trade_tick_size"]
+                loss_per_lot = ticks * s["trade_tick_value"]
+            vol = (risk_usd / loss_per_lot) if loss_per_lot > 0 else 0.0
             if lev_cap > 0 and equity > 0:
                 cs = float(s.get("trade_contract_size") or 0.0)
                 sym_u = sym.upper()
@@ -312,9 +405,9 @@ def trade_plans(mt5_state: dict, live: dict) -> list[dict]:
                 if notional > 0:
                     vol = min(vol, equity * lev_cap / notional)
             step = s["volume_step"] or 0.01
-            vol = int(vol / step) * step
-            vol = max(s["volume_min"], min(s["volume_max"], vol))
-            vol = round(vol, 3)
+            vol = math.floor(vol / step + 1e-9) * step
+            vol = min(vol, s["volume_max"])
+            vol = round(vol, 3) if vol >= s["volume_min"] - 1e-9 else 0.0
 
             spread = float(quote_spread or 0.0)
             if not (0 <= spread <= 1000):
@@ -469,6 +562,9 @@ def api_snapshot() -> Response:
         "trading_cfg": {
             "symbols": cfg["trading"].get("symbols") or [cfg["trading"]["symbol"]],
             "timeframe": cfg["trading"]["timeframe"],
+            "profile": (cfg["risk"].get("profile") or "standard"),
+            "funded": (str(cfg["risk"].get("profile") or "standard").lower()
+                       == "funded"),
             "risk_pct": cfg["risk"]["risk_percent_per_trade"],
             "daily_loss_limit": cfg["risk"]["max_daily_loss_percent"],
             "dead_ratio": float(cfg["risk"].get("dead_market_atr_ratio", 0.62)),
@@ -484,6 +580,9 @@ def api_snapshot() -> Response:
         },
         "strategies": strategies_list(),
         "live": live,
+        "funded": funded_status_snapshot(cfg, mt5_state),
+        "governor": governor_snapshot(),
+        "trade_journal": trade_journal_snapshot(),
         "plan": trade_plans(mt5_state, live),
         "kronos_score": kronos_score_summary(),
         **js,
@@ -574,6 +673,36 @@ def api_reset() -> Response:
     os.makedirs(os.path.join(ROOT, "state"), exist_ok=True)
     open(os.path.join(ROOT, "state", "reset_guardian.flg"), "w").close()
     return jsonify({"ok": True})
+
+
+@app.get("/api/governor")
+def api_governor() -> Response:
+    return jsonify(governor_snapshot())
+
+
+@app.get("/api/trades")
+def api_trades() -> Response:
+    return jsonify(trade_journal_snapshot())
+
+
+@app.post("/api/emergency_stop")
+def api_emergency_stop() -> Response:
+    from core.governor_status import request_stop
+
+    body = request.get_json(silent=True) or {}
+    reason = str(body.get("reason") or "dashboard emergency stop")[:200]
+    cfg = load_cfg()
+    return jsonify(request_stop(reason, cfg=cfg,
+                                state_file=governor_state_file(cfg)))
+
+
+@app.post("/api/emergency_resume")
+def api_emergency_resume() -> Response:
+    from core.governor_status import request_resume
+
+    cfg = load_cfg()
+    return jsonify(request_resume(cfg=cfg,
+                                  state_file=governor_state_file(cfg)))
 
 
 # --------------------------------------------------------------- front end
@@ -875,15 +1004,18 @@ PAGE = r"""<!doctype html>
  <span id="mode" class="badge b-stop">STOPPED</span>
  <span class="hstat"><span class="dot off" id="mt5dot"></span><b id="mt5label">connecting&#8230;</b></span>
  <span class="pill" id="cfgline"></span>
+ <span class="pill" id="fundpill" style="display:none"></span>
  <span class="grow"></span>
  <span class="pill" id="autosync">&#8635; &hellip;</span>
  <span class="pill" id="clock">&ndash;:&ndash;&ndash;</span>
  <button class="mini" onclick="resetGuardian()">&#8635; guardian</button>
+ <button class="warn" onclick="emergencyStop()" title="Block every new entry via the independent risk governor">&#9940; HALT</button>
+ <button class="mini" onclick="emergencyResume()" title="Clear a governor emergency stop / lockout">&#8635; resume</button>
  <button class="go" onclick="startRunner('dry')">&#9654; DRY</button>
  <button onclick="startRunner('live')">&#9654; LIVE</button>
  <button class="warn" onclick="stopRunner()">&#9632; STOP</button>
 </header>
-<div id="haltbanner" class="banner">GUARDIAN LOCKOUT &#8212; trading halted (risk limit hit). Reset guardian above.</div>
+<div id="haltbanner" class="banner">RISK GOVERNOR HALT &#8212; new entries are blocked until the governor is resumed.</div>
 
 <div class="wrap">
  <div class="card ticker">
@@ -992,6 +1124,12 @@ PAGE = r"""<!doctype html>
        <div class="tablewrap"><table id="pos"><thead><tr>
          <th>ID</th><th>Side</th><th>Symbol</th><th>Volume</th><th>Entry</th>
          <th>SL</th><th>TP</th><th>P/L</th></tr></thead><tbody></tbody></table></div></div>
+     <div class="card"><h3>Trade journal <span class="updated" id="tjstat"></span></h3>
+       <div class="tablewrap"><table id="trades"><thead><tr>
+         <th>Status</th><th>Symbol</th><th>Side</th><th>Vol</th><th>Entry</th>
+         <th>Exit</th><th>R</th><th>P/L</th><th>Strategy</th><th>Reason</th>
+       </tr></thead><tbody></tbody></table></div>
+       <div class="dim2" id="tjstats" style="font-size:11px;margin-top:6px">&#8212;</div></div>
      <div class="card"><h3>Decision journal <span class="updated" id="jstat"></span></h3>
        <div class="tablewrap"><table id="dec"><thead><tr><th>Time</th><th>Symbol</th><th>Action</th>
           <th>Dir</th><th>Vol</th><th>Strength</th><th>Conf</th><th>Exec</th><th>Reason</th>
@@ -1013,6 +1151,8 @@ const spreadTxt = v => v==null||isNaN(v)||Math.abs(v)>1000 ? DASH : (+v).toFixed
 const cls = v => v>=0 ? 'pos':'neg';
 const sign = v => v==null||isNaN(v) ? DASH : (v>0?'+':'')+(+v).toFixed(2);
 const pct = v => v==null||isNaN(v) ? DASH : (v>0?'+':'')+(+v).toFixed(2)+'%';
+const esc = v => String(v==null?'':v).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let chartData=null, chartSymbol='', chartTF='M15', chartLoading=false, KRONOS_TFS=['M15'];
 window.DEAD_RATIO = 0.62;
 
@@ -1212,7 +1352,13 @@ function renderGuards(s){
     b.className='fillb'+(pc>85?' hot':pc>50?' warn':'');};
   set('gday',used); $('gdaytxt').textContent=used.toFixed(0)+'% of -'+limitPct+'%';
   set('gdd',dd/ddLimit*100); $('gddtxt').textContent=dd.toFixed(2)+'% / '+ddLimit+'%';
-  $('gpeaks').textContent='peak '+fmt(peak)+' \u00B7 day guard -'+limitPct+'% \u00B7 max dd -'+ddLimit+'%';
+  const g=s.governor||{}, gl=g.limits||{};
+  const gtxt=gl.max_loss_streak!=null
+    ?(' \u00B7 governor '+(g.emergency?'HALT':g.locked_out?'LOCKED':'armed')+
+      ' \u00B7 streak '+g.loss_streak+'/'+gl.max_loss_streak+
+      ' \u00B7 trades '+g.trades_today+'/'+gl.max_daily_trades)
+    :'';
+  $('gpeaks').textContent='peak '+fmt(peak)+' \u00B7 day guard -'+limitPct+'% \u00B7 max dd -'+ddLimit+'%'+gtxt;
 }
 
 // ---------- trade plan ----------
@@ -1294,6 +1440,45 @@ function renderKronos(s){
   }else{
     $('ksnote').textContent='Every forecast is graded against the next closed bar. A coin-flip model scores 50% here \u2014 the scorecard tells you whether Kronos is earning its vote.';
   }
+  const cal=k.calibration||{};
+  if(cal.n&&cal.brier!=null){
+    $('ksnote').innerHTML+=' Ensemble calibration: Brier <b>'+(+cal.brier).toFixed(3)+
+      '</b>, ECE <b>'+(+cal.ece).toFixed(3)+'</b> over '+cal.n+
+      ' calls (lower is better).';
+  }
+}
+
+function renderTradeJournal(j){
+  const tb=$('trades') ? $('trades').tBodies[0] : null; if(!tb) return;
+  const s=(j&&j.stats)||{}, open=(j&&j.open)||[], recent=(j&&j.recent)||[];
+  const rows=open.concat(recent.filter(r=>r.status==='closed')).slice(0,24);
+  tb.innerHTML='';
+  if(!rows.length){
+    tb.insertAdjacentHTML('beforeend','<tr><td colspan=10 class="dim2">no journaled trades yet</td></tr>');
+  }
+  rows.forEach(r=>{
+    const isOpen=r.status==='open';
+    const when=isOpen?'open':(r.exit_ts?new Date(r.exit_ts*1000).toLocaleString():DASH);
+    const rtxt=r.r_multiple==null?DASH:sign(r.r_multiple)+'R';
+    const ptxt=r.net_pnl==null?DASH:sign(r.net_pnl);
+    tb.insertAdjacentHTML('beforeend',
+      `<tr><td class="dim2">${esc(when)}</td><td>${esc(r.symbol)}</td>`+
+      `<td class="${r.side==='buy'?'pos':'neg'}">${esc((r.side||'').toUpperCase())}</td>`+
+      `<td>${fmt(r.volume)}</td><td>${px(r.entry_price)}</td>`+
+      `<td>${r.exit_price==null?DASH:px(r.exit_price)}</td>`+
+      `<td class="${r.r_multiple==null?'dim2':cls(r.r_multiple)}">${rtxt}</td>`+
+      `<td class="${r.net_pnl==null?'dim2':cls(r.net_pnl)}">${ptxt}</td>`+
+      `<td>${esc(r.strategy||'legacy')}</td>`+
+      `<td class="dim2">${esc(r.exit_reason||r.ai_verdict||'')}</td></tr>`);
+  });
+  const closed=+s.closed||0, wins=+s.wins||0;
+  $('tjstat').textContent = closed?`${closed} closed`:'';
+  $('tjstats').textContent =
+    `closed ${closed} \u00B7 win ${closed?((wins/closed)*100).toFixed(1):'0.0'}%`+
+    ` \u00B7 expectancy ${s.expectancy_r==null?DASH:(+s.expectancy_r).toFixed(2)}R`+
+    ` \u00B7 net ${s.net_pnl==null?DASH:sign(s.net_pnl)}`+
+    ` \u00B7 MFE ${s.avg_mfe_r==null?DASH:(+s.avg_mfe_r).toFixed(2)}R`+
+    ` \u00B7 MAE ${s.avg_mae_r==null?DASH:(+s.avg_mae_r).toFixed(2)}R`;
 }
 
 async function snap(){
@@ -1320,12 +1505,25 @@ async function snap(){
   $('freemargin').textContent=on?fmt(m.free_margin):DASH;
   $('mlsub').textContent=on?('margin level '+m.margin_level+'%'):'';
   const lots=on?(m.positions.reduce((a,p)=>a+(+p.volume||0),0)):0;
-  $('flush').textContent=on?(m.positions.length+' pos \u00B7 '+lots.toFixed(2)+' lots'):'';
+  const pf=(s.live||{}).portfolio||{};
+  const heat=pf.heat_pct==null?null:(+pf.heat_pct).toFixed(2)+'%';
+  const corr=(pf.correlation&&pf.correlation.max_pair)?pf.correlation.max_pair.correlation:null;
+  $('flush').textContent=on?(m.positions.length+' pos \u00B7 '+lots.toFixed(2)+' lots'+
+    (heat?' \u00B7 heat '+heat:'')+(corr!=null?' \u00B7 \u03C1 '+corr:'')):'';
   $('counts').textContent=s.stats.decisions+' / '+s.stats.filled_orders;
-  $('jstat').textContent=s.stats.decisions+' logged, '+s.stats.filled_orders+' filled';
+  $('jstat').textContent=s.stats.decisions+' logged, '+s.stats.filled_orders+' filled'+
+    (s.stats.p90_slippage_points!=null?' \u00B7 slip p90 '+s.stats.p90_slippage_points+' pts':'')+
+    (s.stats.avg_latency_ms!=null?' \u00B7 '+Math.round(s.stats.avg_latency_ms)+' ms':'');
   drawEquity(s.equity);
   const t=s.trading_cfg;
-  $('cfgline').textContent=(t.symbols||[]).join(' \u00B7 ')+' '+t.timeframe+' \u00B7 risk '+t.risk_pct+'%';
+  $('cfgline').textContent=(t.symbols||[]).join(' \u00B7 ')+' '+t.timeframe+' \u00B7 risk '+t.risk_pct+'%'+(t.funded?' \u00B7 FUNDED':'');
+  const f=s.funded||{}, fp=$('fundpill');
+  if(f.funded){
+    fp.style.display='inline-block';
+    fp.textContent='FUNDED '+f.verdict+' \u00B7 day $'+fmt(f.daily_remaining,0)+' \u00B7 DD $'+fmt(f.drawdown_remaining,0);
+    fp.style.color=f.verdict=='READY'?'#86efac':'#fca5a5';
+    fp.title=(f.blockers||[]).join('\n');
+  } else { fp.style.display='none'; fp.title=''; }
   $('eqmeta').textContent=((s.equity||[]).length)+' pts \u00B7 '+t.timeframe;
 
   const sel=$('symsel'), names=t.symbols||[];
@@ -1348,6 +1546,10 @@ async function snap(){
     const dir=d?(d.dir>0?'<span class="arrow pos">\u25B2 LONG</span>':d.dir<0?'<span class="arrow neg">\u25BC SHORT</span>':'\u00B7 flat'):DASH;
     const regime=d&&d.regime!=null?`<span class="regime ${d.regime>window.DEAD_RATIO?'ok':'dead'}">${d.regime}</span>`:DASH;
     const act=d?(d.action||d.why||''):'';
+    const v2=d&&d.v2?d.v2:null;
+    const aiChip=v2&&v2.ai
+      ?`<span class="chip" title="${(v2.ai.reason||'').replace(/"/g,'')}">AI ${v2.ai.allowed?'ALLOW':'VETO'}${v2.ai.probability!=null?' p='+(+v2.ai.probability).toFixed(2):''}</span>`
+      :'';
     const htf=d&&d.htf?` <span class="chip ens" title="H1/H4 confluence ${d.htf.applied>0?'+':''}${d.htf.applied}">\u26A1 ${d.htf.votes}v</span>`:'';
     const news=d&&d.news?`<span class="chip news" title="${d.news.replace(/"/g,'')}">\uD83D\uDCF0 ${d.news.slice(0,40)}\u2026</span>`:'';
     tb.insertAdjacentHTML('beforeend',
@@ -1356,7 +1558,7 @@ async function snap(){
        <td>${regime}</td><td>${d?chips(d.agents):DASH}</td>
        <td>${d?outlook(d):DASH}${d&&d.kronos_summary?'<div class="dim2" style="font-size:10px;max-width:240px;white-space:normal;line-height:1.35;margin-top:3px">'+(d.kronos_summary||'').slice(0,96)+'</div>':''}</td>
        <td>${dir}${d&&d.strength!=null?' <small class="dim2">'+d.strength+'</small>':''}${htf}</td>
-       <td class="dim2">${act}${news?'<br>'+news:''}</td></tr>`);
+       <td class="dim2">${act}${aiChip?'<br>'+aiChip:''}${news?'<br>'+news:''}</td></tr>`);
   }
 
   const t2=$('pos').tBodies[0]; t2.innerHTML='';
@@ -1377,8 +1579,21 @@ async function snap(){
 
   renderPlans(s); renderKronos(s);
   renderTicker(s); renderFunnel(s.funnel); renderGuards(s);
+  renderTradeJournal(s.trade_journal);
+  const gov=s.governor||{};
+  const halted=!!gov.emergency||!!gov.locked_out;
+  const hb=$('haltbanner');
+  if(hb){
+    hb.style.display=halted?'block':'none';
+    if(halted){
+      const until=gov.lockout_until?new Date(gov.lockout_until*1000).toLocaleString():'';
+      hb.innerHTML='RISK GOVERNOR HALT \u2014 '+
+        (gov.emergency?('emergency: '+gov.emergency_reason):'loss lockout')+
+        (until?' until '+until:'')+
+        ' \u00B7 entries blocked; use resume above.';
+    }
+  }
   $('log').textContent=(s.log_tail||'');
-  $('haltbanner').style.display=/GUARDIAN LOCKOUT/i.test(s.log_tail||'')?'block':'none';
 }
 
 async function startRunner(mode){
@@ -1392,6 +1607,20 @@ async function startRunner(mode){
 async function stopRunner(){ await fetch('/api/stop',{method:'POST'}); snap(); }
 async function resetGuardian(){ await fetch('/api/reset_guardian',{method:'POST'});
   alert('Guardian reset signal sent \u2014 processed in the next runner cycle.'); }
+async function emergencyStop(){
+  const reason=prompt('Emergency stop reason','operator halt');
+  if(reason===null) return;
+  await fetch('/api/emergency_stop',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({reason:reason||'operator halt'})});
+  alert('Emergency stop queued \u2014 the governor blocks entries on the next runner cycle.');
+  snap();
+}
+async function emergencyResume(){
+  if(!confirm('Clear the governor emergency stop / lockout?')) return;
+  await fetch('/api/emergency_resume',{method:'POST'});
+  alert('Resume signal queued \u2014 processed in the next runner cycle.');
+  snap();
+}
 
 setInterval(()=>{
   syncSecs=Math.max(0,syncSecs-1);

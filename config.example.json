@@ -9,12 +9,12 @@
   },
   "trading": {
     "symbols": [
+      "XAUUSD",
       "EURUSD",
       "GBPUSD",
-      "USDJPY",
-      "XAUUSD"
+      "USDJPY"
     ],
-    "symbol": "EURUSD",
+    "symbol": "XAUUSD",
     "timeframe": "M15",
     "magic": 260101,
     "bars_history": 300,
@@ -53,6 +53,7 @@
     "sample_count": 2,
     "min_move_atr": 0.25,
     "max_path_move_pct": 0.1,
+    "max_path_move_atr": 8.0,
     "ensemble_runs": 3,
     "min_agreement": 0.6,
     "htf_confluence": 0.15,
@@ -81,14 +82,22 @@
     "max_len": 900
   },
   "risk": {
+    "profile": "standard",
     "risk_percent_per_trade": 0.5,
     "fixed_lot": 0.0,
     "max_notional_leverage_per_position": 2.5,
     "max_positions": 2,
     "max_open_same_symbol": 1,
+    "reconcile_seconds": 300,
     "max_daily_loss_percent": 3.0,
     "max_equity_drawdown_percent": 15.0,
     "max_spread_points": 40,
+    "max_spread_points_by_symbol": {
+      "XAUUSD": 80,
+      "EURUSD": 20,
+      "GBPUSD": 20,
+      "USDJPY": 20
+    },
     "breakeven_atr": 1.0,
     "trailing_atr": 1.0,
     "trailing_step_atr": 0.25,
@@ -102,6 +111,66 @@
       24
     ],
     "min_gap_seconds_between_same_symbol_trades": 300
+  },
+  "strategies": {
+    "enabled": true,
+    "min_confidence": 0.45,
+    "max_signals_per_bar": 2,
+    "allow_opposite_directions": false,
+    "min_rr": 0.8,
+    "weights": {
+      "trend": 1.1,
+      "breakout": 1.0,
+      "smc": 1.15,
+      "momentum": 0.95,
+      "mean_reversion": 0.8
+    },
+    "engines": {
+      "trend": {
+        "enabled": true
+      },
+      "breakout": {
+        "enabled": true
+      },
+      "smc": {
+        "enabled": true
+      },
+      "momentum": {
+        "enabled": true
+      },
+      "mean_reversion": {
+        "enabled": true
+      }
+    },
+    "replay": {
+      "spread_points": 20.0,
+      "slippage_points": 2.0,
+      "warmup_bars": 210,
+      "max_open_positions": 1
+    }
+  },
+  "backtest": {
+    "start_equity": 100000.0,
+    "bars_history": 300,
+    "commission_per_lot_round_turn": 7.0,
+    "slippage_points": 2.0,
+    "spread_points": 8.0,
+    "spread_points_by_symbol": {
+      "XAUUSD": 20.0,
+      "EURUSD": 8.0,
+      "GBPUSD": 10.0,
+      "USDJPY": 8.0
+    }
+  },
+  "ea": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 8765,
+    "token_file": "state/ea_token.txt",
+    "heartbeat_ms": 1000,
+    "ack_timeout_seconds": 10,
+    "disconnect_grace_seconds": 30,
+    "allow_live": false
   },
   "logging": {
     "db_file": "state/agents.sqlite",

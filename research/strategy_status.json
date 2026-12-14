@@ -1,0 +1,41 @@
+{
+  "updated": "2026-12-12",
+  "note": "No engine is live-promoted. The 2026 signal study returned NO INFORMATION across all tested windows; the four registered trials are fail. Keep every engine research-only until a pre-registered forward trial passes on the deployed source digest.",
+  "engines": {
+    "trend": {
+      "decision": "research",
+      "live": false,
+      "trial_id": "",
+      "code_digest": "",
+      "note": "No cost-inclusive out-of-sample pass recorded."
+    },
+    "breakout": {
+      "decision": "research",
+      "live": false,
+      "trial_id": "",
+      "code_digest": "",
+      "note": "No cost-inclusive out-of-sample pass recorded."
+    },
+    "smc": {
+      "decision": "research",
+      "live": false,
+      "trial_id": "",
+      "code_digest": "",
+      "note": "No cost-inclusive out-of-sample pass recorded."
+    },
+    "momentum": {
+      "decision": "research",
+      "live": false,
+      "trial_id": "",
+      "code_digest": "",
+      "note": "No cost-inclusive out-of-sample pass recorded."
+    },
+    "mean_reversion": {
+      "decision": "research",
+      "live": false,
+      "trial_id": "",
+      "code_digest": "",
+      "note": "No cost-inclusive out-of-sample pass recorded."
+    }
+  }
+}

@@ -45,6 +45,8 @@ class AccountSnapshot:
     profit: float = 0.0            # floating P/L of all positions
     daily_pnl: float = 0.0         # P/L of bot-closed trades today + floating
     currency: str = "USD"
+    trade_allowed: bool = True     # account-level trading permission
+    trade_mode: int = 0            # 0 demo, 1 contest, 2 real
 
 
 @dataclass
@@ -78,6 +80,14 @@ class TradePlan:
     entry_hint: float = 0.0
     consensus: Consensus = field(default_factory=Consensus)
     reason: str = ""
+    # V2 attribution: optional so the legacy path keeps working unchanged.
+    strategy: str = ""
+    setup_id: str = ""
+    regime: str = ""
+    session: str = ""
+    ai_confidence: float | None = None
+    ai_verdict: str = ""
+    ai_reason: str = ""
     created_at: float = field(default_factory=time.time)
 
     def summary(self) -> str:

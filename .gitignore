@@ -1,6 +1,11 @@
 # ---- secrets & local runtime config (never commit) ----
 config.json
 config.json.bak*
+.env
+.env.*
+backups/
+ea_token.txt
+token.txt
 
 # ---- runner state, journals, backtest artifacts ----
 state/
@@ -15,8 +20,19 @@ state/
 __pycache__/
 *.pyc
 .pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
 .venv/
 venv/
+
+# ---- web ----
+web/node_modules/
+web/dist/
+web/coverage/
+web/playwright-report/
+web/test-results/
+*.tsbuildinfo
 
 # ---- OS / editor noise ----
 .DS_Store

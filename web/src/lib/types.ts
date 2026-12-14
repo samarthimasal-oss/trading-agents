@@ -1,0 +1,761 @@
+export type Nullable<T> = T | null;
+
+export interface Account {
+  login?: number;
+  balance?: number;
+  equity?: number;
+  margin?: number;
+  free_margin?: number;
+  margin_level?: number;
+  profit?: number;
+  currency?: string;
+  available?: boolean;
+  reason?: string;
+}
+
+export interface Position {
+  ticket: number;
+  symbol: string;
+  type?: number;
+  side?: string;
+  volume: number;
+  price_open: number;
+  price_current?: number;
+  sl?: number;
+  tp?: number;
+  profit?: number;
+  swap?: number;
+  magic?: number;
+  comment?: string;
+  time?: number;
+}
+
+export interface Order {
+  ticket: number;
+  symbol: string;
+  side?: string;
+  volume_current?: number;
+  price_open?: number;
+  sl?: number;
+  tp?: number;
+  magic?: number;
+}
+
+export interface RunnerStatus {
+  mode: string;
+  pid: number | null;
+  started: number | null;
+  stale?: boolean;
+  stopped_pid?: number;
+}
+
+export interface GuardianState {
+  available?: boolean;
+  reason?: string;
+  day?: string | null;
+  day_start_equity?: number | null;
+  halted_day?: string | null;
+  halt_reason?: string;
+  halted_at?: number | null;
+  updated?: number | null;
+}
+
+export interface RiskLimits {
+  risk_percent_per_trade?: number;
+  fixed_lot?: number;
+  max_positions?: number;
+  max_open_same_symbol?: number;
+  max_daily_loss_percent?: number;
+  max_equity_drawdown_percent?: number;
+  max_spread_points?: number;
+  max_notional_leverage_per_position?: number;
+  partial_close_enabled?: boolean;
+  partial_close_at_r?: number;
+  partial_close_pct?: number;
+  time_stop_minutes?: number;
+  breakeven_atr?: number;
+  trailing_atr?: number;
+  trailing_step_atr?: number;
+  min_gap_seconds_between_same_symbol_trades?: number;
+  trading_hours_utc?: number[];
+  dead_market_atr_ratio?: number;
+  max_spread_points_by_symbol?: Record<string, number>;
+}
+
+export interface GovernorLimits {
+  max_risk_percent_per_trade?: number;
+  max_daily_loss_percent?: number;
+  max_equity_drawdown_percent?: number;
+  max_positions?: number;
+  max_same_symbol?: number;
+  max_gross_leverage?: number;
+  max_daily_trades?: number;
+  max_loss_streak?: number;
+  soft_loss_streak?: number;
+  min_rr?: number;
+  max_spread_points?: number;
+}
+
+export interface GovernorSnapshot {
+  state_file?: string;
+  emergency: boolean;
+  emergency_reason?: string;
+  locked_out: boolean;
+  lockout_until?: number;
+  loss_streak?: number;
+  trades_today?: number;
+  day?: string;
+  day_start_equity?: number;
+  peak_equity?: number;
+  pending_stop?: boolean;
+  pending_resume?: boolean;
+  limits: GovernorLimits;
+  error?: string;
+}
+
+export interface RiskSnapshot {
+  limits: RiskLimits;
+  guardian: GuardianState;
+  governor?: GovernorSnapshot;
+  account: Account;
+  open_positions: number;
+  equity?: number;
+  day?: string;
+  daily_loss_limit_usd?: number;
+  daily_pnl?: number | null;
+  daily_pnl_source?: string | null;
+  daily_loss_used_pct?: number | null;
+  drawdown_from_peak_pct?: number | null;
+  peak_equity?: number | null;
+  peak_equity_ts?: number | null;
+  magic?: number;
+  runner: RunnerStatus;
+}
+
+export interface HealthCheck {
+  ok?: boolean;
+  listening?: boolean;
+  detail?: string;
+  host?: string;
+  port?: number;
+  latency_ms?: number;
+  mode?: string;
+  pid?: number | null;
+  path?: string;
+}
+
+export interface Health {
+  status: "ok" | "degraded";
+  ts: number;
+  uptime_seconds: number;
+  checks: Record<string, HealthCheck>;
+}
+
+export interface Decision {
+  ts: number;
+  symbol: string;
+  action: string;
+  direction?: number;
+  volume?: number;
+  sl?: number;
+  tp?: number;
+  strength?: number;
+  confidence?: number;
+  reason?: string;
+  executed?: number;
+}
+
+export interface JournalEvent {
+  ts: number;
+  kind: string;
+  symbol?: string;
+  detail?: string;
+  retcode?: number;
+  price?: number;
+  volume?: number;
+}
+
+export interface EquityPoint {
+  ts: number;
+  equity: number;
+  balance: number;
+  margin?: number;
+  floating?: number;
+}
+
+export interface CommitteeSymbol {
+  price?: number;
+  atr?: number;
+  spread?: number;
+  regime?: number | string;
+  direction?: number;
+  strength?: number;
+  confidence?: number;
+  action?: string;
+  why?: string;
+  agents?: Record<string, number>;
+  kronos_direction?: number;
+  kronos_summary?: string | null;
+  kronos_agreement?: number;
+  kronos_runs?: number;
+  news?: string;
+  htf?: unknown[];
+  forecast_candles?: number[][];
+}
+
+export interface CommitteeDecision {
+  ts: number;
+  symbol?: string;
+  action?: string;
+  direction?: number;
+  volume?: number;
+  reason?: string;
+  executed?: number;
+}
+
+export interface Committee {
+  available: boolean;
+  reason?: string;
+  stale?: boolean;
+  age_seconds?: number | null;
+  mode?: string;
+  equity?: number;
+  daily_pnl?: number;
+  symbols: Record<string, CommitteeSymbol>;
+  warning?: string | null;
+  decisions?: CommitteeDecision[];
+  decisions_available?: boolean;
+  decisions_reason?: string;
+}
+
+export interface Candle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  tick_volume?: number;
+}
+
+export interface MarketQuote {
+  symbol: string;
+  requested_symbol?: string;
+  bid: number;
+  ask: number;
+  digits: number;
+  point: number;
+  spread_points: number;
+  time: number;
+}
+
+export interface MarketFeatures {
+  available: boolean;
+  reason?: string;
+  last_close?: number;
+  ema_fast?: number;
+  ema_slow?: number;
+  rsi?: number;
+  atr?: number;
+  range_high?: number;
+  range_low?: number;
+  structure?: string;
+  regime?: string;
+  bars?: number;
+}
+
+export interface KronosSnapshot {
+  available: boolean;
+  reason?: string;
+  stale?: boolean;
+  age_seconds?: number | null;
+  timeframe?: string;
+  direction?: number | null;
+  move?: number | null;
+  move_next?: number | null;
+  path_high?: number | null;
+  path_low?: number | null;
+  base_close?: number | null;
+  base_ts?: number | null;
+  summary?: string | null;
+  ood?: boolean | null;
+  forecast_candles?: number[][];
+  warning?: string | null;
+  source?: string;
+}
+
+export interface NewsEvent {
+  ts: number;
+  title?: string;
+  currency?: string;
+  impact?: string;
+  blocking?: boolean;
+  [key: string]: unknown;
+}
+
+export interface NewsBlock {
+  available: boolean;
+  enabled?: boolean;
+  stale?: boolean;
+  blocked: boolean;
+  events: NewsEvent[];
+  upcoming?: NewsEvent[];
+  warning?: string | null;
+  reason?: string;
+  calendar_age_seconds?: number | null;
+}
+
+export interface MarketOverview {
+  symbol: string;
+  timeframe: string;
+  ts: number;
+  quote: MarketQuote;
+  features: MarketFeatures;
+  session: string;
+  kronos: KronosSnapshot;
+  news: NewsBlock;
+  spread: { points: number; limit_points: number | null; ok: boolean };
+  tradable: boolean;
+  reasons: string[];
+  candles: Candle[];
+  candle_error?: string | null;
+}
+
+export interface StrategySignal {
+  strategy: string;
+  symbol: string;
+  timeframe: string;
+  direction: number;
+  entry: number;
+  stop: number;
+  target: number;
+  rr: number;
+  confidence: number;
+  expires_at: number;
+  setup_id: string;
+  evidence: string[];
+  invalidators: string[];
+  regime?: string;
+  session?: string;
+  bar_time: number;
+  status?: "selected" | "rejected";
+  reject_reason?: string | null;
+  score?: number;
+}
+
+export interface SignalScan {
+  available: boolean;
+  symbol: string;
+  timeframe: string;
+  generated_at: number;
+  last_closed_bar: number;
+  forming_bar_time: number;
+  bars: number;
+  closed_bars_only: boolean;
+  spread_points: number | null;
+  spread_source: string;
+  spread_assumed_zero: boolean;
+  engines: Array<{ name: string; enabled: boolean; proposals: number }>;
+  proposals: StrategySignal[];
+  selected: StrategySignal[];
+  rejections: Record<string, number>;
+  config_source: string;
+  research_only: boolean;
+}
+
+export interface ReplayTrade {
+  strategy: string;
+  symbol: string;
+  direction: number;
+  entry_time: number;
+  exit_time: number;
+  entry: number;
+  exit: number;
+  r_net: number;
+  mfe_r: number;
+  mae_r: number;
+  bars_held: number;
+  exit_reason: string;
+  session: string;
+  regime: string;
+  confidence: number;
+}
+
+export interface ReplayMetrics {
+  strategy?: string;
+  trades: number;
+  wins?: number;
+  losses?: number;
+  win_rate: number;
+  total_r: number;
+  expectancy_r: number;
+  profit_factor: number | null;
+  max_drawdown_r?: number;
+  avg_mfe_r?: number;
+  avg_mae_r?: number;
+  exit_reasons?: Record<string, number>;
+}
+
+export interface StrategyReplay {
+  available: boolean;
+  symbol: string;
+  timeframe: string;
+  generated_at: number;
+  last_closed_bar: number;
+  forming_bar_time: number;
+  bars: number;
+  closed_bars_only: boolean;
+  data_note: string;
+  spread_points: number;
+  slippage_points: number;
+  spread_source: string;
+  proposals: number;
+  selected: number;
+  rejections: Record<string, number>;
+  combined: ReplayMetrics;
+  by_strategy: Record<string, ReplayMetrics>;
+  by_session: Record<string, ReplayMetrics>;
+  equity_curve: number[];
+  trades: ReplayTrade[];
+  trades_total: number;
+  research_only: boolean;
+  validation: { walkforward_passed: boolean; note: string };
+}
+
+export interface Overview {
+  type: string;
+  ts: number;
+  account: Account;
+  positions: Position[];
+  positions_count: number | null;
+  orders_count: number | null;
+  runner: RunnerStatus;
+  risk: RiskSnapshot | { available: false; reason: string };
+  bridge: HealthCheck;
+  journal: {
+    available?: boolean;
+    decisions?: number;
+    executed?: number;
+    filled_orders?: number;
+    equity_points?: number;
+  };
+  health: { bridge: boolean; runner: string | null; account: boolean };
+  committee: Committee;
+  decisions: Decision[];
+  events: JournalEvent[];
+  equity: EquityPoint[];
+  strategies: StrategyList | { available: false; reason: string };
+  generated_at: number;
+}
+
+export interface Strategy {
+  name: string;
+  description: string;
+  enabled: boolean;
+  configured_enabled: boolean;
+  weight: number;
+  params: Record<string, unknown>;
+  editable_params?: string[];
+  overrides: Record<string, unknown>;
+  research_only: boolean;
+}
+
+export interface StrategyList {
+  strategies: Strategy[];
+  research_only: boolean;
+  live_path: string;
+  section: Record<string, unknown>;
+  validated: boolean;
+  validation_note: string;
+}
+
+export interface PublicSettings {
+  trading: Record<string, unknown>;
+  risk: Record<string, unknown>;
+  mt5: Record<string, unknown> & {
+    password_present?: boolean;
+  };
+  kronos: Record<string, unknown>;
+  news: Record<string, unknown>;
+  telegram: Record<string, unknown> & { bot_token_present?: boolean };
+  ea: Record<string, unknown> & { token_present?: boolean };
+  strategies: Record<string, unknown>;
+}
+
+export interface SettingsPayload {
+  settings: PublicSettings;
+  meta: { config_path: string; restart_required: boolean; secrets: string };
+}
+
+export interface BacktestMetrics {
+  available: boolean;
+  reason?: string;
+  trades?: number | null;
+  wins?: number | null;
+  losses?: number | null;
+  win_rate?: number | null;
+  total_r?: number | null;
+  expectancy_r?: number | null;
+  profit_factor?: number | null;
+  max_drawdown_r?: number | null;
+  max_consecutive_losses?: number | null;
+  sharpe?: number | null;
+  avg_mfe_r?: number | null;
+  avg_mae_r?: number | null;
+  exit_reasons?: Record<string, number>;
+}
+
+export interface BacktestGate {
+  name?: string;
+  passed?: boolean;
+  skipped?: boolean;
+  detail?: string;
+  status?: string;
+}
+
+export interface BacktestArtifact {
+  name: string;
+  path: string;
+  available: boolean;
+  reason?: string;
+  created?: number;
+  passed?: boolean | null;
+  data_note?: string | null;
+  oos?: BacktestMetrics;
+  holdout?: BacktestMetrics;
+  folds?: Array<{
+    index?: number | null;
+    test_start?: unknown;
+    test_end?: unknown;
+    metrics: BacktestMetrics;
+  }>;
+  gates?: BacktestGate[];
+  gate_counts?: { pass: number; fail: number; skip: number };
+  monte_carlo?: Record<string, unknown> | null;
+  sensitivity?: unknown[] | null;
+  config?: Record<string, unknown>;
+  split?: Record<string, unknown>;
+  holdout_window?: Record<string, unknown>;
+}
+
+export interface BacktestJob {
+  id: string;
+  created: number;
+  updated: number;
+  status: string;
+  params?: Record<string, unknown>;
+  pid?: number | null;
+  result_path?: string;
+  log_path?: string;
+  error?: string;
+}
+
+export interface BacktestsPayload {
+  jobs: BacktestJob[];
+  queue?: { queued: number; running: number; cap: number };
+  artifacts: BacktestArtifact[];
+  available: boolean;
+  note: string;
+}
+
+export interface BacktestJobDetail {
+  job: BacktestJob & {
+    artifact?: BacktestArtifact | null;
+    log_tail?: string | null;
+  };
+}
+
+export interface LearningTrade {
+  position_id: number;
+  symbol: string;
+  side: string;
+  volume: number;
+  entry_price: number;
+  exit_price: number;
+  net: number;
+  open_time: number;
+  close_time: number;
+  magic: number;
+  comment?: string;
+  sl?: number | null;
+  tp?: number | null;
+  session: string;
+  is_bot: boolean;
+  realized_r: number | null;
+  risk_basis: string | null;
+  digits?: number | null;
+}
+
+export interface LearningMetrics {
+  closed_trades: number;
+  wins: number;
+  losses: number;
+  win_rate: number | null;
+  total_net: number;
+  avg_r: number | null;
+  r_known: number;
+  sessions: Record<string, number>;
+  symbols: Record<string, number>;
+  bot_trades: number;
+  non_bot_trades: number;
+}
+
+export interface LearningPayload {
+  available: boolean;
+  reason?: string;
+  missing_fields?: string[];
+  data_source?: string;
+  window_days?: number;
+  closed_trades?: number | null;
+  metrics?: LearningMetrics | null;
+  next_step?: string;
+  attribution_note?: string;
+  journal_available?: boolean;
+  note?: string;
+  trades?: LearningTrade[];
+  count?: number;
+  limit?: number;
+}
+
+export interface FunnelStage {
+  key: string;
+  label: string;
+  reached: number;
+  passed: number;
+  rejected: number;
+  skipped: number;
+  outcomes: Record<string, number>;
+  available?: boolean;
+  reason?: string;
+  win_rate?: number | null;
+  net?: number;
+}
+
+export interface FunnelRejection {
+  stage: string;
+  reason: string;
+  count: number;
+}
+
+export interface FunnelSymbol {
+  symbol: string;
+  signals: number;
+  executed: number;
+  rejected: number;
+  closed: number;
+}
+
+export interface FunnelOrders {
+  filled: number;
+  rejected: number;
+  closed: number;
+  partial_closes: number;
+  sl_modified: number;
+}
+
+export interface FunnelPayload {
+  available: boolean;
+  generated_at: number;
+  window_hours: number;
+  since: number;
+  symbol?: string | null;
+  latest_ts?: number | null;
+  evaluations: number;
+  stages: FunnelStage[];
+  rejections: FunnelRejection[];
+  by_symbol: FunnelSymbol[];
+  orders: FunnelOrders;
+  note: string;
+  cached?: boolean;
+}
+
+export interface SystemInfo {
+  python: string;
+  platform: string;
+  root: string;
+  config_path: string;
+  database: string;
+  token_file: string;
+  bridge: { host: string; port: number };
+  ws_interval: number;
+  static_dir: string | null;
+  time: number;
+}
+
+export interface TradeRecord {
+  id: number;
+  position_id?: number | null;
+  symbol: string;
+  side: string;
+  volume: number;
+  entry_price: number;
+  entry_ts: number;
+  sl?: number;
+  tp?: number;
+  planned_rr?: number;
+  strategy?: string;
+  setup_id?: string;
+  regime?: string;
+  session?: string;
+  reasons?: string;
+  ai_confidence?: number | null;
+  ai_verdict?: string;
+  ai_reason?: string;
+  spread_at_entry?: number;
+  slippage_points?: number;
+  exit_ts?: number | null;
+  exit_price?: number | null;
+  exit_reason?: string;
+  gross_pnl?: number | null;
+  commission?: number | null;
+  swap?: number | null;
+  net_pnl?: number | null;
+  r_multiple?: number | null;
+  mfe_r?: number | null;
+  mae_r?: number | null;
+  status: "open" | "closed" | string;
+  detail?: string;
+}
+
+export interface TradeStats {
+  available?: boolean;
+  total?: number;
+  open?: number;
+  closed?: number;
+  wins?: number;
+  losses?: number;
+  win_rate?: number;
+  expectancy_r?: number;
+  net_pnl?: number;
+  avg_mfe_r?: number;
+  avg_mae_r?: number;
+  exit_reasons?: Record<string, number>;
+  by_strategy?: Record<string, unknown>;
+}
+
+export interface TradeJournalPayload {
+  stats: TradeStats;
+  open: TradeRecord[];
+  trades: TradeRecord[];
+}
+
+export interface Snapshot {
+  type: "snapshot";
+  ts: number;
+  account: Account;
+  positions: Position[];
+  positions_count: number | null;
+  orders_count: number | null;
+  runner: RunnerStatus;
+  risk: RiskSnapshot | { available: false; reason: string };
+  bridge: HealthCheck;
+  journal: Record<string, unknown>;
+  health: { bridge: boolean; runner: string | null; account: boolean };
+}
+
+export interface ApiErrorBody {
+  error: {
+    code: string;
+    message: string;
+    detail?: unknown;
+  };
+}
