@@ -24,13 +24,28 @@ def pid_alive(pid: int) -> bool:
     if not pid or pid <= 0:
         return False
     if os.name == "nt":
-        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int,
+                                         ctypes.c_uint32]
+        kernel32.GetExitCodeProcess.restype = ctypes.c_int
+        kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p,
+                                                ctypes.POINTER(ctypes.c_ulong)]
+        kernel32.CloseHandle.restype = ctypes.c_int
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        # PROCESS_QUERY_LIMITED_INFORMATION is enough for GetExitCodeProcess;
+        # WaitForSingleObject would need SYNCHRONIZE and fails with error 5.
+        handle = kernel32.OpenProcess(0x1000, 0, int(pid))
         if not handle:
             return False
         try:
-            return ctypes.windll.kernel32.WaitForSingleObject(handle, 0) == 0x102
+            exit_code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(
+                    handle, ctypes.byref(exit_code)):
+                return False
+            return exit_code.value == 259  # STILL_ACTIVE
         finally:
-            ctypes.windll.kernel32.CloseHandle(handle)
+            kernel32.CloseHandle(handle)
     try:
         os.kill(int(pid), 0)
         return True
