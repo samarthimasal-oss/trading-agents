@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Activity,
+  BookOpen,
   BrainCircuit,
   Filter,
   FlaskConical,
@@ -31,6 +32,7 @@ const NAV = [
   { to: "/backtests", label: "Backtesting", icon: FlaskConical, ready: true },
   { to: "/learning", label: "Learning Centre", icon: BrainCircuit, ready: true },
   { to: "/funnel", label: "Signal Funnel", icon: Filter, ready: true },
+  { to: "/journal", label: "Trade Journal", icon: BookOpen, ready: true },
   { to: "/risk", label: "Risk Centre", icon: ShieldAlert, ready: true },
   { to: "/settings", label: "Settings", icon: Settings, ready: true },
 ];
@@ -44,6 +46,7 @@ const TITLES: Record<string, { title: string; eyebrow: string }> = {
   "/backtests": { title: "Backtesting", eyebrow: "Validation" },
   "/learning": { title: "Learning Centre", eyebrow: "Post-trade" },
   "/funnel": { title: "Signal Funnel", eyebrow: "Conversion" },
+  "/journal": { title: "Trade Journal", eyebrow: "Attribution" },
   "/risk": { title: "Risk Centre", eyebrow: "Governor" },
   "/settings": { title: "Settings", eyebrow: "Configuration" },
 };

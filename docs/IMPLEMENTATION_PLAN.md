@@ -207,7 +207,7 @@ Exit gate: clean working tree, full suite green, remote head matches local.
 | 3 AI veto | done |
 | 4 Arbiter/pipeline | done |
 | 5 Validation/promotion | done; no engine promoted |
-| 6 Dashboard | done: governor/risk/AI/trade journal + HALT/resume in Flask; FastAPI trades/risk endpoints; React trade view not built |
+| 6 Dashboard | done: governor/risk/AI/trade journal + HALT/resume in Flask; FastAPI trades/risk + governor-stop/resume endpoints; React risk-governor panel with HALT/resume and React Trade Journal view built |
 | 7 Cleanup/report | done: docs, final report, tests, demo smoke |
 
 ## Where the V2 pieces live

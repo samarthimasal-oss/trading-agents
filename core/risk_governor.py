@@ -33,7 +33,19 @@ from typing import Any, Iterable
 
 log = logging.getLogger("governor")
 
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DEFAULT_STATE = os.path.join("state", "governor_state.json")
+
+
+def resolve_state_path(path: str | None = None) -> str:
+    """Anchor a relative governor state path at the repository root.
+
+    The dashboard, API and runner are separate processes.  They must all
+    read and write the same state/flag files even when one is started from a
+    different working directory.
+    """
+    raw = str(path or _DEFAULT_STATE)
+    return raw if os.path.isabs(raw) else os.path.join(_ROOT, raw)
 
 
 def _num(value: Any, default: float = 0.0) -> float:
@@ -147,8 +159,8 @@ class RiskGovernor:
                  *, clock=time.time):
         risk = (cfg or {}).get("risk") or {}
         self.limits = limits_from_config(cfg)
-        self.state_file = (state_file or risk.get("governor_state_file")
-                           or _DEFAULT_STATE)
+        self.state_file = resolve_state_path(
+            state_file or risk.get("governor_state_file") or _DEFAULT_STATE)
         self.clock = clock
         self._state = self._default_state()
         self._load()
@@ -524,4 +536,5 @@ __all__ = [
     "GovernorLimits",
     "RiskGovernor",
     "limits_from_config",
+    "resolve_state_path",
 ]

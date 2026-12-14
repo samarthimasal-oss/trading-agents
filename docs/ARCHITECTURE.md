@@ -290,8 +290,9 @@ The FastAPI console remains the primary UI. Additions:
 - emergency stop and resume controls that call the governor, never the
   executor directly.
 
-The legacy Flask dashboard remains available until the React console covers
-its useful controls. Neither dashboard may bypass the governor.
+The legacy Flask dashboard remains available; the React console now covers the
+governor HALT/resume controls, risk snapshot and trade journal. Neither
+dashboard may bypass the governor.
 
 ## 8. Safety invariants
 

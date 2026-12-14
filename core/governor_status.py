@@ -11,7 +11,7 @@ import json
 import os
 import time
 
-from core.risk_governor import limits_from_config
+from core.risk_governor import limits_from_config, resolve_state_path
 
 DEFAULT_STATE = os.path.join("state", "governor_state.json")
 
@@ -19,7 +19,8 @@ DEFAULT_STATE = os.path.join("state", "governor_state.json")
 def resolve_state_file(cfg: dict | None = None,
                        state_file: str | None = None) -> str:
     risk = (cfg or {}).get("risk") or {}
-    return str(state_file or risk.get("governor_state_file") or DEFAULT_STATE)
+    return resolve_state_path(
+        state_file or risk.get("governor_state_file") or DEFAULT_STATE)
 
 
 def _flag_path(state_file: str, name: str) -> str:

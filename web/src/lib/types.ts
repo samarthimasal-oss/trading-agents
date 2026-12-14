@@ -82,9 +82,41 @@ export interface RiskLimits {
   max_spread_points_by_symbol?: Record<string, number>;
 }
 
+export interface GovernorLimits {
+  max_risk_percent_per_trade?: number;
+  max_daily_loss_percent?: number;
+  max_equity_drawdown_percent?: number;
+  max_positions?: number;
+  max_same_symbol?: number;
+  max_gross_leverage?: number;
+  max_daily_trades?: number;
+  max_loss_streak?: number;
+  soft_loss_streak?: number;
+  min_rr?: number;
+  max_spread_points?: number;
+}
+
+export interface GovernorSnapshot {
+  state_file?: string;
+  emergency: boolean;
+  emergency_reason?: string;
+  locked_out: boolean;
+  lockout_until?: number;
+  loss_streak?: number;
+  trades_today?: number;
+  day?: string;
+  day_start_equity?: number;
+  peak_equity?: number;
+  pending_stop?: boolean;
+  pending_resume?: boolean;
+  limits: GovernorLimits;
+  error?: string;
+}
+
 export interface RiskSnapshot {
   limits: RiskLimits;
   guardian: GuardianState;
+  governor?: GovernorSnapshot;
   account: Account;
   open_positions: number;
   equity?: number;
@@ -647,6 +679,63 @@ export interface SystemInfo {
   ws_interval: number;
   static_dir: string | null;
   time: number;
+}
+
+export interface TradeRecord {
+  id: number;
+  position_id?: number | null;
+  symbol: string;
+  side: string;
+  volume: number;
+  entry_price: number;
+  entry_ts: number;
+  sl?: number;
+  tp?: number;
+  planned_rr?: number;
+  strategy?: string;
+  setup_id?: string;
+  regime?: string;
+  session?: string;
+  reasons?: string;
+  ai_confidence?: number | null;
+  ai_verdict?: string;
+  ai_reason?: string;
+  spread_at_entry?: number;
+  slippage_points?: number;
+  exit_ts?: number | null;
+  exit_price?: number | null;
+  exit_reason?: string;
+  gross_pnl?: number | null;
+  commission?: number | null;
+  swap?: number | null;
+  net_pnl?: number | null;
+  r_multiple?: number | null;
+  mfe_r?: number | null;
+  mae_r?: number | null;
+  status: "open" | "closed" | string;
+  detail?: string;
+}
+
+export interface TradeStats {
+  available?: boolean;
+  total?: number;
+  open?: number;
+  closed?: number;
+  wins?: number;
+  losses?: number;
+  win_rate?: number;
+  expectancy_r?: number;
+  net_pnl?: number;
+  avg_mfe_r?: number;
+  avg_mae_r?: number;
+  exit_reasons?: Record<string, number>;
+  by_strategy?: Record<string, unknown>;
+}
+
+export interface TradeJournalPayload {
+  stats: TradeStats;
+  open: TradeRecord[];
+  trades: TradeRecord[];
 }
 
 export interface Snapshot {

@@ -1,12 +1,15 @@
 """Governor: final pre-trade authority, sticky lockouts and scaling."""
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from core import governor_status
 from core.models import TradePlan
-from core.risk_governor import RiskGovernor
+from core.risk_governor import RiskGovernor, resolve_state_path
 
 NOW = 1_800_000_000.0
 
@@ -69,6 +72,21 @@ def _eval(gov, account=None, plan=None, **kwargs):
                   now=NOW)
     values.update(kwargs)
     return gov.evaluate(**values)
+
+
+def test_relative_state_file_is_anchored_to_the_repo(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    expected = root / "state" / "relative_governor_test.json"
+
+    gov = RiskGovernor({"risk": {"governor_state_file":
+                                 "state/relative_governor_test.json"}},
+                       clock=lambda: NOW)
+    assert os.path.isabs(gov.state_file)
+    assert Path(gov.state_file) == expected
+    assert Path(resolve_state_path("state/x.json")) == root / "state" / "x.json"
+    resolved = governor_status.resolve_state_file(
+        {"risk": {"governor_state_file": "state/y.json"}})
+    assert Path(resolved) == root / "state" / "y.json"
 
 
 def test_clean_setup_is_approved(tmp_path):

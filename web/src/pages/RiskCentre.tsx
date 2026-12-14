@@ -63,6 +63,8 @@ export function RiskCentrePage() {
   const [dryDialog, setDryDialog] = useState(false);
   const [realDialog, setRealDialog] = useState(false);
   const [resetDialog, setResetDialog] = useState(false);
+  const [haltDialog, setHaltDialog] = useState(false);
+  const [resumeDialog, setResumeDialog] = useState(false);
   const [lastResult, setLastResult] = useState<Record<string, unknown> | null>(null);
 
   const snapshot = isRiskSnapshot(query.data) ? query.data : null;
@@ -143,6 +145,32 @@ export function RiskCentrePage() {
     },
   });
 
+  const halt = useMutation({
+    mutationFn: () => api.governorStop("operator halt requested from dashboard"),
+    onSuccess: (result) => {
+      setHaltDialog(false);
+      toast.push("success", "Governor halt requested", result.note);
+      void queryClient.invalidateQueries({ queryKey: ["risk"] });
+    },
+    onError: (error) => {
+      setHaltDialog(false);
+      toast.push("error", "Halt request failed", error instanceof ApiError ? error.message : String(error));
+    },
+  });
+
+  const resume = useMutation({
+    mutationFn: api.governorResume,
+    onSuccess: (result) => {
+      setResumeDialog(false);
+      toast.push("success", "Governor resume requested", result.note);
+      void queryClient.invalidateQueries({ queryKey: ["risk"] });
+    },
+    onError: (error) => {
+      setResumeDialog(false);
+      toast.push("error", "Resume request failed", error instanceof ApiError ? error.message : String(error));
+    },
+  });
+
   if (query.isLoading) {
     return (
       <div className="space-y-4">
@@ -179,6 +207,21 @@ export function RiskCentrePage() {
   }
 
   const guardian = snapshot.guardian;
+  const governor = snapshot.governor;
+  const governorActive = Boolean(governor?.emergency || governor?.locked_out);
+  const governorTone = governor?.error ? "bad" : governorActive ? "bad" : governor ? "ok" : "idle";
+  const governorLabel = governor?.error
+    ? "UNAVAILABLE"
+    : governor?.emergency
+      ? "EMERGENCY"
+      : governor?.locked_out
+        ? "LOCKED OUT"
+        : governor
+          ? "ARMED"
+          : "NO STATE";
+  const haltDisabled = halt.isPending || !governor || Boolean(governor.emergency) || Boolean(governor.pending_stop);
+  const resumeDisabled = resume.isPending || !governor || Boolean(governor.pending_stop) ||
+    (!governor.emergency && !governor.locked_out);
   const limitUsd = Number(snapshot.daily_loss_limit_usd ?? 0);
   const pnl = Number(snapshot.daily_pnl ?? 0);
   const usedPct = limitUsd > 0 ? Math.min(999, Math.max(0, (-pnl / limitUsd) * 100)) : null;
@@ -309,6 +352,71 @@ export function RiskCentrePage() {
         <div className="space-y-4">
           <Panel>
             <PanelHeader
+              title="Risk governor"
+              eyebrow="Final pre-trade authority"
+              action={<Badge tone={governorTone}>{governorLabel}</Badge>}
+            />
+            <div className="space-y-3 p-4">
+              <div className="flex flex-wrap gap-1.5">
+                {governor?.emergency ? <Badge tone="bad">emergency</Badge> : null}
+                {governor?.locked_out ? <Badge tone="bad">lockout</Badge> : null}
+                {governor?.pending_stop ? <Badge tone="warn">halt pending</Badge> : null}
+                {governor?.pending_resume ? <Badge tone="warn">resume pending</Badge> : null}
+                {!governorActive && governor && !governor.pending_stop && !governor.pending_resume
+                  ? <Badge tone="ok">clear</Badge>
+                  : null}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <KeyValue label="Loss streak" value={governor?.loss_streak ?? "—"} />
+                <KeyValue label="Trades today" value={governor?.trades_today ?? "—"} />
+                <KeyValue
+                  label="Lockout until"
+                  value={governor?.locked_out ? localTime(governor.lockout_until) : "none"}
+                />
+                <KeyValue label="Trading day" value={governor?.day || "—"} />
+              </div>
+              <p className="text-[11px] leading-relaxed text-mist-500">
+                {governor?.error
+                  ? governor.error
+                  : governor?.emergency
+                    ? governor.emergency_reason || "An operator halt is active."
+                    : "The governor can only block or scale new entries. It never closes positions."}
+              </p>
+              <p className="text-[10px] leading-relaxed text-mist-600">
+                Caps {num(governor?.limits.max_risk_percent_per_trade)}% risk ·{" "}
+                {num(governor?.limits.max_daily_loss_percent)}% daily loss ·{" "}
+                {num(governor?.limits.max_equity_drawdown_percent)}% drawdown ·{" "}
+                {num(governor?.limits.max_positions, 0)} positions
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn btn-danger flex-1"
+                  disabled={haltDisabled}
+                  onClick={() => setHaltDialog(true)}
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden />
+                  Halt new entries
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost flex-1"
+                  disabled={resumeDisabled}
+                  onClick={() => setResumeDialog(true)}
+                  title={!governor?.emergency && !governor?.locked_out ? "The governor is not halted" : undefined}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                  Resume
+                </button>
+              </div>
+              <p className="text-[10px] leading-relaxed text-mist-600">
+                Requests are written as one-shot flags and applied by the runner on its next cycle.
+              </p>
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader
               title="Guardian"
               eyebrow="Independent halt"
               action={
@@ -435,6 +543,28 @@ export function RiskCentrePage() {
         busy={reset.isPending}
         onConfirm={() => reset.mutate()}
         onCancel={() => setResetDialog(false)}
+      />
+      <ConfirmDialog
+        open={haltDialog}
+        title="Halt new entries"
+        description="Requests an emergency stop from the governor. The runner consumes the flag on its next cycle and blocks all new entries; open positions are not closed. Use emergency close-all separately if you also want to exit."
+        confirmLabel="Request halt"
+        tone="danger"
+        requireText="HALT"
+        busy={halt.isPending}
+        onConfirm={() => halt.mutate()}
+        onCancel={() => setHaltDialog(false)}
+      />
+      <ConfirmDialog
+        open={resumeDialog}
+        title="Resume new entries"
+        description="Requests a governor resume. The flag is applied only when the runner next checks it, and it clears the emergency/lockout state. Review the halt reason first."
+        confirmLabel="Request resume"
+        tone="danger"
+        requireText="RESUME"
+        busy={resume.isPending}
+        onConfirm={() => resume.mutate()}
+        onCancel={() => setResumeDialog(false)}
       />
     </div>
   );

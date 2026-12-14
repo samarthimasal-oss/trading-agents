@@ -9,6 +9,7 @@ import type {
   Decision,
   EquityPoint,
   FunnelPayload,
+  GovernorSnapshot,
   Health,
   JournalEvent,
   LearningPayload,
@@ -25,6 +26,7 @@ import type {
   StrategyList,
   StrategyReplay,
   SystemInfo,
+  TradeJournalPayload,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -165,6 +167,20 @@ export const api = {
     apiFetch<{ equity: EquityPoint[]; count: number }>(`/equity?limit=${limit}`),
 
   risk: () => apiFetch<RiskSnapshot>("/risk"),
+  trades: (limit = 200, status?: string) =>
+    apiFetch<TradeJournalPayload>(
+      `/trades?limit=${limit}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
+    ),
+  governorStop: (reason = "operator halt") =>
+    apiFetch<{ ok: boolean; flag: string; note: string; governor: GovernorSnapshot }>(
+      "/risk/governor-stop",
+      { method: "POST", body: { reason } },
+    ),
+  governorResume: () =>
+    apiFetch<{ ok: boolean; flag: string; note: string; governor: GovernorSnapshot }>(
+      "/risk/governor-resume",
+      { method: "POST", body: {} },
+    ),
   emergencyClose: (dryRun: boolean, confirm: string) =>
     apiFetch<{ dry_run: boolean; positions: number; closed: number; symbols: string[]; message: string; replayed?: boolean }>(
       "/risk/emergency-close",

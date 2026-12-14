@@ -9,6 +9,7 @@ import { LiveProvider } from "./hooks/useLiveSocket";
 import { BacktestingPage } from "./pages/Backtesting";
 import { CommitteePage } from "./pages/Committee";
 import { FunnelPage } from "./pages/Funnel";
+import { JournalPage } from "./pages/Journal";
 import { LearningPage } from "./pages/Learning";
 import { LiveTradingPage } from "./pages/LiveTrading";
 import { MarketIntelligencePage } from "./pages/MarketIntelligence";
@@ -53,6 +54,7 @@ function AuthedApp({ token }: { token: string | null }) {
           <Route path="backtests" element={<BacktestingPage />} />
           <Route path="learning" element={<LearningPage />} />
           <Route path="funnel" element={<FunnelPage />} />
+          <Route path="journal" element={<JournalPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

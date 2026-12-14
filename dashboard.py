@@ -223,8 +223,10 @@ def governor_state_file(cfg: dict | None = None) -> str:
     """One state-file path for reads and flag writes, anchored at the repo."""
     cfg = cfg or load_cfg()
     risk = cfg.get("risk") or {}
-    return str(risk.get("governor_state_file")
-               or os.path.join(ROOT, "state", "governor_state.json"))
+    value = str(risk.get("governor_state_file") or "").strip()
+    if not value:
+        return os.path.join(ROOT, "state", "governor_state.json")
+    return value if os.path.isabs(value) else os.path.join(ROOT, value)
 
 
 def governor_snapshot() -> dict:
