@@ -37,6 +37,8 @@ class SmcStrategy(BaseStrategy):
         "max_bars_in_trade": 30,
         "max_range_position": 0.55,
         "sessions": ["london", "overlap", "newyork"],
+        "htf_filter": False,
+        "htf_timeframe": "h4",
     }
 
     # ------------------------------------------------------------------ helpers
@@ -76,6 +78,12 @@ class SmcStrategy(BaseStrategy):
         row = ctx.row
         atr = ctx.atr
         close = ctx.close
+        htf_filter = bool(self.params.get("htf_filter"))
+        htf_tf = str(self.params.get("htf_timeframe", "h4")).lower()
+        if htf_tf not in ("h1", "h4"):
+            htf_tf = "h4"
+        raw_htf = row.get(f"{htf_tf}_trend", 0)
+        htf_trend = int(float(raw_htf)) if _finite(raw_htf) else 0
         lookback = max(3, int(self.params["sweep_lookback"]))
         struct_lookback = max(1, int(self.params["structure_lookback"]))
         recent = ctx.recent(lookback)
@@ -97,7 +105,9 @@ class SmcStrategy(BaseStrategy):
 
         # ------------------------------------------------------------ long setup
         swept_low = bool(recent["sweep_low"].any()) if "sweep_low" in recent else False
-        if swept_low and self._displacement(structure, 1) and range_position <= max_pos:
+        if (swept_low and self._displacement(structure, 1)
+                and range_position <= max_pos
+                and (not htf_filter or htf_trend > 0)):
             sweep_level = self._recent_level(recent, "sweep_low", "sweep_low_level", "low")
             zone_bottom = bull_zone[0] if bull_zone else sweep_level
             stop = min(sweep_level, zone_bottom) - buffer
@@ -110,6 +120,8 @@ class SmcStrategy(BaseStrategy):
                     f"bullish displacement/BOS in last {struct_lookback} bars",
                     f"range position {range_position:.2f} (discount)",
                 ]
+                if htf_filter:
+                    evidence.append(f"{htf_tf.upper()} EMA trend up")
                 if bull_zone:
                     if self._near(close, bull_zone, atr):
                         confluence += 0.12
@@ -132,7 +144,9 @@ class SmcStrategy(BaseStrategy):
 
         # ----------------------------------------------------------- short setup
         swept_high = bool(recent["sweep_high"].any()) if "sweep_high" in recent else False
-        if swept_high and self._displacement(structure, -1) and range_position >= 1.0 - max_pos:
+        if (swept_high and self._displacement(structure, -1)
+                and range_position >= 1.0 - max_pos
+                and (not htf_filter or htf_trend < 0)):
             sweep_level = self._recent_level(recent, "sweep_high", "sweep_high_level", "high")
             zone_top = bear_zone[1] if bear_zone else sweep_level
             stop = max(sweep_level, zone_top) + buffer
@@ -145,6 +159,8 @@ class SmcStrategy(BaseStrategy):
                     f"bearish displacement/BOS in last {struct_lookback} bars",
                     f"range position {range_position:.2f} (premium)",
                 ]
+                if htf_filter:
+                    evidence.append(f"{htf_tf.upper()} EMA trend down")
                 if bear_zone:
                     if self._near(close, bear_zone, atr):
                         confluence += 0.12

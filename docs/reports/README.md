@@ -18,6 +18,21 @@ out-of-sample forward window fails every net-R gate (455 trades, -0.178R,
 PF 1.00, bootstrap interval crossing zero). No engine is promoted; funded
 live remains blocked.
 
+## XAUUSD H4-aligned SMC (Python research, 2026-12-14)
+
+[`xauusd-htf-smc-2026-12-14.md`](xauusd-htf-smc-2026-12-14.md) is a
+pre-registered test of the last open research requirement: does requiring the
+completed H4 EMA(20/50) trend to agree with the SMC sweep + displacement setup
+improve the frozen forward window? The causal H1/H4 trend columns are now in
+the feature layer, but the filter is opt-in and off by default.
+
+**Result: FAIL.** The aligned variant produced 32 trades, **-4.45R** (PF 0.71,
+expectancy -0.139R) versus 50 unfiltered trades at -1.94R (PF 0.91). The 95%
+interval for aligned mean R is [-0.371, +0.104]; the sample misses the
+pre-registered 100-trade floor. H4 alignment reduced frequency but made the
+expectancy worse, so the trial is recorded as `fail`, no engine is promoted and
+`config.json` is unchanged. Full suite: **547 passed**.
+
 ## Phase 2 walk-forward / holdout (Python, 2026-11-12)
 
 `phase2_walkforward_2026-11-12.md` runs the five fixed rule engines across four

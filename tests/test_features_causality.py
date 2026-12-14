@@ -8,6 +8,9 @@ from market.features import add_sessions, build_features
 from market.structure import confirmed_swings
 
 
+FEATURE_CONFIG = {"htf_fast": 2, "htf_slow": 3}
+
+
 def _bars(n: int = 320, step: int = 900) -> pd.DataFrame:
     rng = np.random.default_rng(7)
     price = 2000.0
@@ -31,12 +34,12 @@ def _bars(n: int = 320, step: int = 900) -> pd.DataFrame:
 
 def test_future_bars_do_not_change_past_features():
     df = _bars(320)
-    base = build_features(df)
+    base = build_features(df, FEATURE_CONFIG)
     cut = 180
     mutated = df.copy()
     mutated.loc[cut + 1:, ["open", "high", "low", "close"]] *= 1.7
     mutated.loc[cut + 1:, "tick_volume"] *= 3.0
-    changed = build_features(mutated)
+    changed = build_features(mutated, FEATURE_CONFIG)
 
     numeric_cols = [
         c for c in base.columns
@@ -47,6 +50,28 @@ def test_future_bars_do_not_change_past_features():
         right = changed.loc[:cut, col].to_numpy(dtype=float)
         assert np.allclose(left, right, equal_nan=True), f"lookahead in {col}"
     assert base.loc[:cut, "session"].tolist() == changed.loc[:cut, "session"].tolist()
+
+
+def test_htf_trend_uses_only_completed_buckets():
+    base_time = (1_700_006_400 // 86_400) * 86_400
+    rows = []
+    for i in range(64):                       # 16 hours of M15 bars
+        price = 100.0 + 0.5 * i
+        rows.append({
+            "time": base_time + i * 900,
+            "open": price, "high": price + 1.0,
+            "low": price - 1.0, "close": price + 0.5,
+            "tick_volume": 1.0,
+        })
+    out = build_features(pd.DataFrame(rows), FEATURE_CONFIG)
+
+    # the 00:00, 04:00 and 08:00 buckets only see two completed buckets at
+    # most, so the three-period slow EMA is not ready and the trend stays flat
+    early = out[out["time"] < base_time + 12 * 3600]
+    assert (early["h4_trend"] == 0).all()
+    # the 12:00 bucket sees the completed 08:00 bucket and the rising close
+    late = out[out["time"] >= base_time + 12 * 3600]
+    assert (late["h4_trend"] == 1).all()
 
 
 def test_swing_is_confirmed_only_after_lookback():

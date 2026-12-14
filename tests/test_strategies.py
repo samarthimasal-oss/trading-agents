@@ -51,6 +51,8 @@ DEFAULTS = {
     "sweep_low": False,
     "sweep_high_level": np.nan,
     "sweep_low_level": np.nan,
+    "h1_trend": 0,
+    "h4_trend": 0,
     "displacement_up": False,
     "displacement_down": False,
     "bos_up": False,
@@ -139,6 +141,27 @@ def test_smc_long_signal_after_sweep_and_displacement():
     assert sig.direction == 1
     assert sig.stop < 99.0
     assert sig.rr >= 1.5
+
+
+def test_smc_htf_filter_requires_alignment():
+    setup = {
+        "sweep_low": True, "sweep_low_level": 98.0,
+        "displacement_up": True, "range_position": 0.2,
+        "ob_bull_top": 101.0, "ob_bull_bottom": 99.0,
+        "close": 100.0, "high": 100.5, "low": 99.5,
+    }
+
+    blocked = SmcStrategy({"htf_filter": True, "htf_timeframe": "h4"})
+    assert blocked.evaluate(_context({**setup, "h4_trend": -1})) == []
+    assert blocked.evaluate(_context({**setup, "h4_trend": 0})) == []
+
+    aligned = blocked.evaluate(_context({**setup, "h4_trend": 1}))
+    assert len(aligned) == 1
+    assert aligned[0].direction == 1
+    assert any("H4 EMA trend up" in item for item in aligned[0].evidence)
+
+    # the filter is opt-in: the default engine still signals on a flat H4
+    assert len(SmcStrategy().evaluate(_context(setup))) == 1
 
 
 def test_momentum_long_signal():

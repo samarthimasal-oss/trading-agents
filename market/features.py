@@ -29,6 +29,8 @@ DEFAULT_FEATURE_CONFIG: dict = {
     "percentile_window": 96,
     "swing_lookback": 2,
     "displacement_atr": 1.0,
+    "htf_fast": 20,
+    "htf_slow": 50,
 }
 
 SESSIONS = ("asia", "london", "overlap", "newyork", "off")
@@ -128,6 +130,33 @@ def add_sessions(df: pd.DataFrame) -> pd.DataFrame:
     out["session"] = out["hour_utc"].map(_session_label)
     out["is_trade_session"] = out["session"].isin(
         ["london", "overlap", "newyork"])
+    return out
+
+
+def add_htf_trend(df: pd.DataFrame, fast: int = 20,
+                  slow: int = 50) -> pd.DataFrame:
+    """Completed H1/H4 EMA trend, shifted so the current bucket is invisible.
+
+    A base-timeframe row only sees the trend of the *previous* completed H1 or
+    H4 bucket.  This keeps the feature causal even when the row sits in the
+    middle of a higher-timeframe candle.
+    """
+    out = df.copy()
+    if "time" not in out.columns:
+        raise ValueError("htf trend requires a 'time' column")
+    stamps = pd.to_datetime(out["time"], unit="s", utc=True)
+    for name, rule in (("h1", "1h"), ("h4", "4h")):
+        bucket = stamps.dt.floor(rule)
+        closes = out.groupby(bucket)["close"].last()
+        fast_ema = _ema(closes, fast)
+        slow_ema = _ema(closes, slow)
+        trend = pd.Series(0, index=closes.index, dtype="int64")
+        ready = fast_ema.notna() & slow_ema.notna()
+        trend[ready & (fast_ema > slow_ema)] = 1
+        trend[ready & (fast_ema < slow_ema)] = -1
+        out[f"{name}_trend"] = (
+            bucket.map(trend.shift(1)).fillna(0).astype("int64")
+        )
     return out
 
 
@@ -240,6 +269,8 @@ def build_features(df: pd.DataFrame, config: dict | None = None) -> pd.DataFrame
     out["vol_z"] = _zscore(out["tick_volume"], cfg["volume_window"]).fillna(0.0)
 
     out = add_sessions(out)
+    out = add_htf_trend(
+        out, fast=int(cfg["htf_fast"]), slow=int(cfg["htf_slow"]))
     out = add_previous_day_levels(out)
     out = add_session_ranges(out)
 

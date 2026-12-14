@@ -185,8 +185,11 @@ Exit gate: clean working tree, full suite green, remote head matches local.
 - Demo dry-run (`main.py run --dry-run --once`) completed one cycle on
   MetaQuotes-Demo with no traceback and no orders sent. The legacy path
   proposed three entries and blocked USDJPY on the dead-market gate.
-- All four registered trials are still `fail`; `research/strategy_status.json`
-  promotes nothing. The V2 path is flat when enabled today.
+- All five registered trials are `fail`; `research/strategy_status.json`
+  promotes nothing. The V2 path is flat when enabled today. The newest trial
+  pre-registered H4-aligned SMC on the frozen forward window: 32 aligned trades,
+  -4.45R, PF 0.71, every gate failed.
+  See `docs/reports/xauusd-htf-smc-2026-12-14.md`.
 
 ## Rollback
 
@@ -239,7 +242,8 @@ Exit gate: clean working tree, full suite green, remote head matches local.
 5. Start with `--dry-run`; the legacy path is untouched while
    `strategies.live_enabled=false`.
 
-Current evidence: all four registered trials are `fail` and the signal study
+Current evidence: all five registered trials are `fail` and the signal study
 returned NO INFORMATION, so `research/strategy_status.json` deliberately
-promotes nothing. The V2 path, when enabled today, stays flat.
+promotes nothing. The V2 path, when enabled today, stays flat. The H4-aligned
+SMC trial is also negative and underpowered, so `htf_filter` stays off.
 
