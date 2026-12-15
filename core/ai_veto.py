@@ -241,6 +241,8 @@ class AIVeto:
             "fail_closed": self.fail_closed,
             "min_oos_auc": self.min_oos_auc,
             "oos": oos,
+            "trained_at": str(self._metadata.get("trained_at") or ""),
+            "feature_names": list(self._metadata.get("feature_names") or []),
             "error": self._error,
             "evaluations": self._evaluations,
             "vetoes": self._vetoes,

@@ -12,6 +12,7 @@ import {
   Radar,
   Settings,
   ShieldAlert,
+  ShieldQuestion,
   SlidersHorizontal,
   TerminalSquare,
   Users,
@@ -33,6 +34,7 @@ const NAV = [
   { to: "/learning", label: "Learning Centre", icon: BrainCircuit, ready: true },
   { to: "/funnel", label: "Signal Funnel", icon: Filter, ready: true },
   { to: "/journal", label: "Trade Journal", icon: BookOpen, ready: true },
+  { to: "/ai", label: "AI Veto", icon: ShieldQuestion, ready: true },
   { to: "/risk", label: "Risk Centre", icon: ShieldAlert, ready: true },
   { to: "/settings", label: "Settings", icon: Settings, ready: true },
 ];
@@ -47,6 +49,7 @@ const TITLES: Record<string, { title: string; eyebrow: string }> = {
   "/learning": { title: "Learning Centre", eyebrow: "Post-trade" },
   "/funnel": { title: "Signal Funnel", eyebrow: "Conversion" },
   "/journal": { title: "Trade Journal", eyebrow: "Attribution" },
+  "/ai": { title: "AI Veto", eyebrow: "Reject-only" },
   "/risk": { title: "Risk Centre", eyebrow: "Governor" },
   "/settings": { title: "Settings", eyebrow: "Configuration" },
 };

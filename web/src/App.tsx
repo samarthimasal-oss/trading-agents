@@ -7,6 +7,7 @@ import { AppShell } from "./components/AppShell";
 import { ToastProvider } from "./components/Toast";
 import { LiveProvider } from "./hooks/useLiveSocket";
 import { BacktestingPage } from "./pages/Backtesting";
+import { AiVetoPage } from "./pages/AiVeto";
 import { CommitteePage } from "./pages/Committee";
 import { FunnelPage } from "./pages/Funnel";
 import { JournalPage } from "./pages/Journal";
@@ -55,6 +56,7 @@ function AuthedApp({ token }: { token: string | null }) {
           <Route path="learning" element={<LearningPage />} />
           <Route path="funnel" element={<FunnelPage />} />
           <Route path="journal" element={<JournalPage />} />
+          <Route path="ai" element={<AiVetoPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

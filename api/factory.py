@@ -13,6 +13,7 @@ from typing import Any
 
 from api.repository import DashboardStore
 from api.services import ApiSettings, Services
+from api.services.ai_service import AIService
 from api.services.backtests_service import BacktestsService
 from api.services.bridge import bridge_check
 from api.services.committee_service import CommitteeService
@@ -84,6 +85,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
                                  config_getter=config_service.raw)
     funnel = FunnelService(journal, mt5,
                            magic=int(trading.get("magic") or 0))
+    ai = AIService(settings.root, config_service.raw)
 
     return Services(
         settings=settings,
@@ -100,6 +102,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
         backtests=backtests,
         bridge_check=lambda: bridge_check(settings.bridge_host, settings.bridge_port),
         funnel=funnel,
+        ai=ai,
         closeables=[store.close, mt5.shutdown, journal.close, backtests.close],
     )
 

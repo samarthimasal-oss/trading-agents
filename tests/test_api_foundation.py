@@ -643,3 +643,23 @@ def test_websocket_requires_auth_then_pushes_a_snapshot(client):
         assert snapshot["type"] == "snapshot"
         assert snapshot["account"]["login"] == 5057915388
         assert snapshot["runner"]["mode"] in ("stopped", "dry-run")
+
+
+def test_ai_status_is_read_only_and_reports_the_veto_role(client, services):
+    class FakeAI:
+        def status(self):
+            return {"enabled": False, "loaded": False, "role": "reject-only",
+                    "live": {"available": False}}
+
+    services.ai = FakeAI()
+    payload = client.get("/api/v1/ai", headers=AUTH).json()
+    assert payload["ai"]["enabled"] is False
+    assert payload["ai"]["role"] == "reject-only"
+    assert payload["ai"]["live"]["available"] is False
+
+
+def test_ai_status_is_explicit_when_the_service_is_missing(client, services):
+    services.ai = None
+    response = client.get("/api/v1/ai", headers=AUTH)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "ai_unavailable"

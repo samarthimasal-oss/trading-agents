@@ -49,6 +49,43 @@ export interface RunnerStatus {
   stopped_pid?: number;
 }
 
+export interface AILiveSnapshot {
+  available: boolean;
+  mode: string | null;
+  ts: number | null;
+  age_seconds: number | null;
+  stale: boolean;
+  ai: Partial<AIVetoStatus> | null;
+  v2: { enabled?: boolean; approved?: string[] } | null;
+}
+
+export interface AIVetoStatus {
+  enabled: boolean;
+  loaded: boolean;
+  model_path: string;
+  metadata_path: string;
+  version: string;
+  threshold: number;
+  fail_closed: boolean;
+  min_oos_auc: number;
+  oos: { auc?: number; trades?: number; period?: string; [key: string]: unknown };
+  trained_at?: string;
+  feature_names?: string[];
+  error: string;
+  evaluations: number;
+  vetoes: number;
+  allows: number;
+  last_reason: string;
+  role: string;
+  config_error?: string;
+  live?: AILiveSnapshot;
+  stale_after_seconds?: number;
+}
+
+export interface AIStatusPayload {
+  ai: AIVetoStatus;
+}
+
 export interface GuardianState {
   available?: boolean;
   reason?: string;

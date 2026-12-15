@@ -1,5 +1,6 @@
 import type {
   Account,
+  AIStatusPayload,
   ApiErrorBody,
   BacktestJob,
   BacktestJobDetail,
@@ -167,6 +168,7 @@ export const api = {
     apiFetch<{ equity: EquityPoint[]; count: number }>(`/equity?limit=${limit}`),
 
   risk: () => apiFetch<RiskSnapshot>("/risk"),
+  ai: () => apiFetch<AIStatusPayload>("/ai"),
   trades: (limit = 200, status?: string) =>
     apiFetch<TradeJournalPayload>(
       `/trades?limit=${limit}${status ? `&status=${encodeURIComponent(status)}` : ""}`,

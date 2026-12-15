@@ -132,8 +132,9 @@ python main.py dashboard     # http://127.0.0.1:8766
 
 The bearer token is generated once at `state/dashboard_token.txt`; the startup
 message prints the path, never the value. Paste it into the unlock screen.
-All nine pages are live: Overview, Risk Centre, Settings, Live Trading, AI
-Committee, Strategy Desk, Market Intelligence, Backtesting and Learning Centre:
+The console pages are live: Overview, Risk Centre, Settings, Live Trading, AI
+Committee, AI Veto, Strategy Desk, Market Intelligence, Backtesting, Learning
+Centre, Signal Funnel and Trade Journal:
 
 - Overview: equity curve, open positions, runner/bridge/guardian state, committee
   freshness, and journal activity. Empty or stale data is labelled, never
@@ -146,6 +147,10 @@ Committee, Strategy Desk, Market Intelligence, Backtesting and Learning Centre:
   quote, and the read-only decisions/events feed.
 - Committee: the runner's `state/live.json` board with agent votes and Kronos
   context, plus recorded decisions from the journal.
+- AI Veto: the read-only reject-only gate — enabled/loaded, OOS AUC and trade
+  count, training date, threshold, feature contract, fail-closed state, live
+  counters and last verdict. It cannot choose direction, size, entry, stop,
+  target or send orders; it is disabled by default.
 - Strategy Desk: research-only engine overrides (`state/strategy_overrides.json`),
   a closed-bar signal scan that discards the forming bar, and an in-sample
   replay with next-bar fills. Results always carry

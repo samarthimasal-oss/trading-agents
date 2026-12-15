@@ -284,15 +284,17 @@ research replay (costs, next-bar fills)
 The FastAPI console remains the primary UI. Additions:
 
 - governor status: state, day P/L, drawdown, loss streak, lockout, emergency;
-- AI status: enabled, model version, OOS metrics, threshold, veto counts;
+- AI veto status: `GET /ai` exposes enabled/loaded, model version, OOS AUC and
+  trades, training date, feature contract, threshold, fail-closed state, runner
+  counters and the last verdict; the endpoint is read-only;
 - strategy status: engine, promotion decision, trial id, last validation;
 - journal analytics: expectancy R, win rate, PF, MFE/MAE, exit reasons;
 - emergency stop and resume controls that call the governor, never the
   executor directly.
 
 The legacy Flask dashboard remains available; the React console now covers the
-governor HALT/resume controls, risk snapshot and trade journal. Neither
-dashboard may bypass the governor.
+AI veto status, governor HALT/resume controls, risk snapshot and trade journal.
+Neither dashboard may bypass the governor.
 
 ## 8. Safety invariants
 

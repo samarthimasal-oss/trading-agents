@@ -115,6 +115,15 @@ def system_info(request: Request) -> dict:
     }
 
 
+@router.get("/ai", dependencies=[Depends(require_auth)])
+def ai_status(request: Request) -> dict:
+    """Read-only status of the reject-only AI veto."""
+    service = _services(request).ai
+    if service is None:
+        raise APIError(503, "ai_unavailable", "AI status is not configured")
+    return {"ai": service.status()}
+
+
 @router.get("/system/logs", dependencies=[Depends(require_auth)])
 def system_logs(request: Request, lines: int = Query(80, ge=1, le=500)) -> dict:
     services = _services(request)
