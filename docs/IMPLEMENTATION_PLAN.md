@@ -163,8 +163,8 @@ Exit gate: clean working tree, full suite green, remote head matches local.
   promotion.
 - Integration tests with fakes: pipeline decisions, runner branch, executor
   call count, journal lifecycle.
-- Regression: the original 472 tests keep passing; V2 adds 68 tests
-  (540 total at the final run).
+- Regression: the original 472 tests keep passing; V2 and post-merge work add
+  97 tests (569 total at the latest run).
 - Research: replay + walk-forward with costs; negative results are valid
   outcomes and must be reported.
 - Demo: dry-run first; live demo only with explicit user approval.
@@ -191,6 +191,22 @@ Exit gate: clean working tree, full suite green, remote head matches local.
   -4.45R, PF 0.71, every gate failed.
   See `docs/reports/xauusd-htf-smc-2026-12-14.md`.
 
+### Additional evidence (2026-12-15)
+
+- Native EA compiled (0 errors, 0 warnings) and soaked in the MT5 Strategy
+  Tester: XAUUSD M15, 2026-10-01 → 2026-12-01, every-tick generation. 125
+  trades in 60.2 days, no runtime errors, no structural defects, money and R
+  totals reconcile exactly. Net **+1.97R** (PF 1.05, max DD 7.84R / 3.89%)
+  with **t-stat 0.21**, so this is execution coverage, not edge evidence.
+  See `docs/reports/phase3_ea_soak_2026-12-15.md`.
+- Read-only broker execution audit (new
+  `scripts/broker_execution_audit.py`): account/terminal switches, trade mode,
+  volume limits, stops/freeze, filling modes, swaps, spread gates and
+  value-per-point consistency. All four config symbols pass; no orders placed,
+  so fill quality, slippage and commission remain unaudited. See
+  `docs/reports/broker-execution-audit-2026-12-15.md`.
+- Full suite after both: **569 passed**; `config.json` hash unchanged.
+
 ## Rollback
 
 - Set `strategies.live_enabled=false` to return to the legacy path.
@@ -212,6 +228,11 @@ Exit gate: clean working tree, full suite green, remote head matches local.
 | 5 Validation/promotion | done; no engine promoted |
 | 6 Dashboard | done: governor/risk/AI/trade journal + HALT/resume in Flask; FastAPI trades/risk + governor-stop/resume + read-only `GET /ai`; React risk-governor panel, Trade Journal and AI Veto view (metadata gate + live counters) built |
 | 7 Cleanup/report | done: docs, final report, tests, demo smoke |
+
+Post-plan verification (2026-12-15): native EA soak completed (125 trades, no
+runtime or structural errors, +1.97R, t=0.21 — soak evidence, not edge) and the
+read-only broker parameter audit passed on all four symbols. A fill-level
+execution audit and the legacy live-path decision remain open.
 
 ## Where the V2 pieces live
 
@@ -245,5 +266,7 @@ Exit gate: clean working tree, full suite green, remote head matches local.
 Current evidence: all five registered trials are `fail` and the signal study
 returned NO INFORMATION, so `research/strategy_status.json` deliberately
 promotes nothing. The V2 path, when enabled today, stays flat. The H4-aligned
-SMC trial is also negative and underpowered, so `htf_filter` stays off.
+SMC trial is also negative and underpowered, so `htf_filter` stays off. The
+2026-12-15 EA soak (+1.97R, t=0.21) does not change this: it validates
+execution paths, not edge.
 
