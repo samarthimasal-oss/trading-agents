@@ -144,6 +144,11 @@ funded-safe; funded size stays 0.00. The forward runs are registered as
 |---|---|---|---:|---:|---:|---:|---:|
 | `phase3_ea_2026-08-01_2026-11-01_ohlc` | 2026-08-01 → 2026-11-01 | OHLC (M15) | 202 | 36.63% | **-18.66R** | 0.77 | 26.85R / 12.76% |
 | `phase3_ea_2026-10-01_2026-11-01_m1_ohlc` | 2026-10-01 → 2026-11-01 | "Every tick" requested; broker supplied M1 OHLC ticks | 65 | 27.69% | **-14.33R** | 0.51 | 15.93R / 7.55% |
+| `phase3_ea_2026-10-01_2026-12-01_every_tick` | 2026-10-01 → 2026-12-01 | Every tick (generated) | 125 | 43.20% | +1.97R | 1.05 | 7.84R / 3.89% |
+
+The December row is a **soak test**, not an edge result: 125 trades with no
+runtime or structural errors, but a t-statistic of 0.21 means the +1.97R is
+noise. See [`phase3_ea_soak_2026-12-15.md`](phase3_ea_soak_2026-12-15.md).
 
 Common settings: XAUUSD, M15, deposit 100,000 USD, leverage 1:100, native
 tester signals only (no Python), risk 0.5% per trade, one position, max 1.00
@@ -157,18 +162,23 @@ cost estimate, and strategy/session/month breakdowns.
 
 ## What the EA tester results say
 
-- **No demonstrated edge.** Both periods lose money after costs. Trend is
-  roughly break-even (PF 0.97 over three months); momentum and SMC are
-  clearly negative in this sample.
+- **No demonstrated edge.** The two archived periods lose money after costs,
+  and the December soak is break-even within noise (+1.97R, t-stat 0.21). Trend
+  is roughly break-even over the three-month and soak windows (PF 0.94–0.97)
+  but lost in the one-month M1 run (PF 0.67); momentum is positive in the soak
+  but clearly negative in that one-month run; SMC is negative in both recent
+  samples.
 - **Breakout was effectively dormant**: one trade in three months. Its
   filters (session range, compression, volume, first close beyond the level)
   are too restrictive for this data. This is a research item, not a pass.
-- **Overlap session was the worst** in both runs; New York was close to
-  break-even in the three-month run.
+- **Overlap session was the worst** in both archived runs; it was the only
+  clearly positive session in the December soak (+4.42R over 51 trades). New
+  York was close to break-even in the three-month run.
 - **Execution model matters**: the one-month "every tick" request produced
   only M1 OHLC ticks (7,744 ticks) because real tick data was not available
   for this broker/symbol/period. Results differ materially from the OHLC run,
-  so treat both as sensitivity checks, not precise simulations.
+  so treat both as sensitivity checks, not precise simulations. The December
+  soak likewise used 15.8M generated ticks, not a real-tick archive.
 - The two-month intermediate run (2026-09-01 → 2026-11-01, 137 trades,
   -15.03R, PF 0.73) was superseded by the three-month archive above.
 - `max_drawdown_pct` now uses the real deposit captured in `OnInit`; the
