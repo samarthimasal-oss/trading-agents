@@ -39,9 +39,11 @@ sizing, partial/breakeven/trailing/time exits, idempotent intents, halt/resume,
 reconciliation and Strategy Tester reports. It compiles with zero errors and
 zero warnings and runs in the tester without Python. The Python↔EA PAPER
 smoke test passed on 2026-11-11 (dry-run ack, duplicate rejection,
-bridge-restart reconnect, zero-mismatch reconciliation). Three in-sample
-tester passes lost money (**-18.66R** over three months, PF 0.77), so the EA
-stays PAPER/dry-run by default and is not authorised for live trading.
+bridge-restart reconnect, zero-mismatch reconciliation). The three older
+in-sample tester passes lost money; the 2026-12-15 soak was break-even within
+noise (+1.97R, t=0.21, 125 trades) with no runtime or structural errors, which
+validates execution paths rather than edge. The EA stays PAPER/dry-run by
+default and is not authorised for live trading.
 Reports: [`docs/reports/`](docs/reports/README.md). Protocol:
 [`docs/PROTOCOL.md`](docs/PROTOCOL.md). See section 7.
 
@@ -462,14 +464,18 @@ Safety model:
 - Sockets are unavailable in the Strategy Tester, so `TESTER` mode never waits
   for Python.
 
-Honest tester evidence: three in-sample XAUUSD M15 passes lost money
-(202 trades, -18.66R, PF 0.77 over 2026-08-01 → 2026-11-01; 65 trades,
--14.33R on the one-month check). The EA is therefore **not** promoted to live
-execution. The Python live configuration is equally negative on genuinely new
-bars: 2,010 trades after 2026-10-26 produced -381.9R, PF 0.61 and -$64,636.78,
-and no session/regime cell survived a Reality Check family test. `config.json`
-is unchanged. Full reports, caveats and the sizing bug found during the pass
-are in [`docs/reports/README.md`](docs/reports/README.md).
+Honest tester evidence: the archived passes lost money (202 trades, -18.66R,
+PF 0.77 over 2026-08-01 → 2026-11-01; 65 trades, -14.33R on the one-month
+check). The 2026-12-15 soak completed 125 trades with no runtime or structural
+errors but only +1.97R (PF 1.05, t-stat 0.21), which is noise. No pass
+demonstrates an edge, so the EA is therefore **not** promoted to live
+execution. A read-only broker parameter audit on 2026-12-15 passed on all four
+symbols; a fill-level audit remains open. The Python live configuration is
+equally negative on genuinely new bars: 2,010 trades after 2026-10-26 produced
+-381.9R, PF 0.61 and -$64,636.78, and no session/regime cell survived a Reality
+Check family test. `config.json` is unchanged. Full reports, caveats and the
+sizing bug found during the pass are in
+[`docs/reports/README.md`](docs/reports/README.md).
 
 ## 8. Test before going live (in this order)
 

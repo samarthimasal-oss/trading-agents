@@ -12,7 +12,8 @@ an edge and must not be used to promote a strategy to live trading.
 [`v2-upgrade-2026-12-13.md`](v2-upgrade-2026-12-13.md) covers the
 `upgrade/next-generation` work: trade journal, independent risk governor,
 reject-only AI veto, promotion gate, one-decision pipeline and dashboard
-controls. Full suite: **540 passed**. The XAUUSD M15 replay remains
+controls. Full suite after the post-merge AI console and broker audit:
+**569 passed**. The XAUUSD M15 replay remains
 **-$15,631.33 after costs (PF 0.96, 30.4% max DD, 16.1 trades/day)** and the
 out-of-sample forward window fails every net-R gate (455 trades, -0.178R,
 PF 1.00, bootstrap interval crossing zero). No engine is promoted; funded
@@ -280,6 +281,17 @@ The same pass also:
   reattached with SL/TP and reported `missing_in_python`, and flattened through
   the EA.
 
+## Broker parameter audit (2026-12-15)
+
+[`broker-execution-audit-2026-12-15.md`](broker-execution-audit-2026-12-15.md)
+is a read-only check of the demo broker's execution parameters against the EA
+and Python assumptions. The new `scripts/broker_execution_audit.py` reports all
+four symbols in full trading mode, stops/freeze at 0, 0.01 volume steps, current
+spreads inside the configured gates and FOK/IOC filling. XAUUSD now reports a
+tick value of 1.0, matching the 100 oz contract, so the historical 0.1 quirk is
+gone on build 6410. No order is placed by the audit, so fill quality, slippage
+and commission remain unaudited.
+
 ## Gates still open
 
 - Walk-forward, out-of-sample and holdout validation: **completed and FAILED**
@@ -316,4 +328,8 @@ The same pass also:
   reconciled and closed through the EA. Both live mismatch directions and both
   restart paths are now exercised; see
   [`upgrade-performance-reliability.md`](upgrade-performance-reliability.md).
+- Broker fill-quality audit: **not performed.** The parameter audit above
+  passed, but no supervised demo-order run has measured slippage, rejection
+  rate, fill quality or commission. The 2026-12-03/04 drills tested
+  reconciliation and restarts, not execution cost.
 - Only after those pass should any engine be considered for live execution.

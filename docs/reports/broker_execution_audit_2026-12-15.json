@@ -1,0 +1,441 @@
+{
+ "generated": "2026-12-15T07:52:37+00:00",
+ "kind": "read-only broker execution audit; no orders placed",
+ "account": {
+  "login": 5057915388,
+  "server": "MetaQuotes-Demo",
+  "company": "MetaQuotes Ltd.",
+  "currency": "USD",
+  "trade_mode": 0,
+  "trade_mode_name": "demo",
+  "leverage": 100,
+  "margin_mode": 2,
+  "margin_so_mode": 0,
+  "balance": 101583.43,
+  "equity": 101583.43,
+  "margin": 0.0,
+  "margin_free": 101583.43,
+  "commission_blocked": 0.0,
+  "checks": [
+   {
+    "name": "trade_allowed",
+    "ok": true,
+    "severity": "fail",
+    "detail": "account trading is enabled"
+   },
+   {
+    "name": "trade_expert",
+    "ok": true,
+    "severity": "fail",
+    "detail": "expert trading is enabled"
+   },
+   {
+    "name": "account_mode",
+    "ok": true,
+    "severity": "warn",
+    "detail": "account mode is demo"
+   }
+  ]
+ },
+ "terminal": {
+  "build": 6410,
+  "name": "MetaTrader 5",
+  "company": "MetaQuotes Ltd.",
+  "path": "C:\\Program Files\\MetaTrader 5",
+  "data_path": "C:\\Users\\Samarth\\AppData\\Roaming\\MetaQuotes\\Terminal\\D0E8209F77C8CF37AD8BF550E51FF075",
+  "maxbars": 100000000,
+  "ping_last": 158825,
+  "connected": true,
+  "trade_allowed": true,
+  "tradeapi_disabled": false,
+  "checks": [
+   {
+    "name": "connected",
+    "ok": true,
+    "severity": "fail",
+    "detail": "terminal is connected"
+   },
+   {
+    "name": "terminal_trade_allowed",
+    "ok": true,
+    "severity": "fail",
+    "detail": "terminal trading is enabled"
+   },
+   {
+    "name": "tradeapi_enabled",
+    "ok": true,
+    "severity": "fail",
+    "detail": "trade API is enabled"
+   }
+  ]
+ },
+ "symbols": [
+  {
+   "symbol": "XAUUSD",
+   "description": "Gold vs US Dollar",
+   "path": "Metals\\XAUUSD",
+   "available": true,
+   "visible": true,
+   "digits": 2,
+   "point": 0.01,
+   "bid": 3709.18,
+   "ask": 3709.33,
+   "spread_points": 15.0,
+   "spread_float": true,
+   "trade_mode": 4,
+   "trade_mode_name": "full",
+   "trade_exemode": 2,
+   "filling_mode": 3,
+   "volume_min": 0.01,
+   "volume_max": 100.0,
+   "volume_step": 0.01,
+   "contract_size": 100.0,
+   "tick_size": 0.01,
+   "tick_value": 1.0,
+   "tick_value_per_point": 1.0,
+   "contract_per_point": 1.0,
+   "effective_value_per_point": 1.0,
+   "contract_tick_ratio": 1.0,
+   "profit_currency": "USD",
+   "base_currency": "XAU",
+   "stops_level": 0,
+   "freeze_level": 0,
+   "swap_mode": 1,
+   "swap_long": -12.6,
+   "swap_short": -4.6,
+   "margin_initial": 0.0,
+   "assumptions": {
+    "max_lots": 1.0,
+    "stop_buffer_points": 5,
+    "max_spread_points": 80.0
+   },
+   "checks": [
+    {
+     "name": "trade_mode",
+     "ok": true,
+     "severity": "fail",
+     "detail": "trade mode is full"
+    },
+    {
+     "name": "volume_min",
+     "ok": true,
+     "severity": "fail",
+     "detail": "min volume 0.01 vs EA cap 1"
+    },
+    {
+     "name": "volume_max",
+     "ok": true,
+     "severity": "fail",
+     "detail": "max volume 100 vs EA cap 1"
+    },
+    {
+     "name": "volume_step",
+     "ok": true,
+     "severity": "fail",
+     "detail": "volume step is 0.01"
+    },
+    {
+     "name": "stop_buffer",
+     "ok": true,
+     "severity": "fail",
+     "detail": "EA stop buffer is 5 points"
+    },
+    {
+     "name": "value_per_point",
+     "ok": true,
+     "severity": "fail",
+     "detail": "tick-derived 1.0000, contract-derived 1.0000, EA uses 1.0000 (contract/tick ratio 1)"
+    },
+    {
+     "name": "spread_gate",
+     "ok": true,
+     "severity": "warn",
+     "detail": "spread 15 points vs gate 80"
+    },
+    {
+     "name": "filling_modes",
+     "ok": true,
+     "severity": "warn",
+     "detail": "filling mode mask 3 (1=FOK, 2=IOC; 0 = broker default)"
+    }
+   ]
+  },
+  {
+   "symbol": "EURUSD",
+   "description": "Euro vs US Dollar",
+   "path": "Forex\\EURUSD",
+   "available": true,
+   "visible": true,
+   "digits": 5,
+   "point": 1e-05,
+   "bid": 1.07357,
+   "ask": 1.0735999999999999,
+   "spread_points": 3.0,
+   "spread_float": true,
+   "trade_mode": 4,
+   "trade_mode_name": "full",
+   "trade_exemode": 2,
+   "filling_mode": 1,
+   "volume_min": 0.01,
+   "volume_max": 500.0,
+   "volume_step": 0.01,
+   "contract_size": 100000.0,
+   "tick_size": 1e-05,
+   "tick_value": 1.0,
+   "tick_value_per_point": 1.0,
+   "contract_per_point": 1.0,
+   "effective_value_per_point": 1.0,
+   "contract_tick_ratio": 1.0,
+   "profit_currency": "USD",
+   "base_currency": "EUR",
+   "stops_level": 0,
+   "freeze_level": 0,
+   "swap_mode": 1,
+   "swap_long": -0.7,
+   "swap_short": -1.0,
+   "margin_initial": 0.0,
+   "assumptions": {
+    "max_lots": 1.0,
+    "stop_buffer_points": 5,
+    "max_spread_points": 20.0
+   },
+   "checks": [
+    {
+     "name": "trade_mode",
+     "ok": true,
+     "severity": "fail",
+     "detail": "trade mode is full"
+    },
+    {
+     "name": "volume_min",
+     "ok": true,
+     "severity": "fail",
+     "detail": "min volume 0.01 vs EA cap 1"
+    },
+    {
+     "name": "volume_max",
+     "ok": true,
+     "severity": "fail",
+     "detail": "max volume 500 vs EA cap 1"
+    },
+    {
+     "name": "volume_step",
+     "ok": true,
+     "severity": "fail",
+     "detail": "volume step is 0.01"
+    },
+    {
+     "name": "stop_buffer",
+     "ok": true,
+     "severity": "fail",
+     "detail": "EA stop buffer is 5 points"
+    },
+    {
+     "name": "value_per_point",
+     "ok": true,
+     "severity": "fail",
+     "detail": "tick-derived 1.0000, contract-derived 1.0000, EA uses 1.0000 (contract/tick ratio 1)"
+    },
+    {
+     "name": "spread_gate",
+     "ok": true,
+     "severity": "warn",
+     "detail": "spread 3 points vs gate 20"
+    },
+    {
+     "name": "filling_modes",
+     "ok": true,
+     "severity": "warn",
+     "detail": "filling mode mask 1 (1=FOK, 2=IOC; 0 = broker default)"
+    }
+   ]
+  },
+  {
+   "symbol": "GBPUSD",
+   "description": "Pound Sterling vs US Dollar",
+   "path": "Forex\\GBPUSD",
+   "available": true,
+   "visible": true,
+   "digits": 5,
+   "point": 1e-05,
+   "bid": 1.2830599999999999,
+   "ask": 1.2831000000000001,
+   "spread_points": 4.0,
+   "spread_float": true,
+   "trade_mode": 4,
+   "trade_mode_name": "full",
+   "trade_exemode": 2,
+   "filling_mode": 1,
+   "volume_min": 0.01,
+   "volume_max": 500.0,
+   "volume_step": 0.01,
+   "contract_size": 100000.0,
+   "tick_size": 1e-05,
+   "tick_value": 1.0,
+   "tick_value_per_point": 1.0,
+   "contract_per_point": 1.0,
+   "effective_value_per_point": 1.0,
+   "contract_tick_ratio": 1.0,
+   "profit_currency": "USD",
+   "base_currency": "GBP",
+   "stops_level": 0,
+   "freeze_level": 0,
+   "swap_mode": 1,
+   "swap_long": -0.2,
+   "swap_short": -2.2,
+   "margin_initial": 0.0,
+   "assumptions": {
+    "max_lots": 1.0,
+    "stop_buffer_points": 5,
+    "max_spread_points": 20.0
+   },
+   "checks": [
+    {
+     "name": "trade_mode",
+     "ok": true,
+     "severity": "fail",
+     "detail": "trade mode is full"
+    },
+    {
+     "name": "volume_min",
+     "ok": true,
+     "severity": "fail",
+     "detail": "min volume 0.01 vs EA cap 1"
+    },
+    {
+     "name": "volume_max",
+     "ok": true,
+     "severity": "fail",
+     "detail": "max volume 500 vs EA cap 1"
+    },
+    {
+     "name": "volume_step",
+     "ok": true,
+     "severity": "fail",
+     "detail": "volume step is 0.01"
+    },
+    {
+     "name": "stop_buffer",
+     "ok": true,
+     "severity": "fail",
+     "detail": "EA stop buffer is 5 points"
+    },
+    {
+     "name": "value_per_point",
+     "ok": true,
+     "severity": "fail",
+     "detail": "tick-derived 1.0000, contract-derived 1.0000, EA uses 1.0000 (contract/tick ratio 1)"
+    },
+    {
+     "name": "spread_gate",
+     "ok": true,
+     "severity": "warn",
+     "detail": "spread 4 points vs gate 20"
+    },
+    {
+     "name": "filling_modes",
+     "ok": true,
+     "severity": "warn",
+     "detail": "filling mode mask 1 (1=FOK, 2=IOC; 0 = broker default)"
+    }
+   ]
+  },
+  {
+   "symbol": "USDJPY",
+   "description": "US Dollar vs Yen",
+   "path": "Forex\\USDJPY",
+   "available": true,
+   "visible": true,
+   "digits": 3,
+   "point": 0.001,
+   "bid": 161.818,
+   "ask": 161.823,
+   "spread_points": 5.0,
+   "spread_float": true,
+   "trade_mode": 4,
+   "trade_mode_name": "full",
+   "trade_exemode": 2,
+   "filling_mode": 1,
+   "volume_min": 0.01,
+   "volume_max": 500.0,
+   "volume_step": 0.01,
+   "contract_size": 100000.0,
+   "tick_size": 0.001,
+   "tick_value": 0.617959128183262,
+   "tick_value_per_point": 0.617959,
+   "contract_per_point": 100.0,
+   "effective_value_per_point": 0.617959,
+   "contract_tick_ratio": null,
+   "profit_currency": "JPY",
+   "base_currency": "USD",
+   "stops_level": 0,
+   "freeze_level": 0,
+   "swap_mode": 1,
+   "swap_long": -0.1,
+   "swap_short": -0.6,
+   "margin_initial": 0.0,
+   "assumptions": {
+    "max_lots": 1.0,
+    "stop_buffer_points": 5,
+    "max_spread_points": 20.0
+   },
+   "checks": [
+    {
+     "name": "trade_mode",
+     "ok": true,
+     "severity": "fail",
+     "detail": "trade mode is full"
+    },
+    {
+     "name": "volume_min",
+     "ok": true,
+     "severity": "fail",
+     "detail": "min volume 0.01 vs EA cap 1"
+    },
+    {
+     "name": "volume_max",
+     "ok": true,
+     "severity": "fail",
+     "detail": "max volume 500 vs EA cap 1"
+    },
+    {
+     "name": "volume_step",
+     "ok": true,
+     "severity": "fail",
+     "detail": "volume step is 0.01"
+    },
+    {
+     "name": "stop_buffer",
+     "ok": true,
+     "severity": "fail",
+     "detail": "EA stop buffer is 5 points"
+    },
+    {
+     "name": "value_per_point",
+     "ok": true,
+     "severity": "fail",
+     "detail": "tick-derived 0.6180, contract-derived 100.0000, EA uses 0.6180"
+    },
+    {
+     "name": "spread_gate",
+     "ok": true,
+     "severity": "warn",
+     "detail": "spread 5 points vs gate 20"
+    },
+    {
+     "name": "filling_modes",
+     "ok": true,
+     "severity": "warn",
+     "detail": "filling mode mask 1 (1=FOK, 2=IOC; 0 = broker default)"
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "symbols": 4,
+  "failures": 0,
+  "warnings": 0,
+  "failed_checks": [],
+  "warning_checks": []
+ }
+}
