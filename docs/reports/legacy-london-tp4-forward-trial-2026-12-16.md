@@ -135,6 +135,22 @@ tuned on any trial result):
   strictly after the cutoff with at least 300 warmup bars before it, and its
   last bar must be within 4 days of evaluation (prevents recording a stale
   partial window). The spent `bt_XAUUSD_fwd` cache is never read.
+- **Source-digest guard:** the pre-registered trial binds `code_digest`.
+  `evaluate` compares the current `research.manifest.source_digest(ROOT)` with
+  the registered digest and refuses before touching any cache, tick archive or
+  MT5 data if they differ. `record_evaluation` also refuses a report whose
+  manifest source digest differs from the registration, so source drift cannot
+  be recorded as this trial. The evaluator script itself is outside the hashed
+  tree and is captured as `inputs.evaluator_script` in the evaluation
+  manifest. The operational `status` command reports
+  `source_digest_matches`, `bar_cache_exists` and `signal_cache_exists`
+  (no R/PnL).
+- **Tick archive freshness:** an online evaluation always refetches the tick
+  archive for the fresh window instead of reusing an older
+  `state/tick_XAUUSD_M15_trial1.csv`; `--offline` reuses an existing tick CSV
+  without contacting MT5 (or records `not_applicable` when none exists).
+  Explicit `--tick-stats` still reads the given CSV. This prevents gate 7 from
+  being graded on a partial tick window.
 
 ## Deviations log
 

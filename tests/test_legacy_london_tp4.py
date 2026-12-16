@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -469,9 +470,7 @@ def test_collect_rejects_a_non_utc_signal_cache():
 
 
 # ---------------------------------------------------------------- recording
-def test_record_evaluation_appends_revision_and_refuses_a_second_record(
-        tmp_path):
-    path = tmp_path / "trials.jsonl"
+def _register_pending(path, *, code_digest: str) -> None:
     pending = trials.new_trial(
         trial_id=trial.TRIAL_ID,
         created_at="2026-12-16T10:50:00Z",
@@ -481,12 +480,18 @@ def test_record_evaluation_appends_revision_and_refuses_a_second_record(
         timeframe="M15",
         period=["2026-12-16 23:59:00", "2027-01-27 23:59:00"],
         data_fingerprint="pending-forward-bars:strictly-after-2026-12-16T23:59:00Z",
-        code_digest="abc",
+        code_digest=code_digest,
         config={"protocol": "docs"},
         seeds=[42],
         decision="pending",
     )
     trials.register_trial(pending, path=str(path))
+
+
+def test_record_evaluation_appends_revision_and_refuses_a_second_record(
+        tmp_path):
+    path = tmp_path / "trials.jsonl"
+    _register_pending(path, code_digest=manifest.source_digest(trial.ROOT))
     report, _ = _evaluate(_trades([-1.0] * 100, [-100.0] * 100),
                           _trades([0.5] * 100, [100.0] * 100))
     updated = trial.record_evaluation(report, path=str(path),
@@ -520,6 +525,141 @@ def test_record_evaluation_refuses_before_the_evaluation_date(tmp_path):
                                 now="2027-01-27 23:58:59")
 
 
+def test_record_evaluation_refuses_report_from_drifted_source(tmp_path):
+    path = tmp_path / "trials.jsonl"
+    _register_pending(path, code_digest="registered-digest")
+    report, _ = _evaluate(_trades([-1.0] * 100, [-100.0] * 100),
+                          _trades([0.5] * 100, [100.0] * 100))
+    with pytest.raises(RuntimeError, match="code digest"):
+        trial.record_evaluation(report, path=str(path),
+                                now="2027-01-28 00:05")
+    assert len(trials.load_history(path=str(path))) == 1
+    assert trials.load_trials(path=str(path))[0]["decision"] == "pending"
+
+
+# ------------------------------------------------------------- source guard
+def test_source_digest_guard_accepts_matching_pending_trial(tmp_path,
+                                                             monkeypatch):
+    path = tmp_path / "trials.jsonl"
+    _register_pending(path, code_digest="digest-abc")
+    monkeypatch.setattr(trial.repro, "source_digest",
+                        lambda root: "digest-abc")
+    assert trial.check_source_digest(root="ignored", path=str(path)) == \
+        "digest-abc"
+
+
+def test_source_digest_guard_refuses_drifted_source(tmp_path, monkeypatch):
+    path = tmp_path / "trials.jsonl"
+    _register_pending(path, code_digest="registered-digest")
+    monkeypatch.setattr(trial.repro, "source_digest",
+                        lambda root: "drifted-digest")
+    with pytest.raises(RuntimeError, match="source digest drift"):
+        trial.check_source_digest(root="ignored", path=str(path))
+
+
+def test_source_digest_guard_refuses_missing_trial(tmp_path, monkeypatch):
+    monkeypatch.setattr(trial.repro, "source_digest", lambda root: "digest")
+    with pytest.raises(RuntimeError, match="missing from the registry"):
+        trial.check_source_digest(path=str(tmp_path / "missing.jsonl"))
+
+
+def test_source_digest_guard_refuses_registration_without_digest(
+        tmp_path, monkeypatch):
+    path = tmp_path / "trials.jsonl"
+    _register_pending(path, code_digest="")
+    monkeypatch.setattr(trial.repro, "source_digest", lambda root: "digest")
+    with pytest.raises(RuntimeError, match="no registered code_digest"):
+        trial.check_source_digest(path=str(path))
+
+
+def test_evaluate_cli_refuses_source_digest_drift_without_touching_caches(
+        monkeypatch, capsys):
+    def fail(*args, **kwargs):
+        raise AssertionError("cache/config must not be touched on drift")
+
+    def drift(*args, **kwargs):
+        raise RuntimeError("source digest drift: frozen source changed")
+
+    monkeypatch.setattr(trial, "check_source_digest", drift)
+    monkeypatch.setattr(trial, "load_pinned_config", fail)
+    monkeypatch.setattr(trial, "collect_trial", fail)
+    monkeypatch.setattr(trial.bt, "load_signals", fail)
+    with pytest.raises(SystemExit) as exc:
+        trial.main(["evaluate"], now_fn=lambda: "2027-01-28 00:05")
+    assert exc.value.code != 0
+    assert "source digest drift" in capsys.readouterr().err
+
+
+def test_status_payload_reports_source_digest_and_cache_files(
+        monkeypatch, tmp_path):
+    digest = "current-digest"
+    row = {"trial_id": trial.TRIAL_ID, "decision": "pending",
+           "code_digest": digest}
+    monkeypatch.setattr(trial.trial_registry, "load_trials",
+                        lambda path=None: [row])
+    monkeypatch.setattr(trial.repro, "source_digest", lambda root: digest)
+    monkeypatch.setattr(trial.bt, "bars_path",
+                        lambda *args, **kwargs: str(tmp_path / "bars.csv"))
+    monkeypatch.setattr(trial.bt, "signals_path",
+                        lambda *args, **kwargs: str(tmp_path / "sig.pkl"))
+    payload = trial._status_payload(now="2026-12-17 00:15")
+    assert payload["registered"] is True
+    assert payload["decision"] == "pending"
+    assert payload["source_digest_matches"] is True
+    assert payload["bar_cache_exists"] is False
+    assert payload["signal_cache_exists"] is False
+    (tmp_path / "sig.pkl").write_bytes(b"x")
+    assert trial._status_payload(now="2026-12-17 00:15")[
+        "signal_cache_exists"] is True
+    row["code_digest"] = "different-digest"
+    assert trial._status_payload(now="2026-12-17 00:15")[
+        "source_digest_matches"] is False
+
+
+def test_evaluation_inputs_refresh_ticks_online_and_reuse_offline(
+        monkeypatch, tmp_path):
+    cache = _cache(600)
+    monkeypatch.setattr(trial, "load_pinned_config", lambda path: _cfg())
+    monkeypatch.setattr(trial, "collect_trial",
+                        lambda **kwargs: {"fresh_bars": 1})
+    monkeypatch.setattr(trial, "COLLECTION_OUT",
+                        str(tmp_path / "collection.json"))
+    monkeypatch.setattr(trial.bt, "load_signals", lambda *a, **k: cache)
+    monkeypatch.setattr(trial, "check_cache_fresh", lambda *a, **k: None)
+    stats_path = tmp_path / "ticks.csv"
+    stats_path.write_text("server_bar,tick_count,spread_median\n",
+                          encoding="utf-8")
+    monkeypatch.setattr(trial, "TICK_STATS_OUT", str(stats_path))
+    calls = []
+
+    def fake_load_ticks(cache_arg, path, *, refresh):
+        calls.append(refresh)
+        return pd.DataFrame({"server_bar": [1], "tick_count": [1],
+                             "spread_median": [25.0]}), []
+
+    monkeypatch.setattr(trial, "_load_ticks", fake_load_ticks)
+    now = pd.Timestamp("2027-01-28 00:05")
+    online = SimpleNamespace(config="cfg", days=None, offline=False,
+                             tick_stats=None, refresh_ticks=False)
+    cfg, loaded, stats, missing, used_path = \
+        trial._prepare_evaluation_inputs(online, now)
+    assert calls == [True]
+    assert cfg == _cfg()
+    assert loaded is cache
+    assert stats is not None and missing == []
+    assert used_path == str(stats_path)
+
+    offline = SimpleNamespace(config="cfg", days=None, offline=True,
+                              tick_stats=None, refresh_ticks=False)
+    trial._prepare_evaluation_inputs(offline, now)
+    assert calls == [True, False]
+
+    stats_path.unlink()
+    _, _, stats, _, _ = trial._prepare_evaluation_inputs(offline, now)
+    assert calls == [True, False]
+    assert stats is None
+
+
 def test_evaluation_refuses_a_stale_partial_cache():
     cache = _cache(600)  # last bar 2026-12-18 05:45
     with pytest.raises(RuntimeError, match="stale"):
@@ -535,6 +675,8 @@ def test_registered_pending_trial_matches_the_frozen_identifier():
     assert row["decision"] == "pending"
     assert row["family"] == trial.FAMILY
     assert row["hypothesis"] == trial.HYPOTHESIS
+    if row["decision"] == "pending":
+        assert row["code_digest"] == manifest.source_digest(trial.ROOT)
 
 
 def test_evaluate_cli_refuses_before_the_evaluation_date_without_touching_caches(

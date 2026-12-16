@@ -321,6 +321,40 @@ def load_pinned_config(path: str | None = None) -> dict:
     return cfg
 
 
+def registered_trial(path: str | None = None) -> dict | None:
+    """Return the latest registry row for this pre-registered trial."""
+    rows = {row.get("trial_id"): row
+            for row in trial_registry.load_trials(
+                path=path or trial_registry.DEFAULT_PATH)}
+    return rows.get(TRIAL_ID)
+
+
+def check_source_digest(root: str | None = None,
+                        path: str | None = None) -> str:
+    """Fail loudly if the hashable source tree drifted from registration.
+
+    The pre-registered trial pins ``code_digest``.  The evaluator script itself
+    lives outside the hashed source tree and is hashed separately in the
+    evaluation manifest, so any drift here means the signal/replay engine was
+    changed after pre-registration.
+    """
+    row = registered_trial(path)
+    if row is None:
+        raise RuntimeError(
+            f"pre-registered trial {TRIAL_ID} is missing from the registry")
+    expected = str(row.get("code_digest") or "")
+    if not expected:
+        raise RuntimeError(
+            f"pre-registered trial {TRIAL_ID} has no registered code_digest")
+    actual = repro.source_digest(root or ROOT)
+    if actual != expected:
+        raise RuntimeError(
+            f"source digest drift: registered code_digest {expected} != "
+            f"current source_digest {actual}; refusing to evaluate outside "
+            f"the pre-registered source tree")
+    return actual
+
+
 # ------------------------------------------------------------- replaying
 def _finite_r(trades: Iterable[dict]) -> list[float]:
     values = []
@@ -741,6 +775,14 @@ def record_evaluation(report: dict, *,
     symbol_data = dict(data.get(SYMBOL) or {})
     data_fingerprint = str(symbol_data.get("sha256") or "")
     code_digest = str((manifest.get("code") or {}).get("source_sha256") or "")
+    registered_digest = str(current.get("code_digest") or "")
+    if not code_digest:
+        raise ValueError("report manifest is missing the code source digest")
+    if not registered_digest or code_digest != registered_digest:
+        raise RuntimeError(
+            f"report code digest {code_digest!r} does not match "
+            f"pre-registered code_digest {registered_digest!r}; refusing to "
+            f"record an evaluation from a drifted source tree")
     metrics = {
         "bars": int(report.get("bars") or 0),
         "period": list(report.get("period") or ["", ""]),
@@ -855,21 +897,25 @@ def _write_tick_csv(path: str, stats: pd.DataFrame) -> None:
 
 def _status_payload(now=None) -> dict:
     current = _now(now)
-    rows = {row["trial_id"]: row for row in trial_registry.load_trials()}
-    row = rows.get(TRIAL_ID)
+    row = registered_trial()
+    bar_path = bt.bars_path(SYMBOL, TIMEFRAME, CACHE_TAG)
+    signal_path = bt.signals_path(SYMBOL, TIMEFRAME, CACHE_TAG)
+    expected_digest = str((row or {}).get("code_digest") or "")
     payload = {
         "as_of_utc": str(current),
         "trial_id": TRIAL_ID,
         "registered": row is not None,
         "decision": (row or {}).get("decision"),
+        "source_digest_matches": bool(
+            expected_digest
+            and repro.source_digest(ROOT) == expected_digest),
         "cutoff_utc": CUTOFF_UTC,
         "earliest_evaluation_utc": EARLIEST_EVALUATION_UTC,
         "evaluation_open": bool(current >= _earliest_evaluation()),
         "cache_tag": CACHE_TAG,
-        "bar_cache_exists": os.path.isfile(
-            bt.bars_path(SYMBOL, TIMEFRAME, CACHE_TAG)),
+        "bar_cache_exists": os.path.isfile(bar_path),
+        "signal_cache_exists": os.path.isfile(signal_path),
     }
-    bar_path = bt.bars_path(SYMBOL, TIMEFRAME, CACHE_TAG)
     if payload["bar_cache_exists"]:
         frame = pd.read_csv(bar_path)
         if "time" in frame.columns:
@@ -882,6 +928,32 @@ def _status_payload(now=None) -> dict:
             payload["fresh_bars"] = summary["bars"]
             payload["cache_period"] = summary["period"]
     return payload
+
+
+def _prepare_evaluation_inputs(args, current: pd.Timestamp):
+    """Load the pinned config/cache and fresh tick stats for evaluation."""
+    cfg = load_pinned_config(args.config)
+    if args.offline:
+        cache = bt.load_signals(SYMBOL, TIMEFRAME, tag=CACHE_TAG)
+    else:
+        info = collect_trial(now=current, days=args.days)
+        _write_json(COLLECTION_OUT, info)
+        cache = bt.load_signals(SYMBOL, TIMEFRAME, tag=CACHE_TAG)
+    check_cache_fresh(cache, now=current)
+    tick_stats = None
+    missing_ticks: list[str] = []
+    stats_path = args.tick_stats or TICK_STATS_OUT
+    if args.tick_stats:
+        tick_stats = pd.read_csv(args.tick_stats)
+    elif not args.offline or os.path.exists(stats_path):
+        # An online evaluation always refetches the tick archive: reusing an
+        # older CSV would silently grade gate 7 on a partial window.
+        refresh = bool(args.refresh_ticks) or not bool(args.offline)
+        tick_stats, missing_ticks = _load_ticks(
+            cache, stats_path, refresh=refresh)
+        if isinstance(tick_stats, pd.DataFrame) and tick_stats.empty:
+            tick_stats = None
+    return cfg, cache, tick_stats, missing_ticks, stats_path
 
 
 # ---------------------------------------------------------------------- CLI
@@ -938,24 +1010,9 @@ def main(argv: list[str] | None = None, *, now_fn: Callable | None = None) -> in
         raise SystemExit(2) from exc
 
     try:
-        cfg = load_pinned_config(args.config)
-        if args.offline:
-            cache = bt.load_signals(SYMBOL, TIMEFRAME, tag=CACHE_TAG)
-        else:
-            info = collect_trial(now=current, days=args.days)
-            _write_json(COLLECTION_OUT, info)
-            cache = bt.load_signals(SYMBOL, TIMEFRAME, tag=CACHE_TAG)
-        check_cache_fresh(cache, now=current)
-        tick_stats = None
-        missing_ticks: list[str] = []
-        stats_path = args.tick_stats or TICK_STATS_OUT
-        if args.tick_stats:
-            tick_stats = pd.read_csv(args.tick_stats)
-        elif not args.offline or os.path.exists(stats_path):
-            tick_stats, missing_ticks = _load_ticks(
-                cache, stats_path, refresh=bool(args.refresh_ticks))
-            if isinstance(tick_stats, pd.DataFrame) and tick_stats.empty:
-                tick_stats = None
+        check_source_digest()
+        cfg, cache, tick_stats, missing_ticks, stats_path = \
+            _prepare_evaluation_inputs(args, current)
         report = evaluate(
             cache, cfg, tick_stats=tick_stats,
             tick_zone=cache.get("server_timezone"))
