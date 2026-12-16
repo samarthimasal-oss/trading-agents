@@ -93,6 +93,16 @@ CANDIDATE_SESSIONS = frozenset({"london", "overlap"})
 # and are not checked here because they differ between baseline and candidate.
 FROZEN = {
     "agents": {
+        # Vote-generating indicator/agent parameters: the tagged signal cache
+        # is built from config.json, so any drift here would silently change
+        # the baseline signals.
+        "ema_fast": 12,
+        "ema_slow": 34,
+        "rsi_period": 14,
+        "atr_period": 14,
+        "rsi_overbought": 70,
+        "rsi_oversold": 30,
+        "breakout_lookback": 24,
         "atr_sl_mult": 1.5,
         "consensus_threshold": 0.3,
         "weight_trend": 1.1,

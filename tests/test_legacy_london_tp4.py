@@ -48,6 +48,13 @@ def _cache(n: int = 600) -> dict:
 def _cfg() -> dict:
     return {
         "agents": {
+            "ema_fast": 12,
+            "ema_slow": 34,
+            "rsi_period": 14,
+            "atr_period": 14,
+            "rsi_overbought": 70,
+            "rsi_oversold": 30,
+            "breakout_lookback": 24,
             "atr_sl_mult": 1.5,
             "atr_tp_mult": 3.0,
             "consensus_threshold": 0.3,
@@ -210,6 +217,23 @@ def test_apply_variant_fails_loudly_when_a_frozen_parameter_drifted():
     cfg["agents"]["atr_sl_mult"] = 2.0
     with pytest.raises(ValueError, match="atr_sl_mult"):
         trial.apply_variant(cfg, "baseline")
+
+
+@pytest.mark.parametrize("key,value", [
+    ("ema_fast", 8),
+    ("ema_slow", 50),
+    ("rsi_period", 21),
+    ("atr_period", 20),
+    ("rsi_overbought", 75),
+    ("rsi_oversold", 25),
+    ("breakout_lookback", 30),
+])
+def test_apply_variant_fails_loudly_when_a_frozen_vote_input_drifted(
+        key, value):
+    cfg = _cfg()
+    cfg["agents"][key] = value
+    with pytest.raises(ValueError, match=key):
+        trial.apply_variant(cfg, "candidate")
 
 
 # ------------------------------------------------------------------ evaluate

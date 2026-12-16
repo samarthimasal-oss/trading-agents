@@ -250,8 +250,10 @@ research replay gained opt-in `session_allow` / `max_trades_per_day` /
 `loss_cooldown_seconds` / `opposite_close` flags, and the pre-registered
 collector/evaluator is `scripts/legacy_london_tp4.py` (`collect` after the
 cutoff, operational `status`, hard-gated `evaluate --record` from 2027-01-27
-23:59 UTC with all seven gates and tick-median sensitivity). The full suite is
-**601 passed** (web 35, typecheck and build pass).
+23:59 UTC with all seven gates and tick-median sensitivity). The evaluator
+also freezes the vote-generating quant indicator parameters so the tagged
+signal cache cannot drift. The full suite is **608 passed** (web 35, typecheck
+and build pass).
 
 ## Where the V2 pieces live
 
@@ -282,8 +284,9 @@ cutoff, operational `status`, hard-gated `evaluate --record` from 2027-01-27
 5. Start with `--dry-run`; the legacy path is untouched while
    `strategies.live_enabled=false`.
 
-Current evidence: all five registered trials are `fail` and the signal study
-returned NO INFORMATION, so `research/strategy_status.json` deliberately
+Current evidence: five registered trials are `fail`, one pre-registered
+London + 4-ATR trial is `pending` until 2027-01-27 23:59 UTC, and the signal
+study returned NO INFORMATION, so `research/strategy_status.json` deliberately
 promotes nothing. The V2 path, when enabled today, stays flat. The H4-aligned
 SMC trial is also negative and underpowered, so `htf_filter` stays off. The
 2026-12-15 EA soak (+1.97R, t=0.21) does not change this: it validates

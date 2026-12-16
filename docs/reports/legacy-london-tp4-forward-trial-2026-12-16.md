@@ -118,9 +118,11 @@ tuned on any trial result):
   `trading_hours_utc=[7,16]` and `session_allow={"london","overlap"}` (the
   replay engine ignores `trading_hours_utc`, so both are applied to reproduce
   the study's 07:00–16:00 UTC window). The evaluator fails loudly if any frozen
-  parameter drift is detected. Costs are 20-point spread floor, $7/lot
-  round-turn commission, 2-point slippage, $100,000 start equity, 300-bar
-  history.
+  parameter drift is detected, including the vote-generating quant parameters
+  (`ema_fast/slow`, `rsi_period`, `rsi_overbought/oversold`, `atr_period`,
+  `breakout_lookback`) that feed the tagged signal cache. Costs are 20-point
+  spread floor, $7/lot round-turn commission, 2-point slippage, $100,000 start
+  equity, 300-bar history.
 - **Tick sensitivity** in criterion 7 replaces recorded bar spread with the
   per-bar tick median (20-point floor) and reruns the candidate on the same
   fresh bars. If the tick archive yields at least one covered fresh bar the
