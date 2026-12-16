@@ -23,8 +23,10 @@ unchanged**. The candidate is isolated in a local paper profile
 forward-bar test starting 2026-12-17:
 [`legacy-london-tp4-forward-trial-2026-12-16.md`](legacy-london-tp4-forward-trial-2026-12-16.md).
 The runner service now accepts one validated `config*.json` name for
-`--dry-run` paper trials without mutating the live config. Full suite:
-**576 passed**; web 35 passed, typecheck and build pass.
+`--dry-run` paper trials without mutating the live config. The pre-registered
+collector/evaluator (`scripts/legacy_london_tp4.py`) is in place and refuses
+to evaluate before 2027-01-27 23:59 UTC. Full suite: **601 passed**; web 35
+passed, typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 

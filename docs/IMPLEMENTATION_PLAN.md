@@ -247,8 +247,11 @@ from 2026-12-17
 (`docs/reports/legacy-london-tp4-forward-trial-2026-12-16.md`). The dry-run
 runner service now accepts a validated `config*.json` name (default unchanged),
 research replay gained opt-in `session_allow` / `max_trades_per_day` /
-`loss_cooldown_seconds` / `opposite_close` flags, and the full suite is
-**576 passed** (web 35, typecheck and build pass).
+`loss_cooldown_seconds` / `opposite_close` flags, and the pre-registered
+collector/evaluator is `scripts/legacy_london_tp4.py` (`collect` after the
+cutoff, operational `status`, hard-gated `evaluate --record` from 2027-01-27
+23:59 UTC with all seven gates and tick-median sensitivity). The full suite is
+**601 passed** (web 35, typecheck and build pass).
 
 ## Where the V2 pieces live
 

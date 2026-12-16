@@ -84,6 +84,54 @@ requires the existing promotion gate to pass with the deployed source digest
 and explicit operator sign-off; funded/live stays disabled and the AI veto
 remains reject-only.
 
+## Evaluator and pre-result clarifications
+
+The collector/evaluator is `scripts/legacy_london_tp4.py` (research only; the
+live runner never imports it). It is versioned and hashed into the evaluation
+manifest without changing the engine/research source digest recorded at
+pre-registration.
+
+```powershell
+python -m scripts.legacy_london_tp4 collect          # after cutoff; fresh trial1 bars + signals
+python -m scripts.legacy_london_tp4 status           # operational coverage only, no R/PnL
+python -m scripts.legacy_london_tp4 evaluate --record  # refuses before 2027-01-27 23:59 UTC
+```
+
+The following implementation details were fixed on **2026-12-16, before any
+fresh bar after the cutoff existed** (clarifications, not deviations, and not
+tuned on any trial result):
+
+- **Profit factor** in criterion 4 is the USD `profit_factor` produced by
+  `research.backtest.metrics` (the same column as the filter-study tables, with
+  the study's costs). The R-based profit factor is reported for information
+  only. A run with no losing USD trades reports the engine's capped value.
+- **Bootstrap CI** in criterion 6 is the percentile bootstrap of candidate
+  per-trade `r_multiple` values using i.i.d. resampling (block size 1), 5,000
+  resamples, seed 42, 2.5th/97.5th percentiles (`research.validation.
+  bootstrap_mean_interval`, matching `scripts/candidate_check.py`).
+  `expectancy_r` is the mean of finite trade `r_multiple` values.
+- **Max drawdown** in criterion 5 is the engine's USD peak-to-trough equity
+  drawdown from `bt.metrics` on each variant's own equity curve.
+- **Variant pinning:** baseline = frozen `config.json` values with
+  `atr_tp_mult=3.0`, `trading_hours_utc=[0,24]` and no session filter;
+  candidate = same config with `atr_tp_mult=4.0`,
+  `trading_hours_utc=[7,16]` and `session_allow={"london","overlap"}` (the
+  replay engine ignores `trading_hours_utc`, so both are applied to reproduce
+  the study's 07:00–16:00 UTC window). The evaluator fails loudly if any frozen
+  parameter drift is detected. Costs are 20-point spread floor, $7/lot
+  round-turn commission, 2-point slippage, $100,000 start equity, 300-bar
+  history.
+- **Tick sensitivity** in criterion 7 replaces recorded bar spread with the
+  per-bar tick median (20-point floor) and reruns the candidate on the same
+  fresh bars. If the tick archive yields at least one covered fresh bar the
+  gate is required; if no tick coverage exists it is recorded as
+  `not_applicable`. Tick fetch failures fail loudly rather than silently
+  skipping the gate.
+- **Data guards:** the `trial1` cache must be UTC-normalised, contain bars
+  strictly after the cutoff with at least 300 warmup bars before it, and its
+  last bar must be within 4 days of evaluation (prevents recording a stale
+  partial window). The spent `bt_XAUUSD_fwd` cache is never read.
+
 ## Deviations log
 
 Record any departure from this protocol here with a timestamp and reason.
