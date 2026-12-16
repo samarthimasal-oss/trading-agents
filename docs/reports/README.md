@@ -7,6 +7,25 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Legacy filter/management study (Python research, 2026-12-16)
+
+[`legacy-filter-study-2026-12-16.md`](legacy-filter-study-2026-12-16.md)
+measures every gate in the legacy consensus path on cached XAUUSD votes (dev
+2026-06 → 2026-10, the already-spent 2026-10 → 2026-12 forward window, and one
+year of H1). Relaxing the consensus threshold made every window worse and
+consensus strength is non-monotonic in outcomes; cooldowns and exit-management
+tweaks flip sign between windows. Only London + overlap entries with a 4-ATR
+target improved risk-adjusted metrics in all three windows (dev +0.025R,
+later +0.069R, H1 +0.040R, all with lower max drawdown) — but every bootstrap
+interval crosses zero, so **no filter is promoted and `config.json` is
+unchanged**. The candidate is isolated in a local paper profile
+(`config.paper-candidate.json`, git-ignored) and pre-registered for a fresh
+forward-bar test starting 2026-12-17:
+[`legacy-london-tp4-forward-trial-2026-12-16.md`](legacy-london-tp4-forward-trial-2026-12-16.md).
+The runner service now accepts one validated `config*.json` name for
+`--dry-run` paper trials without mutating the live config. Full suite:
+**576 passed**; web 35 passed, typecheck and build pass.
+
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 
 [`v2-upgrade-2026-12-13.md`](v2-upgrade-2026-12-13.md) covers the

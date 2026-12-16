@@ -547,7 +547,11 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
            slippage_points: float | None = None,
            spread_floor_points: float | None = None,
            bars_history: int = DEFAULT_BARS_HISTORY,
-           start_equity: float | None = None) -> dict:
+           start_equity: float | None = None,
+           session_allow: set[str] | None = None,
+           max_trades_per_day: int = 0,
+           loss_cooldown_seconds: float = 0.0,
+           opposite_close: bool = True) -> dict:
     """Replay decision+execution over [start, end) with given weights/threshold.
 
     Execution is causal and conservative:
@@ -558,7 +562,16 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
       * commission is charged per round turn and slippage against the trade;
       * the live 1R partial close, forced breakeven, stepped trailing and
         optional time stop are evaluated at the bar close;
-      * ``spread_floor_points`` is applied when the CSV's spread is zero.
+      * ``spread_floor_points`` is applied when the CSV's spread is zero;
+      * ``session_allow`` (research only) restricts new entries to the named
+        UTC sessions of the fill bar; exits always run.  ``None`` keeps the
+        live behaviour of every session being eligible;
+      * ``max_trades_per_day`` (research only) caps entries per UTC date, and
+        ``loss_cooldown_seconds`` (research only) blocks entries for a while
+        after a losing close.  Both default to off;
+      * ``opposite_close`` (research only) keeps the forced exit when the
+        consensus flips hard against an open trade.  ``False`` lets SL/TP and
+        the trailing logic manage the trade instead.
 
     ``kronos_signal``: optional callable(df_slice, atr) -> Signal, refreshed
     every ``kronos_stride`` bars (falls back to quant-only otherwise).
@@ -607,6 +620,10 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
     atr_base = (full["atr"].rolling(200, min_periods=50).median()
                 .to_numpy(dtype=float))
     times = full["time"].astype(str).to_numpy()
+    stamps = pd.to_datetime(full["time"], utc=True)
+    day_keys = stamps.dt.strftime("%Y-%m-%d").to_numpy()
+    # unit-proof UTC epoch seconds (pandas may store s/ms/us/ns)
+    epoch_s = stamps.map(lambda ts: ts.timestamp()).to_numpy(dtype=float)
     if end is None:
         end = len(full) - 6
     end = max(start, min(int(end), len(full)))
@@ -618,6 +635,8 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
     curve = np.full(max(0, end - start), equity, dtype=float)
     samples = []
     last_entry = -10**9
+    last_loss_ts: float | None = None
+    day_counts: dict[str, int] = {}
     kg = None                       # cached Kronos (dir, conf)
     kr_bar = -10**9
 
@@ -644,6 +663,9 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
                    bars_held=max(0, int(bar) - int(pos.get("entry_bar", bar))),
                    r_multiple=(round(total_net / risk_usd, 3)
                                if risk_usd > 0 else None))
+        if total_net < 0:
+            nonlocal last_loss_ts
+            last_loss_ts = float(epoch_s[bar])
         return remaining_net
 
     for i in range(start, end):
@@ -692,7 +714,8 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
                         direction = kg[0] if direction == 0 else direction
 
         # 4) opposite-consensus close at the next open (never the same close)
-        if direction != 0 and abs(strength) >= threshold + 0.10:
+        if (opposite_close and direction != 0
+                and abs(strength) >= threshold + 0.10):
             for pos in opened:
                 if direction == pos["side"]:
                     continue
@@ -707,8 +730,18 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
             opened = [p for p in opened if p["exit_bar"] is None]
 
         # 5) dead-market gate + entry at bar i+1's open
+        has_next = i + 1 < end and i + 1 < len(day_keys)
+        entry_session = session_of(times[i + 1]) if has_next else None
+        entry_day = str(day_keys[i + 1]) if has_next else ""
+        day_ok = (has_next and (max_trades_per_day <= 0
+                  or day_counts.get(entry_day, 0) < max_trades_per_day))
+        loss_ok = (not has_next or loss_cooldown_seconds <= 0
+                   or last_loss_ts is None
+                   or epoch_s[i + 1] - last_loss_ts >= loss_cooldown_seconds)
         if (not opened and (i - last_entry) >= cooldown and direction != 0
-                and i + 1 < end):
+                and i + 1 < end and day_ok and loss_ok
+                and (session_allow is None
+                     or entry_session in session_allow)):
             if median_atr_ratio(atrs, i) >= dead_market_ratio:
                 side = 1 if direction > 0 else -1
                 sp_next = float(spreads[i + 1])
@@ -750,6 +783,7 @@ def replay(full: pd.DataFrame, info: dict, cfg: dict, votes: np.ndarray,
                                    "time": str(times[i]),
                                    "symbol": symbol})
                     last_entry = i
+                    day_counts[entry_day] = day_counts.get(entry_day, 0) + 1
                     samples.append((symbol, str(times[i]), "consensus", direction,
                                     round(confidence, 3), 0.0, 0))
 

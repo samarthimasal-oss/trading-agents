@@ -89,16 +89,22 @@ def votes_at(n: int, index: int = 2, direction: int = 1):
 
 def run(frame_: pd.DataFrame, *, start=2, symbol="XAUUSD", info=None,
         cfg=None, commission=0.0, slippage=0.0, floor=0.0,
-        direction=1, timeframe="M15", end=None) -> dict:
+        direction=1, timeframe="M15", end=None, votes=None, confs=None,
+        session_allow=None, max_trades_per_day=0,
+        loss_cooldown_seconds=0.0, opposite_close=True) -> dict:
     n = len(frame_)
-    votes, confs = votes_at(n, index=start, direction=direction)
+    if votes is None:
+        votes, confs = votes_at(n, index=start, direction=direction)
     return bt.replay(
         frame_, info or XAU_INFO, cfg or make_cfg(), votes, confs, ["trend"],
         {"trend": 1.0}, 0.3, start=start,
         end=n if end is None else end, symbol=symbol, timeframe=timeframe,
         commission_per_lot=commission, slippage_points=slippage,
         spread_floor_points=floor, bars_history=start,
-        start_equity=100_000.0,
+        start_equity=100_000.0, session_allow=session_allow,
+        max_trades_per_day=max_trades_per_day,
+        loss_cooldown_seconds=loss_cooldown_seconds,
+        opposite_close=opposite_close,
     )
 
 
@@ -485,3 +491,86 @@ def test_symbol_agent_scores_ignore_consensus_rows():
     assert scores["trend"]["n"] == 1
     assert scores["trend"]["hit_pct"] == 100.0
     assert scores["momentum"]["edge_atr"] == 0.3
+
+
+# ------------------------------------------------------- research-only filters
+def _two_signal_votes(n: int, first: int, second: int,
+                      first_dir: int = 1, second_dir: int = 1):
+    votes = np.zeros((n, 1), dtype=np.int8)
+    confs = np.zeros((n, 1), dtype=np.float32)
+    votes[first, 0], confs[first, 0] = first_dir, 1.0
+    votes[second, 0], confs[second, 0] = second_dir, 1.0
+    return votes, confs
+
+
+def flat_frame(n: int = 7) -> pd.DataFrame:
+    return frame(
+        opens=[2000] * n,
+        highs=[2000.5] * n,
+        lows=[1999.5] * n,
+        closes=[2000] * n,
+    )
+
+
+def test_session_allow_blocks_entries_outside_the_named_sessions():
+    data = entry_frame()                    # bar 2 = 00:30 UTC (asia)
+    assert bt.session_of(data["time"].iloc[2]) == "asia"
+    blocked = run(data, session_allow={"london", "overlap"})
+    assert blocked["trades"] == []
+    allowed = run(data, session_allow={"asia"})
+    assert len(allowed["trades"]) == 1
+
+
+def test_disabling_the_opposite_close_keeps_the_trade_open():
+    n = 7
+    votes, confs = _two_signal_votes(n, first=2, second=4, second_dir=-1)
+
+    def replay(close_on_opposite: bool):
+        return run(flat_frame(n), start=2, end=n, votes=votes, confs=confs,
+                   opposite_close=close_on_opposite)
+
+    closed = replay(True)
+    assert closed["trades"][0]["exit_why"] == "opposite"
+    assert closed["trades"][0]["exit_bar"] == 5
+    kept = replay(False)
+    assert len(kept["trades"]) == 1
+    assert kept["trades"][0]["exit_why"] == "eod"
+
+
+def test_max_trades_per_day_caps_new_entries():
+    n = 9
+    votes, confs = _two_signal_votes(n, first=2, second=6)
+    # first trade reaches its 3-ATR target on bar 3; flat afterwards
+    data = frame(
+        opens=[2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000],
+        highs=[2000.1, 2000.1, 2000.1, 2007, 2000.1, 2000.1, 2000.1,
+               2000.1, 2000.1],
+        lows=[1999.9] * n,
+        closes=[2000, 2000, 2000, 2006, 2000, 2000, 2000, 2000, 2000],
+    )
+    capped = run(data, start=2, end=n, votes=votes, confs=confs,
+                 max_trades_per_day=1)
+    assert len(capped["trades"]) == 1
+    assert capped["trades"][0]["exit_why"] == "tp"
+    uncapped = run(data, start=2, end=n, votes=votes, confs=confs)
+    assert len(uncapped["trades"]) == 2
+
+
+def test_loss_cooldown_blocks_reentry_after_a_stop_out():
+    n = 9
+    votes, confs = _two_signal_votes(n, first=2, second=5)
+    # first trade stops out on bar 3 (low 1996 < SL 1997.2)
+    data = frame(
+        opens=[2000] * n,
+        highs=[2000.5] * n,
+        lows=[1999.5, 1999.5, 1999.5, 1996, 1999.5, 1999.5, 1999.5,
+              1999.5, 1999.5],
+        closes=[2000] * n,
+    )
+    cooled = run(data, start=2, end=n, votes=votes, confs=confs,
+                 loss_cooldown_seconds=4 * 3600)
+    assert len(cooled["trades"]) == 1
+    assert cooled["trades"][0]["exit_why"] == "sl"
+    free = run(data, start=2, end=n, votes=votes, confs=confs,
+               loss_cooldown_seconds=0.0)
+    assert len(free["trades"]) == 2

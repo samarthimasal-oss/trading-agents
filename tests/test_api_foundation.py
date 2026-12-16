@@ -133,13 +133,15 @@ class FakeRunner:
         self.pid = None
         self.started = 0
         self.stopped = 0
+        self.config_path = None
 
     def status(self):
         return {"mode": self.mode, "pid": self.pid,
                 "started": None, "stale": False}
 
-    def start(self):
+    def start(self, config_path=None):
         self.started += 1
+        self.config_path = config_path
         self.mode = "dry-run"
         self.pid = 4242
         return self.status()
@@ -663,3 +665,12 @@ def test_ai_status_is_explicit_when_the_service_is_missing(client, services):
     response = client.get("/api/v1/ai", headers=AUTH)
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "ai_unavailable"
+
+
+def test_runner_start_forwards_the_selected_paper_config(client, services):
+    headers = {**MUTATE, "Idempotency-Key": "start-cfg-1"}
+    response = client.post(
+        "/api/v1/runner/start", headers=headers,
+        json={"mode": "dry-run", "config": "config.paper-candidate.json"})
+    assert response.status_code == 200, response.text
+    assert services.runner.config_path == "config.paper-candidate.json"

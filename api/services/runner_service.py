@@ -85,7 +85,22 @@ class RunnerService:
             return state
 
     # ------------------------------------------------------------------- start
-    def start(self, dry_run: bool = True) -> dict:
+    def _resolve_config(self, config_path: str | None) -> str | None:
+        """Allow only a config*.json file directly under the project root."""
+        if not config_path:
+            return None
+        name = str(config_path).strip()
+        if (name != os.path.basename(name) or ".." in name
+                or not name.startswith("config") or not name.endswith(".json")):
+            raise APIError(422, "validation_error",
+                           "config must be a config*.json file in the project root")
+        if not (self.root / name).is_file():
+            raise APIError(422, "validation_error",
+                           f"config file not found: {name}")
+        return name
+
+    def start(self, dry_run: bool = True,
+              config_path: str | None = None) -> dict:
         if not dry_run:
             raise APIError(403, "live_disabled",
                            "live runner start is disabled until the walk-forward "
@@ -96,9 +111,12 @@ class RunnerService:
                 raise APIError(409, "runner_already_running",
                                "a runner is already active",
                                {"mode": current.get("mode"), "pid": current.get("pid")})
+            config_name = self._resolve_config(config_path)
             self.pid_file.parent.mkdir(parents=True, exist_ok=True)
             self.log_file.parent.mkdir(parents=True, exist_ok=True)
             cmd = [self.python, "-u", str(self.root / "main.py"), "run", "--dry-run"]
+            if config_name:
+                cmd += ["--config", str(self.root / config_name)]
             creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
             with open(self.log_file, "ab") as log_handle:
                 proc = subprocess.Popen(
@@ -106,6 +124,8 @@ class RunnerService:
                     stderr=subprocess.STDOUT, creationflags=creationflags)
             payload = {"pid": int(proc.pid), "mode": "dry-run",
                        "started": time.time()}
+            if config_name:
+                payload["config"] = config_name
             tmp = self.pid_file.with_suffix(self.pid_file.suffix + ".tmp")
             tmp.write_text(json.dumps(payload), encoding="utf-8")
             os.replace(tmp, self.pid_file)

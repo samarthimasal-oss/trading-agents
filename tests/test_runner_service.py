@@ -85,3 +85,36 @@ def test_start_tracks_and_stops_a_real_child_process(tmp_path: Path):
     assert stopped["mode"] == "stopped"
     assert _wait_until(lambda: not pid_alive(pid))
     assert not pid_file.exists()
+
+
+def test_start_passes_a_paper_config_to_the_child_process(tmp_path: Path):
+    (tmp_path / "main.py").write_text(
+        "import pathlib, sys, time\n"
+        "pathlib.Path('argv.json').write_text(repr(sys.argv), encoding='utf-8')\n"
+        "time.sleep(60)\n", encoding="utf-8")
+    (tmp_path / "config.paper-candidate.json").write_text("{}", encoding="utf-8")
+    pid_file = tmp_path / "state" / "dashboard.json"
+    service = RunnerService(root=tmp_path, pid_file=pid_file,
+                            log_file=tmp_path / "run.log")
+
+    started = service.start(config_path="config.paper-candidate.json")
+    assert started["config"] == "config.paper-candidate.json"
+    argv_file = tmp_path / "argv.json"
+    assert _wait_until(argv_file.exists)
+    argv = argv_file.read_text(encoding="utf-8")
+    assert "--config" in argv
+    assert "config.paper-candidate.json" in argv
+    assert "--dry-run" in argv
+    service.stop()
+
+
+def test_start_rejects_config_paths_outside_the_project_root(tmp_path: Path):
+    service = RunnerService(root=tmp_path,
+                            pid_file=tmp_path / "state" / "dashboard.json",
+                            log_file=tmp_path / "run.log")
+    for bad in ("../config.json", "sub/config.json", "evil.json",
+                "config-missing.json", "config.json.bak"):
+        with pytest.raises(APIError) as excinfo:
+            service.start(config_path=bad)
+        assert excinfo.value.code == "validation_error"
+    assert not (tmp_path / "state" / "dashboard.json").exists()

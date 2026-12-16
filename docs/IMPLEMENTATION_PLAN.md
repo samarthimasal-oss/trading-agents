@@ -234,6 +234,22 @@ runtime or structural errors, +1.97R, t=0.21 — soak evidence, not edge) and th
 read-only broker parameter audit passed on all four symbols. A fill-level
 execution audit and the legacy live-path decision remain open.
 
+Filter/management study (2026-12-16): cached-vote replay across dev, the spent
+October–December forward window and one year of H1 shows relaxing the consensus
+threshold, dead-market gate, cooldowns or exit management does not produce a
+robust improvement; strength is not monotonic in outcomes and cooldown optima
+flip between windows. Only London + overlap entries (07–16 UTC) with a 4-ATR
+target improved risk-adjusted metrics in all three windows (dev +0.025R,
+later +0.069R, H1 +0.040R; lower max drawdown), but all bootstrap CIs cross
+zero. Verdict: **NO CHANGE to `config.json`**; the candidate is isolated in a
+local `config.paper-candidate.json` and pre-registered for a fresh forward test
+from 2026-12-17
+(`docs/reports/legacy-london-tp4-forward-trial-2026-12-16.md`). The dry-run
+runner service now accepts a validated `config*.json` name (default unchanged),
+research replay gained opt-in `session_allow` / `max_trades_per_day` /
+`loss_cooldown_seconds` / `opposite_close` flags, and the full suite is
+**576 passed** (web 35, typecheck and build pass).
+
 ## Where the V2 pieces live
 
 | Piece | Module | Default |

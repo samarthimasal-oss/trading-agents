@@ -20,6 +20,7 @@ def _services(request: Request) -> Services:
 class RunnerStart(BaseModel):
     mode: str = "dry-run"
     confirm: str = ""
+    config: str | None = None
 
 
 class EmergencyClose(BaseModel):
@@ -82,9 +83,10 @@ def runner_start(payload: RunnerStart, request: Request) -> dict:
                        "mode must be dry-run (paper) or live")
 
     def action() -> dict:
-        status = services.runner.start()
+        status = services.runner.start(config_path=payload.config)
         services.store.audit("local", "runner.start", target="runner",
-                             payload={"mode": "dry-run"},
+                             payload={"mode": "dry-run",
+                                      "config": payload.config},
                              detail=f"pid={status.get('pid')}")
         return {"runner": status, "mode": "dry-run"}
 

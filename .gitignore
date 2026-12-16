@@ -1,6 +1,7 @@
 # ---- secrets & local runtime config (never commit) ----
 config.json
 config.json.bak*
+config.paper*.json
 .env
 .env.*
 backups/
