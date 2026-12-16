@@ -25,7 +25,7 @@ forward-bar test starting 2026-12-17:
 The runner service now accepts one validated `config*.json` name for
 `--dry-run` paper trials without mutating the live config. The pre-registered
 collector/evaluator (`scripts/legacy_london_tp4.py`) is in place and refuses
-to evaluate before 2027-01-27 23:59 UTC. Full suite: **608 passed**; web 35
+to evaluate before 2027-01-27 23:59 UTC. Full suite: **610 passed**; web 35
 passed, typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)

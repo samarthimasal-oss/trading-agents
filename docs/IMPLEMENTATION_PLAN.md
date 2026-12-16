@@ -252,8 +252,9 @@ collector/evaluator is `scripts/legacy_london_tp4.py` (`collect` after the
 cutoff, operational `status`, hard-gated `evaluate --record` from 2027-01-27
 23:59 UTC with all seven gates and tick-median sensitivity). The evaluator
 also freezes the vote-generating quant indicator parameters so the tagged
-signal cache cannot drift. The full suite is **608 passed** (web 35, typecheck
-and build pass).
+signal cache cannot drift. A tick fetch failure in any chunk aborts
+evaluation instead of silently skipping gate 7. The full suite is **610
+passed** (web 35, typecheck and build pass).
 
 ## Where the V2 pieces live
 

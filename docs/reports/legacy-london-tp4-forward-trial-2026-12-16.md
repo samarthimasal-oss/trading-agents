@@ -127,8 +127,10 @@ tuned on any trial result):
   per-bar tick median (20-point floor) and reruns the candidate on the same
   fresh bars. If the tick archive yields at least one covered fresh bar the
   gate is required; if no tick coverage exists it is recorded as
-  `not_applicable`. Tick fetch failures fail loudly rather than silently
-  skipping the gate.
+  `not_applicable`. Any chunk that still returns `None` after retries is a
+  tick fetch failure: evaluation exits non-zero and writes no report, rather
+  than silently skipping the gate. Only an archive that returns empty tick
+  arrays for the whole window is recorded as `not_applicable`.
 - **Data guards:** the `trial1` cache must be UTC-normalised, contain bars
   strictly after the cutoff with at least 300 warmup bars before it, and its
   last bar must be within 4 days of evaluation (prevents recording a stale

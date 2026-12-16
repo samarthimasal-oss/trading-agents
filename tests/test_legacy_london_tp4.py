@@ -550,6 +550,35 @@ def test_evaluate_cli_refuses_before_the_evaluation_date_without_touching_caches
     assert "2027-01-27" in capsys.readouterr().err
 
 
+def test_load_ticks_fails_loudly_when_any_chunk_fetch_fails(
+        monkeypatch, tmp_path):
+    from scripts import tick_spread_audit
+
+    def fake_fetch(symbol, start, end, *, chunk_hours=6.0, zone=None):
+        return pd.DataFrame(), ["2026-12-17 00:00:00"]
+
+    monkeypatch.setattr(tick_spread_audit, "fetch_tick_stats", fake_fetch)
+    stats_path = tmp_path / "ticks.csv"
+    with pytest.raises(RuntimeError, match="tick archive fetch failed"):
+        trial._load_ticks(_cache(), str(stats_path), refresh=True)
+    assert not stats_path.exists()
+
+
+def test_load_ticks_writes_stats_when_fetch_completes(monkeypatch, tmp_path):
+    from scripts import tick_spread_audit
+
+    def fake_fetch(symbol, start, end, *, chunk_hours=6.0, zone=None):
+        return pd.DataFrame({"server_bar": [1], "tick_count": [5],
+                             "spread_median": [30.0]}), []
+
+    monkeypatch.setattr(tick_spread_audit, "fetch_tick_stats", fake_fetch)
+    stats_path = tmp_path / "ticks.csv"
+    stats, missing = trial._load_ticks(_cache(), str(stats_path), refresh=True)
+    assert missing == []
+    assert len(stats) == 1
+    assert stats_path.exists()
+
+
 def test_bootstrap_interval_is_deterministic_and_constant_for_constant_r():
     result = trial.bootstrap_candidate_ci([0.25] * 100)
     assert result["low"] == pytest.approx(0.25)

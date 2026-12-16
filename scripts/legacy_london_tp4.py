@@ -836,6 +836,14 @@ def _load_ticks(cache: dict, stats_path: str, *, refresh: bool):
     zone = server_zone(cache.get("server_timezone"))
     stats, missing = fetch_tick_stats(
         SYMBOL, start, end, chunk_hours=6.0, zone=zone)
+    if missing:
+        # Pre-registered protocol: a tick fetch failure must fail loudly,
+        # never silently downgrade gate 7 to not_applicable.
+        raise RuntimeError(
+            f"tick archive fetch failed for {len(missing)} chunk(s) "
+            f"(first: {missing[0]}); refusing to skip the pre-registered "
+            f"tick-spread sensitivity gate"
+        )
     _write_tick_csv(stats_path, stats)
     return stats, missing
 
