@@ -395,18 +395,28 @@ Verified:
   Evidence:
   [`reports/phase3_ea_live_smoke_2026-11-11.md`](reports/phase3_ea_live_smoke_2026-11-11.md).
 
+- [x] Clean terminal restart with the socket whitelist persisted. The earlier
+  suspicion that build 6316+ drops the host-only `127.0.0.1` row on restart was
+  traced to dashboard liveness probes being misread as EA dials. On 2026-12-01
+  three normal launches logged `TA init ... token=ok` and the expected `5272`
+  reconnect, and the 2026-12-03/04 drills reloaded the EA through graceful
+  terminal restarts with the host-only whitelist intact and no SocketConnect
+  failure (see README and `UPGRADE_ROADMAP.md`).
+
 Not yet verified live (open):
 
-- [ ] Clean terminal restart with the socket whitelist persisted. Unconfirmed:
-  the earlier suspicion that build 6316+ drops the host-only `127.0.0.1` row on
-  restart was traced to dashboard liveness probes being misread as EA dials —
-  no EA has been attached since 2026-11-13, so persistence is still untested.
-  If the first attach after a restart logs a SocketConnect whitelist failure,
-  re-add the row via Tools > Options > Expert Advisors.
 - [ ] Kill Python while a position is open; confirm the EA blocks new entries
   after the grace period and keeps managing SL/TP, breakeven and trailing.
+  Partial evidence: the 2026-12-03 demo drill stopped the Python bridge
+  mid-trade, reconciled cleanly after reconnect and closed through the EA; the
+  direct "blocks new entries after grace period" and trailing checks are still
+  outstanding.
 - [ ] Kill the EA while a position is open; confirm Python stops sending and
-  the position remains protected by broker-side stops.
+  the position remains protected by broker-side stops. Partial evidence: the
+  2026-12-04 drill stopped both the bridge and MT5 with a position open,
+  restarted MT5, confirmed the broker-side SL/TP intact and the reattached
+  PAPER EA reporting `missing_in_python`, then closed flat; Python staying up
+  while only the EA is killed is still untested.
 - [ ] A `LIVE` intent on demo (deliberately not run; keep `InpMode=PAPER`).
 
 Until those pass, keep `InpMode=PAPER` and do not enable live execution.
