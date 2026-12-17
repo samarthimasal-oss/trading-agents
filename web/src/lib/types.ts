@@ -690,6 +690,26 @@ export interface KronosScorecardPayload {
   recent?: KronosRecentCall[];
 }
 
+export interface TrialStatusPayload {
+  available: boolean;
+  source?: string;
+  reason?: string;
+  as_of_utc?: string;
+  trial_id?: string;
+  registered?: boolean;
+  decision?: string | null;
+  source_digest_matches?: boolean;
+  cutoff_utc?: string;
+  earliest_evaluation_utc?: string;
+  evaluation_open?: boolean;
+  cache_tag?: string;
+  bar_cache_exists?: boolean;
+  signal_cache_exists?: boolean;
+  cache_status?: string;
+  fresh_bars?: number;
+  cache_period?: string[];
+}
+
 export interface LearningTrade {
   position_id: number;
   symbol: string;

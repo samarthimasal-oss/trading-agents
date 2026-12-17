@@ -259,9 +259,11 @@ MT5 and before recording a result, and online evaluation always refetches
 tick stats instead of reusing a possibly partial CSV. The legacy Flask
 dashboard also refuses live runner starts with `live_disabled`. The FastAPI
 console also renders the read-only Kronos forecast scorecard
-(`GET /learning/kronos-scorecard`) in the Learning Centre and fill-quality
-telemetry (`GET /fills` plus an Overview panel). The full suite is **631
-passed** (web 49, typecheck and build pass).
+(`GET /learning/kronos-scorecard`) in the Learning Centre, fill-quality
+telemetry (`GET /fills` plus an Overview panel) and the pre-registered
+forward-trial coverage panel (`GET /trial/status`, operational fields only) on
+the Strategy Desk. The full suite is **638 passed** (web 54, typecheck and
+build pass).
 
 ## Where the V2 pieces live
 

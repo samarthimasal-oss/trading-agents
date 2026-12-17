@@ -28,6 +28,7 @@ import { localTime, num, rMultiple, signed, titleCase, toneForNumber } from "../
 import { Badge, EmptyState, ErrorNote, LoadingBlock, Panel, PanelHeader } from "../components/Panel";
 import { SafetyBanner } from "../components/SafetyBanner";
 import { useToast } from "../components/Toast";
+import { TrialStatusPanel } from "../components/TrialStatusPanel";
 import { useSymbols } from "../hooks/useSymbols";
 
 const TIMEFRAMES = ["M5", "M15", "M30", "H1", "H4", "D1"];
@@ -328,6 +329,8 @@ export function StrategyDeskPage() {
   return (
     <div className="space-y-4 animate-rise">
       <SafetyBanner />
+
+      <TrialStatusPanel />
 
       <div className="flex flex-wrap items-start justify-between gap-3 border border-signal-warn/35 bg-signal-warn/5 px-4 py-3">
         <div className="flex items-start gap-2.5">

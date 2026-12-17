@@ -169,11 +169,33 @@ const REPLAY = {
   },
 };
 
+const TRIAL_STATUS = {
+  available: true,
+  source: "scripts.legacy_london_tp4 status",
+  as_of_utc: "2026-12-17 07:55:31.886424",
+  trial_id: "2026-12-16-legacy-london-tp4-on-xauusd-m15-restricting-legacy-consens",
+  registered: true,
+  decision: "pending",
+  source_digest_matches: true,
+  cutoff_utc: "2026-12-16 23:59:00",
+  earliest_evaluation_utc: "2027-01-27 23:59:00",
+  evaluation_open: false,
+  cache_tag: "trial1",
+  bar_cache_exists: true,
+  signal_cache_exists: true,
+  fresh_bars: 25,
+  cache_period: ["2026-12-17 00:00:00", "2026-12-17 06:00:00"],
+};
+
 function defaultRoutes(): MockRoute[] {
   return [
     {
       match: (url) => url.includes("/settings"),
       body: { settings: { trading: { symbol: "XAUUSD", symbols: ["XAUUSD"] } }, meta: {} },
+    },
+    {
+      match: (url) => url.endsWith("/trial/status"),
+      body: TRIAL_STATUS,
     },
     {
       match: (url, init) => url.includes("/strategies/signals") && init?.method === "POST",
@@ -200,6 +222,8 @@ describe("StrategyDeskPage", () => {
 
     expect(await screen.findByText("Research desk — not a promoted engine")).toBeInTheDocument();
     expect(screen.getByText(/walk-forward gate failed on 2026-11-12/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Forward trial" })).toBeInTheDocument();
+    expect(await screen.findByText("25")).toBeInTheDocument();
 
     await user.click(screen.getByLabelText("Enable trend for research scans"));
     await user.click(screen.getByRole("button", { name: /save/i }));

@@ -132,6 +132,7 @@ class Services:
     funnel: Any = None
     ai: Any = None
     kronos_score: Any = None
+    trial: Any = None
     clock: Callable[[], float] = time.time
     started_at: float = field(default_factory=time.time)
     closeables: list[Callable[[], None]] = field(default_factory=list)

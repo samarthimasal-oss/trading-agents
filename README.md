@@ -158,10 +158,14 @@ Centre, Signal Funnel and Trade Journal:
   count, training date, threshold, feature contract, fail-closed state, live
   counters and last verdict. It cannot choose direction, size, entry, stop,
   target or send orders; it is disabled by default.
-- Strategy Desk: research-only engine overrides (`state/strategy_overrides.json`),
-  a closed-bar signal scan that discards the forming bar, and an in-sample
-  replay with next-bar fills. Results always carry
-  `validation.walkforward_passed: false` until the walk-forward gate passes.
+- Strategy Desk: a read-only forward-trial panel for the pending pre-registered
+  London + 4-ATR XAUUSD candidate (registration/decision, source-digest match,
+  evaluation lock and fresh-bar cache coverage only — interim trades, expectancy
+  and P&L stay hidden until the evaluation date), research-only engine
+  overrides (`state/strategy_overrides.json`), a closed-bar signal scan that
+  discards the forming bar, and an in-sample replay with next-bar fills. Results
+  always carry `validation.walkforward_passed: false` until the walk-forward
+  gate passes.
 - Market Intelligence: timeframe-aware quote/candles/features, spread against
   its configured limit, news calendar windows, and the cached Kronos forecast
   (stale caches are labelled, and a stale or detached path is not drawn).

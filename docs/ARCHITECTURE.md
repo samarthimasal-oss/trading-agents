@@ -296,6 +296,11 @@ The FastAPI console remains the primary UI. Additions:
   `fills` table and the Overview renders fill rate, absolute average/P90
   slippage, `order_send` latency and recent requests; read-only, never a
   trading signal;
+- Forward-trial status: `GET /trial/status` returns an allow-listed,
+  read-only operational view of the pending pre-registered trial
+  (`scripts.legacy_london_tp4 status`): registration, decision, source-digest
+  match, evaluation lock and fresh-bar cache coverage. Trade/P&L fields are
+  stripped at the service boundary, and the Strategy Desk renders it;
 - strategy status: engine, promotion decision, trial id, last validation;
 - journal analytics: expectancy R, win rate, PF, MFE/MAE, exit reasons;
 - emergency stop and resume controls that call the governor, never the

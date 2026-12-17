@@ -225,6 +225,20 @@ class FakeLearning:
                 "reason": "no closed-trade store"}
 
 
+class FakeTrial:
+    def status(self):
+        return {
+            "available": True,
+            "source": "scripts.legacy_london_tp4 status",
+            "trial_id": "trial-1",
+            "registered": True,
+            "decision": "pending",
+            "source_digest_matches": True,
+            "evaluation_open": False,
+            "fresh_bars": 3,
+        }
+
+
 class FakeKronosScore:
     def snapshot(self):
         return {
@@ -367,6 +381,7 @@ def services(tmp_path, config_dict):
         backtests=FakeBacktests(),
         bridge_check=lambda: {"listening": True, "detail": "fake bridge"},
         kronos_score=FakeKronosScore(),
+        trial=FakeTrial(),
     )
     yield services
     store.close()
@@ -698,6 +713,20 @@ def test_learning_kronos_scorecard_exposes_horizon_accuracy(client):
     assert payload["by_horizon"]["1"]["graded"] == 2
     assert payload["pending"] == 1
     assert payload["source"] == "state/kronos_score.json"
+
+
+def test_trial_status_is_read_only_and_auth_protected(client):
+    unauthenticated = client.get("/api/v1/trial/status")
+    assert unauthenticated.status_code == 401
+    response = client.get("/api/v1/trial/status", headers=AUTH)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["available"] is True
+    assert payload["decision"] == "pending"
+    assert payload["source_digest_matches"] is True
+    assert payload["evaluation_open"] is False
+    assert "trades" not in payload
+    assert "net_pnl" not in payload
 
 
 def test_strategy_signals_and_replay_call_the_real_service(client, services):

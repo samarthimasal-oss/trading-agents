@@ -30,6 +30,7 @@ import type {
   StrategyReplay,
   SystemInfo,
   TradeJournalPayload,
+  TrialStatusPayload,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -262,6 +263,7 @@ export const api = {
   learningTrades: (limit = 100) =>
     apiFetch<LearningPayload>(`/learning/trades?limit=${limit}`),
   kronosScorecard: () => apiFetch<KronosScorecardPayload>("/learning/kronos-scorecard"),
+  trialStatus: () => apiFetch<TrialStatusPayload>("/trial/status"),
 
   systemInfo: () => apiFetch<SystemInfo>("/system/info"),
 

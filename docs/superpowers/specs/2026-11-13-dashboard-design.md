@@ -108,6 +108,7 @@ web/ (React SPA) ──HTTP/WS──> api/ (FastAPI)
 | Runner | `GET /runner`, `POST /runner/start`, `POST /runner/stop` |
 | Committee | `GET /committee` |
 | Learning | `GET /learning/trades`, `GET /learning/summary`, `GET /learning/kronos-scorecard` |
+| Trials | `GET /trial/status` (operational coverage only, allow-listed) |
 | Backtests | `GET /backtests`, `POST /backtests`, `GET /backtests/{id}`, `GET /backtests/{id}/report` |
 | Settings | `GET /settings`, `PATCH /settings` |
 | Live | `WS /ws?token=...` |

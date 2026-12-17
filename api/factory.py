@@ -28,6 +28,7 @@ from api.services.risk_service import RiskService
 from api.services.runner_service import RunnerService
 from api.services.settings_service import SettingsService
 from api.services.strategies_service import StrategiesService
+from api.services.trial_service import TrialService
 
 log = logging.getLogger("api.factory")
 
@@ -88,6 +89,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
                            magic=int(trading.get("magic") or 0))
     ai = AIService(settings.root, config_service.raw)
     kronos_score = KronosScoreService(settings.root)
+    trial = TrialService(settings.root)
 
     return Services(
         settings=settings,
@@ -106,6 +108,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
         funnel=funnel,
         ai=ai,
         kronos_score=kronos_score,
+        trial=trial,
         closeables=[store.close, mt5.shutdown, journal.close, backtests.close],
     )
 

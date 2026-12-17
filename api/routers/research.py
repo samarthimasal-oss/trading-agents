@@ -91,6 +91,21 @@ def kronos_scorecard(request: Request) -> dict:
     return service.snapshot()
 
 
+@router.get("/trial/status")
+def trial_status(request: Request) -> dict:
+    """Operational coverage only for the pending pre-registered trial.
+
+    Never returns trades, expectancy or P&L; interim results stay hidden until
+    the pre-registered evaluation opens.
+    """
+    services = _services(request)
+    service = services.trial
+    if service is None:                 # tests / older wiring: build on demand
+        from api.services.trial_service import TrialService
+        service = TrialService(services.settings.root)
+    return service.status()
+
+
 @router.get("/backtests")
 def backtests(request: Request) -> dict:
     return _services(request).backtests.list()
