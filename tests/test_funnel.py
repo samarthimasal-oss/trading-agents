@@ -128,6 +128,34 @@ def test_journal_adapter_stats_survive_a_pre_fills_journal(tmp_path):
     assert stats["filled_orders"] == 0
     assert stats["fill_requests"] == 0
     assert stats["avg_slippage_points"] is None
+    assert JournalAdapter(path).fills(limit=10) == []
+
+
+def test_journal_adapter_lists_fills_newest_first_and_filters_symbol(tmp_path):
+    store = StateStore(str(tmp_path / "journal.sqlite"))
+    try:
+        store.fill(symbol="XAUUSD", side="buy", volume=0.1,
+                   requested_price=2000.0, filled_price=2000.01,
+                   spread_points=15.0, slippage_points=1.0,
+                   latency_ms=12.5, retcode=10009, status="filled")
+        store.fill(symbol="EURUSD", side="sell", volume=0.2,
+                   requested_price=1.0864, filled_price=1.0865,
+                   spread_points=2.0, slippage_points=-0.5,
+                   latency_ms=7.0, retcode=10009, status="filled")
+        store.fill(symbol="XAUUSD", side="sell", volume=0.2,
+                   requested_price=2001.0, spread_points=15.0,
+                   latency_ms=4.0, retcode=10018, status="rejected")
+    finally:
+        store.close()
+    journal = JournalAdapter(tmp_path / "journal.sqlite")
+    rows = journal.fills(limit=10)
+    assert [row["side"] for row in rows] == ["sell", "sell", "buy"]
+    assert rows[0]["status"] == "rejected"
+    assert rows[0]["filled_price"] == 0.0
+    only_xau = journal.fills(limit=10, symbol="xauusd")
+    assert len(only_xau) == 2
+    assert {row["symbol"] for row in only_xau} == {"XAUUSD"}
+    assert len(journal.fills(limit=1)) == 1
 
 
 def test_journal_adapter_aggregates_stages_reasons_and_events(tmp_path):

@@ -61,3 +61,10 @@ def events(request: Request, limit: int = Query(100, ge=1, le=1000),
 def equity(request: Request, limit: int = Query(500, ge=1, le=5000)) -> dict:
     rows = _services(request).journal.equity(limit=limit)
     return {"equity": rows, "count": len(rows)}
+
+
+@router.get("/fills")
+def fills(request: Request, limit: int = Query(100, ge=1, le=1000),
+          symbol: str | None = None) -> dict:
+    rows = _services(request).journal.fills(limit=limit, symbol=symbol)
+    return {"fills": rows, "count": len(rows)}

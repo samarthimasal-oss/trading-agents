@@ -28,8 +28,9 @@ collector/evaluator (`scripts/legacy_london_tp4.py`) is in place and refuses
 to evaluate before 2027-01-27 23:59 UTC and fails closed on source-digest
 drift or tick-archive fetch errors; online evaluation always refreshes tick
 stats. The legacy Flask dashboard also refuses live runner starts with
-`live_disabled`. Full suite: **623 passed**; web 39 passed, typecheck and build
-pass.
+`live_disabled`. The FastAPI console also exposes the read-only Kronos forecast
+scorecard and fill-quality telemetry. Full suite: **631 passed**; web 49
+passed, typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 

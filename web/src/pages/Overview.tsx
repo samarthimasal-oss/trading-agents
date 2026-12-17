@@ -23,6 +23,7 @@ import {
 import { api } from "../lib/api";
 import type { Overview, RiskSnapshot } from "../lib/types";
 import { age, localTime, money, num, signed, titleCase, toneForNumber } from "../lib/format";
+import { ExecutionQualityPanel } from "../components/ExecutionQuality";
 import { Badge, EmptyState, ErrorNote, KeyValue, LoadingBlock, Panel, PanelHeader, StatusDot } from "../components/Panel";
 import { SafetyBanner } from "../components/SafetyBanner";
 import { useLive } from "../hooks/useLiveSocket";
@@ -302,6 +303,8 @@ export function OverviewPage() {
           </Panel>
         </div>
       </div>
+
+      <ExecutionQualityPanel journal={data.journal} />
 
       <div className="grid items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Panel>

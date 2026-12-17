@@ -459,6 +459,41 @@ export interface StrategyReplay {
   validation: { walkforward_passed: boolean; note: string };
 }
 
+export interface JournalStats {
+  available?: boolean;
+  reason?: string;
+  decisions?: number;
+  executed?: number;
+  filled_orders?: number;
+  equity_points?: number;
+  fill_requests?: number;
+  filled_fills?: number;
+  avg_slippage_points?: number | null;
+  p90_slippage_points?: number | null;
+  avg_latency_ms?: number | null;
+}
+
+export interface FillRecord {
+  ts: number;
+  symbol: string;
+  side: string;
+  volume: number;
+  requested_price: number | null;
+  filled_price: number | null;
+  spread_points: number | null;
+  slippage_points: number | null;
+  latency_ms: number | null;
+  retcode: number | null;
+  check_retcode?: number | null;
+  order_id?: number | null;
+  deal_id?: number | null;
+  position_id?: number | null;
+  status: string;
+  magic?: number | null;
+  comment?: string | null;
+  detail?: string | null;
+}
+
 export interface Overview {
   type: string;
   ts: number;
@@ -469,13 +504,7 @@ export interface Overview {
   runner: RunnerStatus;
   risk: RiskSnapshot | { available: false; reason: string };
   bridge: HealthCheck;
-  journal: {
-    available?: boolean;
-    decisions?: number;
-    executed?: number;
-    filled_orders?: number;
-    equity_points?: number;
-  };
+  journal: JournalStats;
   health: { bridge: boolean; runner: string | null; account: boolean };
   committee: Committee;
   decisions: Decision[];

@@ -143,8 +143,9 @@ Committee, AI Veto, Strategy Desk, Market Intelligence, Backtesting, Learning
 Centre, Signal Funnel and Trade Journal:
 
 - Overview: equity curve, open positions, runner/bridge/guardian state, committee
-  freshness, and journal activity. Empty or stale data is labelled, never
-  synthesised.
+  freshness, journal activity, and execution quality from the fill journal
+  (fill rate, absolute average/P90 slippage, `order_send` latency and recent
+  broker-bound requests). Empty or stale data is labelled, never synthesised.
 - Risk Centre: allow-listed risk limits, runner start/stop, guardian reset, and
   dry-run or typed-confirmation emergency close-all.
 - Settings: non-secret config edits with validation and backups. Secrets stay

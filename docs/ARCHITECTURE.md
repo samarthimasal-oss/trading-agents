@@ -292,6 +292,10 @@ The FastAPI console remains the primary UI. Additions:
   accuracy by horizon and timeframe, ensemble calibration, recent graded
   calls) and the Learning Centre renders it; it never changes vote weight or
   trading controls;
+- Execution fill telemetry: `GET /fills` lists recent rows from the additive
+  `fills` table and the Overview renders fill rate, absolute average/P90
+  slippage, `order_send` latency and recent requests; read-only, never a
+  trading signal;
 - strategy status: engine, promotion decision, trial id, last validation;
 - journal analytics: expectancy R, win rate, PF, MFE/MAE, exit reasons;
 - emergency stop and resume controls that call the governor, never the

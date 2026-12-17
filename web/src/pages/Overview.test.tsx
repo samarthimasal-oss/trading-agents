@@ -15,7 +15,18 @@ function overviewPayload(overrides: Record<string, unknown> = {}) {
     runner: { mode: "stopped", pid: null, started: null, stale: false },
     risk: emptyRiskSnapshot(),
     bridge: { listening: false, host: "127.0.0.1", port: 8765, detail: "connection refused" },
-    journal: { available: true, decisions: 0, executed: 0, filled_orders: 0, equity_points: 0 },
+    journal: {
+      available: true,
+      decisions: 0,
+      executed: 0,
+      filled_orders: 0,
+      equity_points: 0,
+      fill_requests: 0,
+      filled_fills: 0,
+      avg_slippage_points: null,
+      p90_slippage_points: null,
+      avg_latency_ms: null,
+    },
     health: { bridge: false, runner: null, account: true },
     committee: {
       available: false,
@@ -50,6 +61,35 @@ describe("OverviewPage", () => {
     expect(screen.getByText("NO DATA")).toBeInTheDocument();
     expect(screen.getByText(/walk-forward failed 7 of 9 gates/i)).toBeInTheDocument();
     expect(screen.getAllByText(/\$100,149\.78/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "Execution quality" })).toBeInTheDocument();
+    expect(screen.getByText("No broker-bound order requests recorded")).toBeInTheDocument();
+  });
+
+  it("renders fill quality telemetry from the overview snapshot", async () => {
+    fetchMock(
+      overviewPayload({
+        journal: {
+          available: true,
+          decisions: 12,
+          executed: 4,
+          filled_orders: 4,
+          equity_points: 10,
+          fill_requests: 5,
+          filled_fills: 4,
+          avg_slippage_points: 2.25,
+          p90_slippage_points: 7.5,
+          avg_latency_ms: 211.4,
+        },
+      }),
+    );
+
+    renderWithProviders(<OverviewPage />);
+
+    expect(await screen.findByText("4 / 5 FILLED")).toBeInTheDocument();
+    expect(screen.getByText("80.0%")).toBeInTheDocument();
+    expect(screen.getByText("2.25 pts")).toBeInTheDocument();
+    expect(screen.getByText("7.50 pts")).toBeInTheDocument();
+    expect(screen.getByText("211.4 ms")).toBeInTheDocument();
   });
 
   it("labels a stale committee board and never calls it fresh", async () => {

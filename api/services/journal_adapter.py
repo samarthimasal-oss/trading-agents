@@ -147,6 +147,19 @@ class JournalAdapter:
         row["available"] = True
         return row
 
+    def fills(self, limit: int = 100, symbol: str | None = None) -> list[dict]:
+        """Recent broker-bound order requests from the additive ``fills`` table."""
+        limit = max(1, min(int(limit), 1000))
+        params: list[Any] = []
+        where = ""
+        if symbol:
+            where = "WHERE symbol = ?"
+            params.append(symbol.upper())
+        params.append(limit)
+        return self._query(
+            f"SELECT * FROM fills {where} ORDER BY ts DESC, rowid DESC LIMIT ?",
+            tuple(params))
+
     def stats(self) -> dict:
         decisions = self._query("SELECT COUNT(*) AS n, COALESCE(SUM(executed),0) AS e "
                                "FROM decisions")

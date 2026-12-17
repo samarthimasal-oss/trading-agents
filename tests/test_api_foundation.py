@@ -99,8 +99,28 @@ class FakeJournal:
                 "halted_day": None, "halt_reason": "", "halted_at": None,
                 "updated": 1794490000.0}
 
+    def fills(self, limit=100, symbol=None):
+        rows = [
+            {"ts": 1794490002.5, "symbol": "XAUUSD", "side": "buy",
+             "volume": 0.1, "requested_price": 3850.0,
+             "filled_price": 3850.5, "spread_points": 15.0,
+             "slippage_points": 5.0, "latency_ms": 184.2,
+             "retcode": 10009, "status": "filled"},
+            {"ts": 1794490002.0, "symbol": "EURUSD", "side": "sell",
+             "volume": 0.2, "requested_price": 1.0864,
+             "filled_price": 1.0865, "spread_points": 2.0,
+             "slippage_points": 1.0, "latency_ms": 96.0,
+             "retcode": 10009, "status": "filled"},
+        ]
+        if symbol:
+            rows = [r for r in rows if r["symbol"] == symbol]
+        return rows[:limit]
+
     def stats(self):
-        return {"decisions": 107, "executed": 7, "filled_orders": 7}
+        return {"decisions": 107, "executed": 7, "filled_orders": 7,
+                "fill_requests": 2, "filled_fills": 2,
+                "avg_slippage_points": 3.0, "p90_slippage_points": 5.0,
+                "avg_latency_ms": 140.1}
 
     def trades(self, limit=100, status=None):
         rows = [
@@ -643,6 +663,13 @@ def test_journal_endpoints_filter_and_wrap(client):
     assert equity["count"] == 5
     events = client.get("/api/v1/events?kind=ORDER_FILLED", headers=AUTH).json()
     assert events["count"] == 1
+    fills = client.get("/api/v1/fills?symbol=XAUUSD&limit=10", headers=AUTH).json()
+    assert fills["count"] == 1
+    assert fills["fills"][0]["symbol"] == "XAUUSD"
+    assert fills["fills"][0]["latency_ms"] == 184.2
+    overview = client.get("/api/v1/overview", headers=AUTH).json()
+    assert overview["journal"]["p90_slippage_points"] == 5.0
+    assert overview["journal"]["avg_latency_ms"] == 140.1
 
 
 # -------------------------------------------------------------------- misc

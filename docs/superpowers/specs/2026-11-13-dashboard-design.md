@@ -101,7 +101,7 @@ web/ (React SPA) ──HTTP/WS──> api/ (FastAPI)
 | System | `GET /health`, `GET /system/info`, `GET /system/logs` |
 | Auth | `POST /auth/login`, `GET /auth/me` |
 | Account | `GET /account`, `GET /positions`, `GET /orders` |
-| Journal | `GET /decisions`, `GET /events`, `GET /equity` |
+| Journal | `GET /decisions`, `GET /events`, `GET /equity`, `GET /fills` |
 | Market | `GET /market/quote`, `GET /market/candles`, `GET /market/overview` |
 | Strategies | `GET /strategies`, `PATCH /strategies/{name}`, `POST /strategies/signals`, `POST /strategies/replay` |
 | Risk | `GET /risk`, `POST /risk/emergency-close`, `POST /risk/reset-guardian` |

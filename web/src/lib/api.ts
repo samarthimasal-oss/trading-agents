@@ -9,6 +9,7 @@ import type {
   Committee,
   Decision,
   EquityPoint,
+  FillRecord,
   FunnelPayload,
   GovernorSnapshot,
   Health,
@@ -173,6 +174,10 @@ export const api = {
     ),
   equity: (limit = 500) =>
     apiFetch<{ equity: EquityPoint[]; count: number }>(`/equity?limit=${limit}`),
+  fills: (limit = 20, symbol?: string) =>
+    apiFetch<{ fills: FillRecord[]; count: number }>(
+      `/fills?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ""}`,
+    ),
 
   risk: () => apiFetch<RiskSnapshot>("/risk"),
   ai: () => apiFetch<AIStatusPayload>("/ai"),
