@@ -7,7 +7,7 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
-from api.auth import token_matches
+from api.auth import auth_enabled, token_matches
 from api.services.overview import build_snapshot
 
 log = logging.getLogger("api.ws")
@@ -38,23 +38,27 @@ async def _receive_control(websocket: WebSocket) -> None:
 async def live_socket(websocket: WebSocket) -> None:
     await websocket.accept()
     services = websocket.app.state.services
-    try:
-        first = await asyncio.wait_for(websocket.receive_json(), timeout=10.0)
-    except (asyncio.TimeoutError, ValueError, WebSocketDisconnect):
-        await websocket.close(code=4401)
-        return
+    auth_required = auth_enabled(services.settings)
+    if auth_required:
+        try:
+            first = await asyncio.wait_for(websocket.receive_json(),
+                                           timeout=10.0)
+        except (asyncio.TimeoutError, ValueError, WebSocketDisconnect):
+            await websocket.close(code=4401)
+            return
 
-    token = str((first or {}).get("token") or "")
-    if (first or {}).get("type") != "auth" or not token_matches(
-            services.settings.dashboard_token, token):
-        await websocket.close(code=4401)
-        return
+        token = str((first or {}).get("token") or "")
+        if (first or {}).get("type") != "auth" or not token_matches(
+                services.settings.dashboard_token, token):
+            await websocket.close(code=4401)
+            return
 
     await websocket.send_json({
         "type": "hello",
         "ts": services.clock(),
         "interval": max(0.05, float(services.settings.ws_interval)),
         "mode": "local",
+        "auth_required": auth_required,
     })
 
     tasks = [

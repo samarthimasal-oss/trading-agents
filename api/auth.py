@@ -22,8 +22,15 @@ def token_matches(expected: str, supplied: str) -> bool:
     return secrets.compare_digest(str(expected), str(supplied))
 
 
+def auth_enabled(settings) -> bool:
+    """Whether the dashboard requires its local bearer token (default: yes)."""
+    return bool(getattr(settings, "auth_enabled", True))
+
+
 def require_auth(request: Request) -> None:
     settings = request.app.state.services.settings
+    if not auth_enabled(settings):
+        return
     if not token_matches(settings.dashboard_token, _supplied_token(request)):
         raise APIError(401, "unauthorized",
                        "a valid dashboard bearer token is required")
@@ -63,6 +70,7 @@ def run_idempotent(request: Request, action: str,
 
 
 __all__ = [
+    "auth_enabled",
     "idempotency_key",
     "require_auth",
     "require_mutation",

@@ -132,8 +132,12 @@ cd web; npm install; npm run build; cd ..
 python main.py dashboard     # http://127.0.0.1:8766
 ```
 
-The bearer token is generated once at `state/dashboard_token.txt`; the startup
-message prints the path, never the value. Paste it into the unlock screen.
+By default the bearer token is generated once at `state/dashboard_token.txt`;
+the startup message prints the path, never the value. Paste it into the unlock
+screen. For loopback-only use without a login screen, disable auth locally with
+`state/dashboard_auth.json` containing `{"enabled": false}` (or
+`TRADING_AGENTS_DASHBOARD_AUTH=off`); set `enabled` back to `true` or remove
+the file to restore token login and generate a fresh token when needed.
 The console pages are live: Overview, Risk Centre, Settings, Live Trading, AI
 Committee, AI Veto, Strategy Desk, Market Intelligence, Backtesting, Learning
 Centre, Signal Funnel and Trade Journal:
@@ -172,8 +176,10 @@ Centre, Signal Funnel and Trade Journal:
   gaps and rendered as `—`, never inferred.
 
 The console defaults to DRY-RUN and refuses non-loopback binds. API docs live
-at `/api/docs`; the WebSocket authenticates with the same token in its first
-message.
+at `/api/docs`. Bearer auth is on by default; when enabled the WebSocket
+authenticates with the same token in its first message, and when disabled
+locally it connects without a token. Mutation guards (`X-Dashboard-Request`,
+`Idempotency-Key`) stay enforced either way.
 
 ## 1. Install
 

@@ -39,11 +39,23 @@ describe("LoginScreen", () => {
   });
 
   it("stores the token after a successful login and verifies the session", async () => {
-    const mock = fetchMock((url) => {
+    const mock = fetchMock((url, init) => {
       if (url.endsWith("/auth/me")) {
-        return jsonResponse({ authenticated: true, mode: "stopped", token_file: "state/dashboard_token.txt" });
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        if (headers.Authorization === "Bearer good-token") {
+          return jsonResponse({
+            authenticated: true,
+            auth_required: true,
+            mode: "stopped",
+            token_file: "state/dashboard_token.txt",
+          });
+        }
+        return jsonResponse(
+          { error: { code: "unauthorized", message: "a valid dashboard bearer token is required" } },
+          401,
+        );
       }
-      return jsonResponse({ ok: true, token_type: "bearer", scope: "local" });
+      return jsonResponse({ ok: true, token_type: "bearer", auth_required: true, scope: "local" });
     });
     const user = userEvent.setup();
 

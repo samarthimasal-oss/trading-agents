@@ -256,8 +256,8 @@ signal cache cannot drift. A tick fetch failure in any chunk aborts
 evaluation instead of silently skipping gate 7. The evaluator refuses source
 digest drift against the registered `code_digest` before touching caches or
 MT5 and before recording a result, and online evaluation always refetches
-tick stats instead of reusing a possibly partial CSV. The full suite is **618
-passed** (web 35, typecheck and build pass).
+tick stats instead of reusing a possibly partial CSV. The full suite is **620
+passed** (web 39, typecheck and build pass).
 
 ## Where the V2 pieces live
 

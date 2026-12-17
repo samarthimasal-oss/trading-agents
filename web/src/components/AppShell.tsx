@@ -70,7 +70,7 @@ function wsLabel(status: string): string {
 }
 
 export function AppShell() {
-  const { logout } = useAuth();
+  const { logout, authRequired } = useAuth();
   const { status, snapshot } = useLive();
   const location = useLocation();
   const [open, setOpen] = useState(false);
@@ -177,15 +177,17 @@ export function AppShell() {
                 : money(snapshot?.account?.equity, snapshot?.account?.currency ?? "USD")}
             </p>
           </div>
-          <button
-            type="button"
-            className="text-mist-500 hover:text-signal-down"
-            onClick={logout}
-            aria-label="Sign out"
-            title="Sign out"
-          >
-            <LogOut className="h-4 w-4" aria-hidden />
-          </button>
+          {authRequired ? (
+            <button
+              type="button"
+              className="text-mist-500 hover:text-signal-down"
+              onClick={logout}
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
         </div>
         <div className="mt-2 flex items-center gap-2">
           <StatusDot tone={wsTone(status)} />

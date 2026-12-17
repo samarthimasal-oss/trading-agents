@@ -27,7 +27,7 @@ The runner service now accepts one validated `config*.json` name for
 collector/evaluator (`scripts/legacy_london_tp4.py`) is in place and refuses
 to evaluate before 2027-01-27 23:59 UTC and fails closed on source-digest
 drift or tick-archive fetch errors; online evaluation always refreshes tick
-stats. Full suite: **618 passed**; web 35 passed, typecheck and build pass.
+stats. Full suite: **620 passed**; web 39 passed, typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 

@@ -139,14 +139,20 @@ export const api = {
   },
 
   login: (token: string) =>
-    apiFetch<{ ok: boolean; token_type: string }>("/auth/login", {
+    apiFetch<{ ok: boolean; token_type: string; auth_required?: boolean }>("/auth/login", {
       method: "POST",
       body: { token },
       auth: false,
       idempotent: false,
     }),
 
-  me: () => apiFetch<{ authenticated: boolean; mode: string | null; token_file: string }>("/auth/me"),
+  me: () =>
+    apiFetch<{
+      authenticated: boolean;
+      auth_required?: boolean;
+      mode: string | null;
+      token_file: string;
+    }>("/auth/me"),
 
   health: () => apiFetch<Health>("/health", { auth: false }),
 

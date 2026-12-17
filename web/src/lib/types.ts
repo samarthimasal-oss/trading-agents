@@ -171,6 +171,7 @@ export interface RiskSnapshot {
 
 export interface HealthCheck {
   ok?: boolean;
+  required?: boolean;
   listening?: boolean;
   detail?: string;
   host?: string;
@@ -708,6 +709,7 @@ export interface FunnelPayload {
 export interface SystemInfo {
   python: string;
   platform: string;
+  auth_required?: boolean;
   root: string;
   config_path: string;
   database: string;

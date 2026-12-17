@@ -32,10 +32,6 @@ export function LiveProvider({ token, children }: { token: string | null; childr
   const disposed = useRef(false);
 
   useEffect(() => {
-    if (!token) {
-      setStatus("closed");
-      return;
-    }
     disposed.current = false;
 
     const connect = () => {
@@ -52,7 +48,7 @@ export function LiveProvider({ token, children }: { token: string | null; childr
 
       socket.onopen = () => {
         attempts.current = 0;
-        socket.send(JSON.stringify({ type: "auth", token }));
+        if (token) socket.send(JSON.stringify({ type: "auth", token }));
         pingTimer.current = window.setInterval(() => {
           if (socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({ type: "ping", ts: Date.now() }));

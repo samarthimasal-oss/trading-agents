@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -399,6 +400,74 @@ def test_mutation_requires_the_request_header(client):
     response = client.post("/api/v1/runner/start", headers=AUTH, json={})
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "missing_request_header"
+
+
+def test_auth_disabled_mode_allows_requests_and_websocket_without_token(services):
+    services.settings = replace(
+        services.settings, auth_enabled=False, dashboard_token="")
+    app = create_app(settings=services.settings, services=services)
+    with TestClient(app) as open_client:
+        health = open_client.get("/api/v1/health").json()
+        assert health["checks"]["token"] == {"ok": True, "required": False}
+
+        me = open_client.get("/api/v1/auth/me")
+        assert me.status_code == 200
+        assert me.json()["auth_required"] is False
+
+        login = open_client.post("/api/v1/auth/login", json={"token": ""})
+        assert login.status_code == 200
+        assert login.json()["auth_required"] is False
+        assert login.json()["token_type"] == "none"
+
+        assert open_client.get("/api/v1/account").status_code == 200
+        assert open_client.get("/api/v1/overview").status_code == 200
+        assert open_client.get(
+            "/api/v1/system/info").json()["auth_required"] is False
+
+        # Turning auth off does not weaken the mutation guards.
+        blocked = open_client.post("/api/v1/runner/start", json={})
+        assert blocked.status_code == 400
+        assert blocked.json()["error"]["code"] == "missing_request_header"
+
+        with open_client.websocket_connect("/api/v1/ws") as ws:
+            hello = ws.receive_json()
+            assert hello["type"] == "hello"
+            assert hello["auth_required"] is False
+            snapshot = ws.receive_json()
+            assert snapshot["type"] == "snapshot"
+
+
+def test_api_settings_auth_toggle_state_and_env(tmp_path, monkeypatch):
+    monkeypatch.delenv("TRADING_AGENTS_DASHBOARD_AUTH", raising=False)
+    state = tmp_path / "state"
+    state.mkdir()
+
+    default = ApiSettings.load(root=tmp_path)
+    assert default.auth_enabled is True
+    assert default.dashboard_token
+    assert default.token_file.exists()
+
+    default.token_file.unlink()
+    (state / "dashboard_auth.json").write_text(
+        json.dumps({"enabled": False}), encoding="utf-8")
+    disabled = ApiSettings.load(root=tmp_path)
+    assert disabled.auth_enabled is False
+    assert disabled.dashboard_token == ""
+    assert not disabled.token_file.exists()
+
+    monkeypatch.setenv("TRADING_AGENTS_DASHBOARD_AUTH", "on")
+    enabled_again = ApiSettings.load(root=tmp_path)
+    assert enabled_again.auth_enabled is True
+    assert enabled_again.dashboard_token
+
+    monkeypatch.setenv("TRADING_AGENTS_DASHBOARD_AUTH", "off")
+    env_disabled = ApiSettings.load(root=tmp_path)
+    assert env_disabled.auth_enabled is False
+    assert env_disabled.dashboard_token == ""
+
+    explicit = ApiSettings.load(root=tmp_path, auth_enabled=True)
+    assert explicit.auth_enabled is True
+    assert explicit.dashboard_token
 
 
 # ------------------------------------------------------------------ runner

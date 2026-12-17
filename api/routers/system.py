@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
-from api.auth import require_auth, token_matches
+from api.auth import auth_enabled, require_auth, token_matches
 from api.errors import APIError
 from api.services import Services
 from api.services.overview import build_overview
@@ -53,7 +53,11 @@ def health(request: Request) -> dict:
     except Exception as exc:                            # noqa: BLE001
         checks["runner"] = {"ok": False, "detail": str(exc)}
 
-    checks["token"] = {"ok": bool(services.settings.dashboard_token)}
+    auth_required = auth_enabled(services.settings)
+    checks["token"] = {
+        "ok": bool(services.settings.dashboard_token) if auth_required else True,
+        "required": auth_required,
+    }
     checks["config"] = {
         "ok": services.settings.config_path.exists(),
         "path": str(services.settings.config_path),
@@ -76,9 +80,13 @@ def health(request: Request) -> dict:
 @router.post("/auth/login")
 def login(payload: LoginRequest, request: Request) -> dict:
     services = _services(request)
+    if not auth_enabled(services.settings):
+        return {"ok": True, "token_type": "none", "scope": "local",
+                "auth_required": False}
     if not token_matches(services.settings.dashboard_token, payload.token.strip()):
         raise APIError(401, "unauthorized", "the dashboard token is not valid")
-    return {"ok": True, "token_type": "bearer", "scope": "local"} 
+    return {"ok": True, "token_type": "bearer", "scope": "local",
+            "auth_required": True}
 
 
 @router.get("/auth/me", dependencies=[Depends(require_auth)])
@@ -86,6 +94,7 @@ def me(request: Request) -> dict:
     services = _services(request)
     return {
         "authenticated": True,
+        "auth_required": auth_enabled(services.settings),
         "scope": "local",
         "mode": services.runner.status().get("mode"),
         "token_file": str(services.settings.token_file),
@@ -103,6 +112,7 @@ def system_info(request: Request) -> dict:
     return {
         "python": sys.version.split()[0],
         "platform": platform.platform(),
+        "auth_required": auth_enabled(services.settings),
         "root": str(services.settings.root),
         "config_path": str(services.settings.config_path),
         "database": str(services.settings.db_path),
