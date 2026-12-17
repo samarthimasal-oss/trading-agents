@@ -13,6 +13,7 @@ import type {
   GovernorSnapshot,
   Health,
   JournalEvent,
+  KronosScorecardPayload,
   LearningPayload,
   MarketOverview,
   MarketQuote,
@@ -255,6 +256,7 @@ export const api = {
   learningSummary: () => apiFetch<LearningPayload>("/learning/summary"),
   learningTrades: (limit = 100) =>
     apiFetch<LearningPayload>(`/learning/trades?limit=${limit}`),
+  kronosScorecard: () => apiFetch<KronosScorecardPayload>("/learning/kronos-scorecard"),
 
   systemInfo: () => apiFetch<SystemInfo>("/system/info"),
 

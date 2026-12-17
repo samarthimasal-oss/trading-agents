@@ -92,10 +92,25 @@ const TRADES = {
   missing_fields: ["strategy", "mfe", "mae", "exit_reason"],
 };
 
-function routesWith(summary: unknown, trades: unknown) {
+const SCORECARD = {
+  available: true,
+  source: "state/kronos_score.json",
+  has_data: false,
+  graded: 0,
+  hits: 0,
+  hit_rate: null,
+  pending: 0,
+  updated: null,
+  by_horizon: {},
+  by_tf: {},
+  recent: [],
+};
+
+function routesWith(summary: unknown, trades: unknown, scorecard: unknown = SCORECARD) {
   return [
     { match: (url: string) => url.endsWith("/learning/summary"), body: summary },
     { match: (url: string) => url.includes("/learning/trades"), body: trades },
+    { match: (url: string) => url.endsWith("/learning/kronos-scorecard"), body: scorecard },
   ];
 }
 
@@ -117,6 +132,9 @@ describe("LearningPage", () => {
     expect(screen.getByText(/1 of 2 trades have a known R/)).toBeInTheDocument();
     expect(screen.getByText("Strategy")).toBeInTheDocument();
     expect(screen.getByText("Exit Reason")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Kronos forecast scorecard" }),
+    ).toBeInTheDocument();
   });
 
   it("explains an unavailable learning store instead of showing numbers", async () => {
@@ -136,6 +154,9 @@ describe("LearningPage", () => {
     expect(screen.getByText(/terminal offline/i)).toBeInTheDocument();
     expect(screen.getByText(/implement the closed-trade table/i)).toBeInTheDocument();
     expect(screen.queryByText("$50.00")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Kronos forecast scorecard" }),
+    ).toBeInTheDocument();
   });
 
   it("shows an honest empty state when the account has no closed trades", async () => {

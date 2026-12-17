@@ -80,6 +80,17 @@ def learning_trades(request: Request, limit: int = Query(100, ge=1, le=1000)) ->
     return _services(request).learning.trades(limit=limit)
 
 
+@router.get("/learning/kronos-scorecard")
+def kronos_scorecard(request: Request) -> dict:
+    """Read-only forecast accuracy scorecard, per horizon and calibration."""
+    services = _services(request)
+    service = services.kronos_score
+    if service is None:                 # tests / older wiring: build on demand
+        from api.services.kronos_score_service import KronosScoreService
+        service = KronosScoreService(services.settings.root)
+    return service.snapshot()
+
+
 @router.get("/backtests")
 def backtests(request: Request) -> dict:
     return _services(request).backtests.list()

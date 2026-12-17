@@ -173,7 +173,12 @@ Centre, Signal Funnel and Trade Journal:
   the configured bot magic — entry/exit, net P/L, session, and realized R when
   the entry order carried a stop. Fields the deal record cannot provide
   (strategy, MFE/MAE, exit reason, committee reasoning) are listed as honest
-  gaps and rendered as `—`, never inferred.
+  gaps and rendered as `—`, never inferred. The same page renders the
+  read-only Kronos forecast scorecard from `state/kronos_score.json`: next-bar
+  and recent hit rates, accuracy by horizon (1/4/16 bars) and timeframe, the
+  pending forecast queue, calibration (Brier/ECE, unanimous vs split
+  ensembles, reliability bins) and recent graded calls. It never changes vote
+  weights, config or trading permissions.
 
 The console defaults to DRY-RUN and refuses non-loopback binds. API docs live
 at `/api/docs`. Bearer auth is on by default; when enabled the WebSocket
@@ -238,11 +243,12 @@ below `consensus_threshold` goes flat).
   The median path is used; `agreement` is the share of runs that voted the
   same direction. A split ensemble **abstains** below `min_agreement`
   (default 0.6) and confidence is scaled by agreement.
-- **Accuracy scorecard** — every forecast is graded against the next closed
-  bar: direction hit, realized %, and average error. Results are stored in
-  `state/kronos_score.json` and shown on the dashboard (overall + per
-  timeframe + "unanimous vs split" form), so you can see whether Kronos is
-  earning its vote weight.
+- **Accuracy scorecard** — every forecast is graded at 1, 4 and 16 closed
+  bars: direction hit, realized %, average error, pending queue and ensemble
+  calibration. Results are stored in `state/kronos_score.json` and shown in
+  the legacy dashboard and the FastAPI Learning Centre (overall, per timeframe,
+  per horizon, calibration bins and "unanimous vs split" form), so you can see
+  whether Kronos is earning its vote weight.
 
 ## 6. Five independent strategy engines (research)
 

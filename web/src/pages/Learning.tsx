@@ -21,6 +21,7 @@ import {
   Panel,
   PanelHeader,
 } from "../components/Panel";
+import { KronosScorecardPanel } from "../components/KronosScorecard";
 import { SafetyBanner } from "../components/SafetyBanner";
 
 function MetricsTile({
@@ -135,6 +136,7 @@ export function LearningPage() {
             </button>
           </div>
         </Panel>
+        <KronosScorecardPanel />
       </div>
     );
   }
@@ -144,6 +146,7 @@ export function LearningPage() {
       <div className="space-y-4 animate-rise">
         <SafetyBanner />
         <Unavailable payload={summary} />
+        <KronosScorecardPanel />
       </div>
     );
   }
@@ -254,6 +257,8 @@ export function LearningPage() {
           ) : null}
         </div>
       </Panel>
+
+      <KronosScorecardPanel />
     </div>
   );
 }

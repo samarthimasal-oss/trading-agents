@@ -20,6 +20,7 @@ from api.services.committee_service import CommitteeService
 from api.services.funnel_service import FunnelService
 from api.services.guardian_writer import GuardianWriter
 from api.services.journal_adapter import JournalAdapter
+from api.services.kronos_score_service import KronosScoreService
 from api.services.learning_service import LearningService
 from api.services.market_service import MarketService
 from api.services.mt5_adapter import MT5Adapter, UnavailableMT5
@@ -86,6 +87,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
     funnel = FunnelService(journal, mt5,
                            magic=int(trading.get("magic") or 0))
     ai = AIService(settings.root, config_service.raw)
+    kronos_score = KronosScoreService(settings.root)
 
     return Services(
         settings=settings,
@@ -103,6 +105,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
         bridge_check=lambda: bridge_check(settings.bridge_host, settings.bridge_port),
         funnel=funnel,
         ai=ai,
+        kronos_score=kronos_score,
         closeables=[store.close, mt5.shutdown, journal.close, backtests.close],
     )
 

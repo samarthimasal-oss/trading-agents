@@ -205,6 +205,34 @@ class FakeLearning:
                 "reason": "no closed-trade store"}
 
 
+class FakeKronosScore:
+    def snapshot(self):
+        return {
+            "available": True,
+            "source": "state/kronos_score.json",
+            "has_data": True,
+            "updated": 1797493041.0,
+            "graded": 2,
+            "hits": 1,
+            "hit_rate": 0.5,
+            "recent_hit_rate": 0.5,
+            "recent_graded": 2,
+            "avg_realized_pct": 0.1,
+            "avg_error_pct": 0.2,
+            "pending": 1,
+            "by_tf": {},
+            "by_horizon": {
+                "1": {"graded": 2, "hits": 1, "hit_rate": 0.5,
+                      "avg_realized_pct": 0.1, "avg_error_pct": 0.2},
+            },
+            "calibration": {"n": 0, "brier": None, "ece": None,
+                            "base_rate": None, "bins": []},
+            "calibration_by_horizon": {},
+            "agreement_split": None,
+            "recent": [],
+        }
+
+
 class FakeBacktests:
     def __init__(self):
         self.started = []
@@ -318,6 +346,7 @@ def services(tmp_path, config_dict):
         learning=FakeLearning(),
         backtests=FakeBacktests(),
         bridge_check=lambda: {"listening": True, "detail": "fake bridge"},
+        kronos_score=FakeKronosScore(),
     )
     yield services
     store.close()
@@ -629,6 +658,19 @@ def test_market_and_committee_and_learning_endpoints_exist(client):
     strategies = client.get("/api/v1/strategies", headers=AUTH)
     assert strategies.status_code == 200
     assert strategies.json()["research_only"] is True
+
+
+def test_learning_kronos_scorecard_exposes_horizon_accuracy(client):
+    unauthenticated = client.get("/api/v1/learning/kronos-scorecard")
+    assert unauthenticated.status_code == 401
+    response = client.get("/api/v1/learning/kronos-scorecard", headers=AUTH)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["available"] is True
+    assert payload["has_data"] is True
+    assert payload["by_horizon"]["1"]["graded"] == 2
+    assert payload["pending"] == 1
+    assert payload["source"] == "state/kronos_score.json"
 
 
 def test_strategy_signals_and_replay_call_the_real_service(client, services):

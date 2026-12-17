@@ -107,7 +107,7 @@ web/ (React SPA) ──HTTP/WS──> api/ (FastAPI)
 | Risk | `GET /risk`, `POST /risk/emergency-close`, `POST /risk/reset-guardian` |
 | Runner | `GET /runner`, `POST /runner/start`, `POST /runner/stop` |
 | Committee | `GET /committee` |
-| Learning | `GET /learning/trades`, `GET /learning/summary` |
+| Learning | `GET /learning/trades`, `GET /learning/summary`, `GET /learning/kronos-scorecard` |
 | Backtests | `GET /backtests`, `POST /backtests`, `GET /backtests/{id}`, `GET /backtests/{id}/report` |
 | Settings | `GET /settings`, `PATCH /settings` |
 | Live | `WS /ws?token=...` |
@@ -147,7 +147,7 @@ hash, result, and timestamp.
 | Strategy Desk | registry defaults, overrides, replay signals | “research-only” banner |
 | Market Intelligence | MT5 candles, features, structure, Kronos cache | “no forecast available” |
 | Backtesting | walk-forward JSON artifacts + job runner | “no runs yet” |
-| Learning Centre | MT5 deal history + decisions; missing R/MFE/MAE shown as `—` | explicit unavailable fields |
+| Learning Centre | MT5 deal history + decisions + `state/kronos_score.json` forecast accuracy; missing R/MFE/MAE shown as `—` | explicit unavailable fields; empty scorecard stated, never fabricated |
 | Risk Centre | risk config, guardian state, EA state | “guardian state unavailable” |
 | Settings | allow-listed config; secrets redacted | read-only with reason |
 

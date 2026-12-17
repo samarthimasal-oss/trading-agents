@@ -602,6 +602,65 @@ export interface BacktestJobDetail {
   };
 }
 
+export interface KronosStatBlock {
+  graded: number;
+  hits: number;
+  hit_rate: number | null;
+  avg_realized_pct: number | null;
+  avg_error_pct: number | null;
+}
+
+export interface KronosCalibrationBin {
+  bin: number;
+  low: number | null;
+  high: number | null;
+  count: number;
+  mean_predicted: number | null;
+  observed: number | null;
+}
+
+export interface KronosCalibration {
+  n: number;
+  brier: number | null;
+  ece: number | null;
+  base_rate: number | null;
+  bins: KronosCalibrationBin[];
+}
+
+export interface KronosRecentCall {
+  symbol: string | null;
+  tf: string | null;
+  dir: number | null;
+  hit: number | null;
+  horizon: number;
+  realized_pct: number | null;
+  agreement: number | null;
+  runs: number | null;
+  graded_at: number | null;
+}
+
+export interface KronosScorecardPayload {
+  available: boolean;
+  reason?: string;
+  source?: string;
+  has_data?: boolean;
+  updated?: number | null;
+  graded?: number;
+  hits?: number;
+  hit_rate?: number | null;
+  recent_hit_rate?: number | null;
+  recent_graded?: number;
+  avg_realized_pct?: number | null;
+  avg_error_pct?: number | null;
+  pending?: number;
+  by_tf?: Record<string, KronosStatBlock>;
+  by_horizon?: Record<string, KronosStatBlock>;
+  calibration?: KronosCalibration;
+  calibration_by_horizon?: Record<string, KronosCalibration>;
+  agreement_split?: { unanimous: KronosStatBlock; split: KronosStatBlock } | null;
+  recent?: KronosRecentCall[];
+}
+
 export interface LearningTrade {
   position_id: number;
   symbol: string;

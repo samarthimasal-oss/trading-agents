@@ -287,6 +287,11 @@ The FastAPI console remains the primary UI. Additions:
 - AI veto status: `GET /ai` exposes enabled/loaded, model version, OOS AUC and
   trades, training date, feature contract, threshold, fail-closed state, runner
   counters and the last verdict; the endpoint is read-only;
+- Kronos forecast scorecard: `GET /learning/kronos-scorecard` exposes the
+  read-only `state/kronos_score.json` summary (hit rate, pending queue,
+  accuracy by horizon and timeframe, ensemble calibration, recent graded
+  calls) and the Learning Centre renders it; it never changes vote weight or
+  trading controls;
 - strategy status: engine, promotion decision, trial id, last validation;
 - journal analytics: expectancy R, win rate, PF, MFE/MAE, exit reasons;
 - emergency stop and resume controls that call the governor, never the
