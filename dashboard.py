@@ -509,11 +509,16 @@ def _pid_alive(pid: int) -> bool:
 
 def start_runner(mode: str) -> dict:
     global _runner_proc
+    if mode != "dry":
+        return {
+            "ok": False,
+            "error": "live_disabled: live runner start is disabled until the "
+                     "walk-forward gate passes and an engine is promoted",
+        }
     if runner_state()["mode"] != "stopped":
         return {"ok": False, "error": "runner already running"}
-    cmd = [sys.executable, "-u", os.path.join(ROOT, "main.py"), "run"]
-    if mode == "dry":
-        cmd.append("--dry-run")
+    cmd = [sys.executable, "-u", os.path.join(ROOT, "main.py"), "run",
+           "--dry-run"]
     os.makedirs(os.path.dirname(PID_FILE), exist_ok=True)
     _runner_proc = subprocess.Popen(
         cmd, cwd=ROOT,
@@ -660,7 +665,10 @@ def api_start() -> Response:
     mode = (request.get_json(silent=True) or {}).get("mode", "dry")
     if mode not in ("dry", "live"):
         return jsonify({"ok": False, "error": "bad mode"})
-    return jsonify(start_runner(mode))
+    result = start_runner(mode)
+    if mode == "live":
+        return jsonify(result), 403
+    return jsonify(result)
 
 
 @app.post("/api/stop")
@@ -1012,7 +1020,7 @@ PAGE = r"""<!doctype html>
  <button class="warn" onclick="emergencyStop()" title="Block every new entry via the independent risk governor">&#9940; HALT</button>
  <button class="mini" onclick="emergencyResume()" title="Clear a governor emergency stop / lockout">&#8635; resume</button>
  <button class="go" onclick="startRunner('dry')">&#9654; DRY</button>
- <button onclick="startRunner('live')">&#9654; LIVE</button>
+ <button disabled title="Live start is disabled until the walk-forward gate passes and an engine is promoted" style="opacity:.45;cursor:not-allowed">&#9654; LIVE DISABLED</button>
  <button class="warn" onclick="stopRunner()">&#9632; STOP</button>
 </header>
 <div id="haltbanner" class="banner">RISK GOVERNOR HALT &#8212; new entries are blocked until the governor is resumed.</div>
@@ -1597,8 +1605,7 @@ async function snap(){
 }
 
 async function startRunner(mode){
-  const confirmLive=mode=='live'&&!confirm('Start LIVE trading \u2014 real orders on the connected MT5 account?');
-  if(confirmLive) return;
+  if(mode!='dry'){ alert('Live start is disabled until the promotion gate passes.'); return; }
   const r=await (await fetch('/api/start',{method:'POST',
     headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})})).json();
   if(!r.ok) alert('Could not start: '+r.error);
