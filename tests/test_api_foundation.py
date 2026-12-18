@@ -733,6 +733,22 @@ def test_journal_endpoints_filter_and_wrap(client):
     assert overview["journal"]["avg_latency_ms"] == 140.1
 
 
+def test_overview_marks_unavailable_positions_and_account(client, services):
+    def offline(*_args, **_kwargs):
+        raise RuntimeError("MT5 offline")
+
+    services.mt5.positions = offline
+    services.mt5.account = offline
+
+    payload = client.get("/api/v1/overview", headers=AUTH).json()
+    assert payload["positions"] == []
+    assert payload["positions_count"] is None
+    assert payload["orders_count"] == 1
+    assert payload["account"]["available"] is False
+    assert "MT5 offline" in payload["account"]["reason"]
+    assert payload["health"]["account"] is False
+
+
 # -------------------------------------------------------------------- misc
 def test_market_and_committee_and_learning_endpoints_exist(client):
     quote = client.get("/api/v1/market/quote?symbol=XAUUSD", headers=AUTH)

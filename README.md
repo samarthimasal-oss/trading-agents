@@ -145,7 +145,9 @@ Centre, Signal Funnel, Trade Journal and System & Logs:
 - Overview: equity curve, open positions, runner/bridge/guardian state, committee
   freshness, journal activity, and execution quality from the fill journal
   (fill rate, absolute average/P90 slippage, `order_send` latency and recent
-  broker-bound requests). Empty or stale data is labelled, never synthesised.
+  broker-bound requests). Empty or stale data is labelled, never synthesised;
+  an unavailable MT5 account or position list is shown as unavailable, never
+  as flat or zero P/L.
 - Risk Centre: allow-listed risk limits, runner start/stop, guardian reset, and
   dry-run or typed-confirmation emergency close-all.
 - Settings: non-secret config edits with validation and backups. Secrets stay
@@ -153,7 +155,8 @@ Centre, Signal Funnel, Trade Journal and System & Logs:
 - Live Trading: bot-magic positions and pending orders, floating P/L, live
   quote, and the read-only decisions/events feed. Until the first WebSocket
   snapshot arrives it shows `—` and a waiting state instead of assuming flat or
-  zero floating P/L.
+  zero floating P/L; a snapshot whose position fetch failed is also shown as
+  unavailable rather than flat.
 - Committee: the runner's `state/live.json` board with agent votes and Kronos
   context, plus recorded decisions from the journal.
 - AI Veto: the read-only reject-only gate — enabled/loaded, OOS AUC and trade

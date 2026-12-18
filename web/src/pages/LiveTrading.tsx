@@ -82,12 +82,16 @@ export function LiveTradingPage() {
   const snapshot = live.snapshot;
   const hasSnapshot = Boolean(snapshot);
   const account = snapshot?.account;
+  const accountAvailable = hasSnapshot && account?.available !== false;
   const positions = (snapshot?.positions ?? []) as Position[];
+  const positionsAvailable =
+    hasSnapshot && snapshot?.positions_count !== null && snapshot?.positions_count !== undefined;
+  const ordersLoaded = ordersQuery.isSuccess;
   const orders = ordersQuery.data?.orders ?? [];
   const decisions: Decision[] = decisionsQuery.data?.decisions ?? [];
   const events: JournalEvent[] = eventsQuery.data?.events ?? [];
   const quote = quoteQuery.data;
-  const floating = hasSnapshot
+  const floating = positionsAvailable
     ? positions.reduce((total, position) => total + Number(position.profit ?? 0), 0)
     : null;
   const runner = snapshot?.runner;
@@ -121,8 +125,14 @@ export function LiveTradingPage() {
             <p className="label">Equity</p>
             <Wallet className="h-4 w-4 text-mist-600" aria-hidden />
           </div>
-          <p className="mt-2 font-mono text-2xl tabular-nums">{money(account?.equity, account?.currency ?? "USD")}</p>
-          <p className="mt-1 text-[11px] text-mist-500">Balance {money(account?.balance, account?.currency ?? "USD")}</p>
+          <p className="mt-2 font-mono text-2xl tabular-nums">{accountAvailable ? money(account?.equity, account?.currency ?? "USD") : EM_DASH}</p>
+          <p className="mt-1 text-[11px] text-mist-500">
+            {!hasSnapshot
+              ? "waiting for live snapshot"
+              : accountAvailable
+                ? `Balance ${money(account?.balance, account?.currency ?? "USD")}`
+                : "account unavailable"}
+          </p>
         </Panel>
         <Panel className="p-4">
           <div className="flex items-start justify-between">
@@ -133,9 +143,11 @@ export function LiveTradingPage() {
             {floating === null ? EM_DASH : signed(floating)}
           </p>
           <p className="mt-1 text-[11px] text-mist-500">
-            {hasSnapshot
-              ? `${positions.length} bot position${positions.length === 1 ? "" : "s"}`
-              : "waiting for live snapshot"}
+            {!hasSnapshot
+              ? "waiting for live snapshot"
+              : positionsAvailable
+                ? `${positions.length} bot position${positions.length === 1 ? "" : "s"}`
+                : "positions unavailable"}
           </p>
         </Panel>
         <Panel className="p-4">
@@ -205,6 +217,12 @@ export function LiveTradingPage() {
             title="Waiting for live snapshot"
             detail="The dashboard WebSocket has not delivered the account or positions yet. Nothing is assumed flat."
           />
+        ) : !positionsAvailable ? (
+          <EmptyState
+            icon={<ArrowDownRight className="h-6 w-6" aria-hidden />}
+            title="Positions unavailable"
+            detail="MT5 did not return bot positions. Nothing is assumed flat."
+          />
         ) : positions.length === 0 ? (
           <EmptyState
             icon={<ArrowDownRight className="h-6 w-6" aria-hidden />}
@@ -237,7 +255,11 @@ export function LiveTradingPage() {
           <PanelHeader
             title="Pending orders"
             eyebrow="Live broker orders"
-            action={<Badge tone={orders.length ? "gold" : "idle"}>{orders.length}</Badge>}
+            action={
+              <Badge tone={ordersLoaded && orders.length ? "gold" : "idle"}>
+                {ordersLoaded ? orders.length : EM_DASH}
+              </Badge>
+            }
           />
           {ordersQuery.isLoading ? (
             <LoadingBlock label="Reading orders" />
@@ -329,10 +351,10 @@ export function LiveTradingPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Panel className="p-3"><KeyValue label="Free margin" value={money(account?.free_margin, account?.currency ?? "USD")} /></Panel>
-        <Panel className="p-3"><KeyValue label="Margin level" value={account?.margin_level ? `${num(account.margin_level)}%` : "—"} /></Panel>
+        <Panel className="p-3"><KeyValue label="Free margin" value={accountAvailable ? money(account?.free_margin, account?.currency ?? "USD") : EM_DASH} /></Panel>
+        <Panel className="p-3"><KeyValue label="Margin level" value={accountAvailable && account?.margin_level ? `${num(account.margin_level)}%` : EM_DASH} /></Panel>
         <Panel className="p-3"><KeyValue label="Floating exposure" value={floating === null ? EM_DASH : signed(floating)} tone={floating === null ? undefined : toneForNumber(floating)} /></Panel>
-        <Panel className="p-3"><KeyValue label="Orders / positions" value={`${orders.length} / ${hasSnapshot ? positions.length : EM_DASH}`} /></Panel>
+        <Panel className="p-3"><KeyValue label="Orders / positions" value={`${ordersLoaded ? orders.length : EM_DASH} / ${positionsAvailable ? positions.length : EM_DASH}`} /></Panel>
       </div>
 
       <p className="flex items-center gap-2 px-1 text-[10px] uppercase tracking-[0.14em] text-mist-600">

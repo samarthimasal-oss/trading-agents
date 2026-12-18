@@ -22,7 +22,7 @@ import {
 
 import { api } from "../lib/api";
 import type { Overview, RiskSnapshot } from "../lib/types";
-import { age, localTime, money, num, signed, titleCase, toneForNumber } from "../lib/format";
+import { EM_DASH, age, localTime, money, num, signed, titleCase, toneForNumber } from "../lib/format";
 import { ExecutionQualityPanel } from "../components/ExecutionQuality";
 import { Badge, EmptyState, ErrorNote, KeyValue, LoadingBlock, Panel, PanelHeader, StatusDot } from "../components/Panel";
 import { SafetyBanner } from "../components/SafetyBanner";
@@ -78,16 +78,22 @@ export function OverviewPage() {
   }
 
   const data = query.data as Overview;
-  const account = live.snapshot?.account ?? data.account;
-  const positions = live.snapshot?.positions ?? data.positions;
-  const runner = live.snapshot?.runner ?? data.runner;
+  const snapshot = live.snapshot;
+  const account = snapshot?.account ?? data.account;
+  const accountAvailable = account?.available !== false;
+  const positions = snapshot ? snapshot.positions : data.positions;
+  const positionsCount = snapshot ? snapshot.positions_count : data.positions_count;
+  const positionsAvailable = positionsCount !== null && positionsCount !== undefined;
+  const runner = snapshot?.runner ?? data.runner;
   const risk = isRiskSnapshot(data.risk) ? data.risk : null;
-  const bridge = live.snapshot?.bridge ?? data.bridge;
+  const bridge = snapshot?.bridge ?? data.bridge;
   const equity = data.equity ?? [];
   const committee = data.committee;
   const paper = (runner?.mode ?? "unknown") !== "LIVE";
 
-  const floating = positions.reduce((total, position) => total + Number(position.profit ?? 0), 0);
+  const floating = positionsAvailable
+    ? positions.reduce((total, position) => total + Number(position.profit ?? 0), 0)
+    : null;
 
   return (
     <div className="space-y-4 animate-rise">
@@ -100,10 +106,12 @@ export function OverviewPage() {
             <Wallet className="h-4 w-4 text-mist-600" aria-hidden />
           </div>
           <p className="mt-2 font-mono text-2xl tabular-nums tracking-tight">
-            {money(account?.equity, account?.currency ?? "USD")}
+            {accountAvailable ? money(account?.equity, account?.currency ?? "USD") : EM_DASH}
           </p>
           <p className="mt-1 text-[11px] text-mist-500">
-            Balance {money(account?.balance, account?.currency ?? "USD")}
+            {accountAvailable
+              ? `Balance ${money(account?.balance, account?.currency ?? "USD")}`
+              : "account unavailable"}
           </p>
         </Panel>
 
@@ -112,11 +120,13 @@ export function OverviewPage() {
             <p className="label">Floating P/L</p>
             <CircleDollarSign className="h-4 w-4 text-mist-600" aria-hidden />
           </div>
-          <p className={`mt-2 font-mono text-2xl tabular-nums tracking-tight ${toneForNumber(floating)}`}>
-            {signed(floating)}
+          <p className={`mt-2 font-mono text-2xl tabular-nums tracking-tight ${floating === null ? "text-mist-500" : toneForNumber(floating)}`}>
+            {floating === null ? EM_DASH : signed(floating)}
           </p>
           <p className="mt-1 text-[11px] text-mist-500">
-            {positions.length} open position{positions.length === 1 ? "" : "s"}
+            {positionsAvailable
+              ? `${positions.length} open position${positions.length === 1 ? "" : "s"}`
+              : "positions unavailable"}
           </p>
         </Panel>
 
@@ -309,7 +319,13 @@ export function OverviewPage() {
       <div className="grid items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Panel>
           <PanelHeader title="Open positions" eyebrow="MT5 · bot magic" />
-          {positions.length === 0 ? (
+          {!positionsAvailable ? (
+            <EmptyState
+              icon={<ShieldAlert className="h-6 w-6" aria-hidden />}
+              title="Positions unavailable"
+              detail="MT5 did not return bot positions. Nothing is assumed flat."
+            />
+          ) : positions.length === 0 ? (
             <EmptyState
               icon={<ShieldAlert className="h-6 w-6" aria-hidden />}
               title="Flat"

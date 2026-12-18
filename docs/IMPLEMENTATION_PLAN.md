@@ -263,8 +263,9 @@ console also renders the read-only Kronos forecast scorecard
 telemetry (`GET /fills` plus an Overview panel) and the pre-registered
 forward-trial coverage panel (`GET /trial/status`, operational fields only) on
 the Strategy Desk, and a System & Logs page over health checks, runtime paths
-and tailed runner/dashboard/watchdog logs. The full suite is **641 passed**
-(web 72, typecheck and build pass).
+and tailed runner/dashboard/watchdog logs. Overview and Live Trading treat an
+unavailable MT5 account or position fetch as unknown/unavailable (never flat or
+zero P/L). The full suite is **642 passed** (web 74, typecheck and build pass).
 
 ## Where the V2 pieces live
 

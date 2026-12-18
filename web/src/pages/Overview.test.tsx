@@ -92,6 +92,24 @@ describe("OverviewPage", () => {
     expect(screen.getByText("211.4 ms")).toBeInTheDocument();
   });
 
+  it("does not present unavailable positions or account as flat", async () => {
+    fetchMock(
+      overviewPayload({
+        account: { available: false, reason: "MT5 offline" },
+        positions: [],
+        positions_count: null,
+      }),
+    );
+
+    renderWithProviders(<OverviewPage />);
+
+    expect(await screen.findByText("Positions unavailable")).toBeInTheDocument();
+    expect(screen.getByText("positions unavailable")).toBeInTheDocument();
+    expect(screen.getByText("account unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Flat")).not.toBeInTheDocument();
+    expect(screen.queryByText(/open position/)).not.toBeInTheDocument();
+  });
+
   it("labels a stale committee board and never calls it fresh", async () => {
     fetchMock(
       overviewPayload({

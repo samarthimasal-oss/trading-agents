@@ -138,10 +138,10 @@ describe("LiveTradingPage", () => {
     renderWithProviders(<LiveTradingPage />);
 
     expect(await screen.findByText("Waiting for live snapshot")).toBeInTheDocument();
-    expect(screen.getAllByText("waiting for live snapshot").length).toBe(2);
+    expect(screen.getAllByText("waiting for live snapshot")).toHaveLength(3);
     expect(screen.queryByText("Flat")).not.toBeInTheDocument();
-    expect(screen.queryByText(/bot position/)).not.toBeInTheDocument();
-    expect(screen.getByText("0 / —")).toBeInTheDocument();
+    expect(screen.queryByText(/^\d+ bot position/)).not.toBeInTheDocument();
+    expect(await screen.findByText("1 / —")).toBeInTheDocument();
 
     expect(await screen.findByText("4,120.50")).toBeInTheDocument();
     expect(screen.getByText("4,120.90")).toBeInTheDocument();
@@ -179,6 +179,30 @@ describe("LiveTradingPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "decisions" }));
     expect(screen.getByText("trend confirmed")).toBeInTheDocument();
     expect(screen.queryByText("filled at 4095.00")).not.toBeInTheDocument();
+  });
+
+  it("treats unavailable snapshot positions and account as unknown, not flat", async () => {
+    mockApi();
+    live.value = {
+      status: "open",
+      snapshot: snapshot({
+        account: { available: false, reason: "MT5 offline" },
+        positions: [],
+        positions_count: null,
+      }),
+      lastUpdate: Date.now(),
+    };
+
+    renderWithProviders(<LiveTradingPage />);
+
+    expect(await screen.findByText("Positions unavailable")).toBeInTheDocument();
+    expect(screen.getByText("positions unavailable")).toBeInTheDocument();
+    expect(screen.getByText("account unavailable")).toBeInTheDocument();
+    expect(await screen.findByText("1 / —")).toBeInTheDocument();
+    expect(screen.queryByText("Flat")).not.toBeInTheDocument();
+    expect(screen.queryByText("+0.00")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\d+ bot position/)).not.toBeInTheDocument();
+    expect(screen.getByText("9002")).toBeInTheDocument();
   });
 
   it("reports unavailable sources honestly and refreshes on demand", async () => {
