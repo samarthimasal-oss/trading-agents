@@ -73,7 +73,10 @@ export function CandleChart({
         high: Number(row[2]),
         low: Number(row[3]),
         close: Number(row[4]),
-      }));
+      }))
+      .filter((bar) =>
+        [bar.time, bar.open, bar.high, bar.low, bar.close].every((value) => Number.isFinite(value)),
+      );
     const bars = [...history, ...future];
     if (bars.length < 2) {
       return { bars, history, future, xAt: () => 0, yAt: () => 0, ema20: [], ema50: [], lo: 0, hi: 0, step: 0 };

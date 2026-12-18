@@ -1,9 +1,17 @@
 export const EM_DASH = "—";
 
-export function money(value: unknown, currency = "USD"): string {
-  if (value === null || value === undefined || value === "") return EM_DASH;
+function finiteNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
   const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return EM_DASH;
+  if (!Number.isFinite(numeric)) return null;
+  // Normalise -0 so a rounded-away negative never renders as "-0.00".
+  return numeric === 0 ? 0 : numeric;
+}
+
+export function money(value: unknown, currency = "USD"): string {
+  const numeric = finiteNumber(value);
+  if (numeric === null) return EM_DASH;
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -17,9 +25,8 @@ export function money(value: unknown, currency = "USD"): string {
 }
 
 export function num(value: unknown, digits = 2): string {
-  if (value === null || value === undefined || value === "") return EM_DASH;
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return EM_DASH;
+  const numeric = finiteNumber(value);
+  if (numeric === null) return EM_DASH;
   return numeric.toLocaleString("en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
@@ -27,29 +34,27 @@ export function num(value: unknown, digits = 2): string {
 }
 
 export function signed(value: unknown, digits = 2): string {
-  if (value === null || value === undefined) return EM_DASH;
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return EM_DASH;
+  const numeric = finiteNumber(value);
+  if (numeric === null) return EM_DASH;
   return `${numeric > 0 ? "+" : ""}${num(numeric, digits)}`;
 }
 
 export function pct(value: unknown, digits = 2): string {
-  if (value === null || value === undefined) return EM_DASH;
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return EM_DASH;
+  const numeric = finiteNumber(value);
+  if (numeric === null) return EM_DASH;
   return `${numeric.toFixed(digits)}%`;
 }
 
 export function rMultiple(value: unknown): string {
-  if (value === null || value === undefined) return EM_DASH;
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return EM_DASH;
+  const numeric = finiteNumber(value);
+  if (numeric === null) return EM_DASH;
   return `${numeric > 0 ? "+" : ""}${numeric.toFixed(2)}R`;
 }
 
 export function age(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) return EM_DASH;
-  const value = Math.max(0, Number(seconds));
+  const numeric = finiteNumber(seconds);
+  if (numeric === null) return EM_DASH;
+  const value = Math.max(0, numeric);
   if (value < 60) return `${Math.round(value)}s`;
   if (value < 3600) return `${Math.round(value / 60)}m`;
   if (value < 86400) return `${(value / 3600).toFixed(1)}h`;
@@ -78,7 +83,7 @@ export function utcClock(date = new Date()): string {
 }
 
 export function shortTime(ts: number | null | undefined): string {
-  if (!ts) return EM_DASH;
+  if (!ts || !Number.isFinite(Number(ts))) return EM_DASH;
   return new Date(Number(ts) * 1000).toLocaleTimeString(undefined, {
     hour: "2-digit",
     minute: "2-digit",

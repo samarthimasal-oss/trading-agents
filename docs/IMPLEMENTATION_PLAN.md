@@ -266,8 +266,11 @@ the Strategy Desk, and a System & Logs page over health checks, runtime paths
 and tailed runner/dashboard/watchdog logs. Overview and Live Trading treat an
 unavailable MT5 account or position fetch as unknown/unavailable (never flat or
 zero P/L), and the dashboard's read-only MT5 adapter reconnects once after a
-terminal-restart IPC/initialization failure before retrying the read. The full
-suite is **647 passed** (web 74, typecheck and build pass).
+terminal-restart IPC/initialization failure before retrying the read. Shared
+web formatters treat blanks/non-finite values as `—` and normalise `-0`, symbol
+pickers list configured symbols before the default, and the candle chart drops
+malformed forecast rows. The full suite is **647 passed** (web 104 across 29
+test files, typecheck and build pass).
 
 ## Where the V2 pieces live
 

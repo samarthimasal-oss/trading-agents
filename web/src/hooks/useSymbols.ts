@@ -17,9 +17,12 @@ export function useSymbols(): string[] {
     const trading = (query.data?.settings?.trading ?? {}) as Record<string, unknown>;
     const raw = trading.symbols;
     const configured = Array.isArray(raw)
-      ? raw.map((item) => String(item).toUpperCase()).filter(Boolean)
+      ? raw
+          .filter((item): item is string => typeof item === "string")
+          .map((item) => item.trim().toUpperCase())
+          .filter(Boolean)
       : [];
-    const fallback = String(trading.symbol ?? "XAUUSD").toUpperCase();
-    return Array.from(new Set([fallback, ...configured, "XAUUSD", "EURUSD", "GBPUSD"]));
+    const fallback = String(trading.symbol ?? "").trim().toUpperCase() || "XAUUSD";
+    return Array.from(new Set([...configured, fallback, "XAUUSD", "EURUSD", "GBPUSD"]));
   }, [query.data]);
 }
