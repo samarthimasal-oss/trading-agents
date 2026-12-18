@@ -199,7 +199,10 @@ The console defaults to DRY-RUN and refuses non-loopback binds. API docs live
 at `/api/docs`. Bearer auth is on by default; when enabled the WebSocket
 authenticates with the same token in its first message, and when disabled
 locally it connects without a token. Mutation guards (`X-Dashboard-Request`,
-`Idempotency-Key`) stay enforced either way.
+`Idempotency-Key`) stay enforced either way. The dashboard's read-only MT5
+adapter reconnects once and retries the read if the terminal restarts
+underneath it (IPC/initialization errors); ordinary domain errors are not
+retried, and close-all is never auto-retried.
 
 For unattended paper operation, `scripts/ensure_services.ps1` restarts a dead
 dashboard or dry-run runner and never starts live trading. Windows tasks

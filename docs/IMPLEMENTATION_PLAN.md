@@ -265,7 +265,9 @@ forward-trial coverage panel (`GET /trial/status`, operational fields only) on
 the Strategy Desk, and a System & Logs page over health checks, runtime paths
 and tailed runner/dashboard/watchdog logs. Overview and Live Trading treat an
 unavailable MT5 account or position fetch as unknown/unavailable (never flat or
-zero P/L). The full suite is **642 passed** (web 74, typecheck and build pass).
+zero P/L), and the dashboard's read-only MT5 adapter reconnects once after a
+terminal-restart IPC/initialization failure before retrying the read. The full
+suite is **647 passed** (web 74, typecheck and build pass).
 
 ## Where the V2 pieces live
 

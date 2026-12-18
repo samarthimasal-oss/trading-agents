@@ -10,6 +10,24 @@ from api.errors import APIError
 
 log = logging.getLogger("api.mt5")
 
+# MetaTrader5 IPC errors seen when the terminal process restarts underneath a
+# long-lived Python process.  Matching the message keeps ordinary domain
+# failures (unknown symbol, bad request) from triggering a reconnect.
+_DISCONNECT_MARKERS = (
+    "ipc send failed",
+    "ipc connection",
+    "no ipc",
+    "terminal not initialized",
+    "not initialized",
+    "initialize failed",
+    "terminal is not",
+)
+
+
+def _looks_disconnected(exc: BaseException) -> bool:
+    text = str(exc).lower()
+    return any(marker in text for marker in _DISCONNECT_MARKERS)
+
 
 def _value(obj: Any, name: str, default: Any = None) -> Any:
     if isinstance(obj, dict):
@@ -27,11 +45,42 @@ class MT5Adapter:
         self.comment = comment
         self._lock = threading.RLock()
 
+    def _call(self, fn):
+        """Run one client call, reconnecting once after a terminal restart.
+
+        The runner loop already shuts its client down and reconnects after an
+        MT5 error; the dashboard process is long-lived too, so a read call
+        should survive the same terminal restart instead of turning every
+        health/account/quote check into a failure until the dashboard is
+        restarted by hand.
+        """
+        try:
+            return fn()
+        except Exception as exc:                        # noqa: BLE001
+            if not _looks_disconnected(exc):
+                raise
+            connect = getattr(self.client, "connect", None)
+            shutdown = getattr(self.client, "shutdown", None)
+            if not callable(connect) or not callable(shutdown):
+                raise
+            # A lazy client that never established a connection does not gain
+            # anything from a shutdown/reconnect cycle; let the original
+            # connect failure surface instead of retrying initialize twice.
+            if getattr(self.client, "connected", True) is False:
+                raise
+            log.warning("MT5 connection lost (%s); reconnecting API client once", exc)
+            try:
+                shutdown()
+            except Exception:                           # noqa: BLE001
+                log.debug("MT5 shutdown before reconnect failed", exc_info=True)
+            connect()
+            return fn()
+
     # ------------------------------------------------------------------ health
     def health(self) -> dict:
         try:
             with self._lock:
-                account = self.client.account()
+                account = self._call(self.client.account)
             return {"ok": True, "detail": f"connected to login {_value(account, 'login', '?')}"}
         except Exception as exc:                        # noqa: BLE001
             return {"ok": False, "detail": str(exc)}
@@ -39,7 +88,7 @@ class MT5Adapter:
     # ----------------------------------------------------------------- account
     def account(self) -> dict:
         with self._lock:
-            snapshot = self.client.account()
+            snapshot = self._call(self.client.account)
         if dataclasses.is_dataclass(snapshot):
             return dataclasses.asdict(snapshot)
         if isinstance(snapshot, dict):
@@ -49,13 +98,13 @@ class MT5Adapter:
 
     def daily_bot_profit(self) -> float:
         with self._lock:
-            return float(self.client.daily_bot_profit(self.magic))
+            return float(self._call(lambda: self.client.daily_bot_profit(self.magic)))
 
     # ----------------------------------------------------------- closed history
     def closed_positions(self, days: int = 180, magic: int | None = None) -> list[dict]:
         with self._lock:
-            rows = self.client.history_positions(
-                days=days, magic=self.magic if magic is None else magic)
+            rows = self._call(lambda: self.client.history_positions(
+                days=days, magic=self.magic if magic is None else magic))
         return [
             {
                 "position_id": int(row.get("position_id", 0) or 0),
@@ -79,8 +128,8 @@ class MT5Adapter:
         from core.mt5_client import MT5Client
 
         with self._lock:
-            resolved = self.client.resolve_symbol(symbol)
-            info = self.client.prepare(resolved)
+            resolved = self._call(lambda: self.client.resolve_symbol(symbol))
+            info = self._call(lambda: self.client.prepare(resolved))
             settings = MT5Client.symbol_settings(info)
         return {
             "symbol": resolved,
@@ -95,8 +144,8 @@ class MT5Adapter:
     def positions(self, symbol: str | None = None,
                   magic: int | None = None) -> list[dict]:
         with self._lock:
-            rows = self.client.positions(symbol=symbol,
-                                         magic=self.magic if magic is None else magic)
+            rows = self._call(lambda: self.client.positions(
+                symbol=symbol, magic=self.magic if magic is None else magic))
         return [self._position(row) for row in rows]
 
     @staticmethod
@@ -122,8 +171,8 @@ class MT5Adapter:
     def orders(self, symbol: str | None = None,
                magic: int | None = None) -> list[dict]:
         with self._lock:
-            rows = self.client.orders(symbol=symbol,
-                                      magic=self.magic if magic is None else magic)
+            rows = self._call(lambda: self.client.orders(
+                symbol=symbol, magic=self.magic if magic is None else magic))
         out = []
         for row in rows:
             order_type = int(_value(row, "type", -1))
@@ -147,9 +196,9 @@ class MT5Adapter:
     # ------------------------------------------------------------------- quotes
     def quote(self, symbol: str) -> dict:
         with self._lock:
-            resolved = self.client.resolve_symbol(symbol)
-            info = self.client.prepare(resolved)
-            tick = self.client.tick(resolved)
+            resolved = self._call(lambda: self.client.resolve_symbol(symbol))
+            info = self._call(lambda: self.client.prepare(resolved))
+            tick = self._call(lambda: self.client.tick(resolved))
         bid = float(getattr(tick, "bid", 0.0) or 0.0)
         ask = float(getattr(tick, "ask", 0.0) or 0.0)
         point = float(getattr(info, "point", 0.0) or 0.0)
@@ -174,8 +223,8 @@ class MT5Adapter:
         timeframe = str(timeframe or "M15").upper()
         bars = max(1, min(int(bars), 1500))
         with self._lock:
-            resolved = self.client.resolve_symbol(symbol)
-            rows = self.client.copy_bars(resolved, timeframe, bars)
+            resolved = self._call(lambda: self.client.resolve_symbol(symbol))
+            rows = self._call(lambda: self.client.copy_bars(resolved, timeframe, bars))
         # MT5 returns numpy scalars for OHLC fields.  FastAPI's serializer
         # refuses those, so every value is coerced to a plain Python number.
         out = []
