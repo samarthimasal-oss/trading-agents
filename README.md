@@ -191,6 +191,13 @@ authenticates with the same token in its first message, and when disabled
 locally it connects without a token. Mutation guards (`X-Dashboard-Request`,
 `Idempotency-Key`) stay enforced either way.
 
+For unattended paper operation, `scripts/ensure_services.ps1` restarts a dead
+dashboard or dry-run runner and never starts live trading. Windows tasks
+`TradingAgents Paper Watchdog` (every 10 minutes) and `TradingAgents Trial
+Collect` (daily) keep the console and the post-cutoff trial cache alive. See
+[`docs/OPERATIONS.md`](docs/OPERATIONS.md) for pause, inspect and removal
+commands.
+
 ## 1. Install
 
 ```powershell
