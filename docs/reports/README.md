@@ -31,7 +31,7 @@ stats. The legacy Flask dashboard also refuses live runner starts with
 `live_disabled`. The FastAPI console also exposes the read-only Kronos forecast
 scorecard, fill-quality telemetry, an allow-listed forward-trial coverage
 panel and a read-only System & Logs page (health, runtime paths and tailed
-runner/dashboard/watchdog logs). Full suite: **641 passed**; web 63 passed,
+runner/dashboard/watchdog logs). Full suite: **641 passed**; web 72 passed,
 typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
