@@ -18,6 +18,7 @@ import { OverviewPage } from "./pages/Overview";
 import { RiskCentrePage } from "./pages/RiskCentre";
 import { SettingsPage } from "./pages/Settings";
 import { StrategyDeskPage } from "./pages/StrategyDesk";
+import { SystemPage } from "./pages/System";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -48,6 +49,7 @@ function AuthedApp({ token }: { token: string | null }) {
           <Route index element={<OverviewPage />} />
           <Route path="risk" element={<RiskCentrePage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="system" element={<SystemPage />} />
           <Route path="live" element={<LiveTradingPage />} />
           <Route path="committee" element={<CommitteePage />} />
           <Route path="strategies" element={<StrategyDeskPage />} />

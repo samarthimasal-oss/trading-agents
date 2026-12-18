@@ -4,6 +4,7 @@ from __future__ import annotations
 import platform
 import sys
 import time
+from collections import deque
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -138,12 +139,27 @@ def ai_status(request: Request) -> dict:
 def system_logs(request: Request, lines: int = Query(80, ge=1, le=500)) -> dict:
     services = _services(request)
     files = []
-    for path in services.settings.log_paths:
-        entry = {"path": str(path), "available": Path(path).exists(), "lines": []}
-        if entry["available"]:
+    for raw_path in services.settings.log_paths:
+        path = Path(raw_path)
+        entry = {
+            "path": str(path),
+            "name": path.name,
+            "available": False,
+            "lines": [],
+        }
+        if path.exists():
             try:
-                with open(path, "r", encoding="utf-8", errors="replace") as handle:
-                    entry["lines"] = [line.rstrip("\r\n") for line in handle.readlines()[-lines:]]
+                stat = path.stat()
+                with open(path, "r", encoding="utf-8",
+                          errors="replace") as handle:
+                    # Read only the tail, never the whole file into memory.
+                    entry["lines"] = [
+                        line.rstrip("\r\n")
+                        for line in deque(handle, maxlen=lines)
+                    ]
+                entry["available"] = True
+                entry["size_bytes"] = int(stat.st_size)
+                entry["modified"] = float(stat.st_mtime)
             except OSError as exc:
                 entry["available"] = False
                 entry["reason"] = str(exc)

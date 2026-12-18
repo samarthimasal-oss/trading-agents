@@ -179,6 +179,8 @@ export interface HealthCheck {
   latency_ms?: number;
   mode?: string;
   pid?: number | null;
+  config?: string;
+  stale?: boolean;
   path?: string;
 }
 
@@ -826,6 +828,21 @@ export interface SystemInfo {
   ws_interval: number;
   static_dir: string | null;
   time: number;
+}
+
+export interface SystemLogFile {
+  path: string;
+  name?: string;
+  available: boolean;
+  lines: string[];
+  size_bytes?: number;
+  modified?: number;
+  reason?: string;
+}
+
+export interface SystemLogsPayload {
+  files: SystemLogFile[];
+  requested_lines: number;
 }
 
 export interface TradeRecord {

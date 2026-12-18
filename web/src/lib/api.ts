@@ -29,6 +29,7 @@ import type {
   StrategyList,
   StrategyReplay,
   SystemInfo,
+  SystemLogsPayload,
   TradeJournalPayload,
   TrialStatusPayload,
 } from "./types";
@@ -266,6 +267,8 @@ export const api = {
   trialStatus: () => apiFetch<TrialStatusPayload>("/trial/status"),
 
   systemInfo: () => apiFetch<SystemInfo>("/system/info"),
+  systemLogs: (lines = 100) =>
+    apiFetch<SystemLogsPayload>(`/system/logs?lines=${Math.max(1, Math.min(500, Math.trunc(lines)))}`),
 
   snapshot: () => apiFetch<Snapshot>("/overview"),
 };

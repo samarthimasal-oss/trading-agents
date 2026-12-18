@@ -8,7 +8,7 @@
 
 Replace the single-page Flask dashboard with a real control room for the
 existing MT5 system: FastAPI backend, React/TypeScript/Tailwind frontend,
-WebSocket updates, and nine pages. The first job is **supervising the
+WebSocket updates, and the console pages. The first job is **supervising the
 PAPER/demo EA and the risk state at a glance**; research depth (committee,
 strategies, backtests) supports that job. The dashboard is an observability
 and control surface, not a source of trading edge.
@@ -24,8 +24,9 @@ may imply that an engine is validated or that the system is profitable.
   reports success or a specific error.
 - Safe defaults: DRY-RUN/PAPER, explicit confirmation for live/destructive
   actions, secrets never returned.
-- Nine pages: Overview, Live Trading, AI Committee, Strategy Desk, Market
-  Intelligence, Backtesting, Learning Centre, Risk Centre, Settings.
+- Pages: Overview, Live Trading, AI Committee, Strategy Desk, Market
+  Intelligence, Backtesting, Learning Centre, Signal Funnel, Trade Journal,
+  AI Veto, Risk Centre, Settings, System & Logs.
 - Work when data is missing: show “unavailable” with the reason, never mock
   numbers.
 
@@ -151,6 +152,7 @@ hash, result, and timestamp.
 | Learning Centre | MT5 deal history + decisions + `state/kronos_score.json` forecast accuracy; missing R/MFE/MAE shown as `—` | explicit unavailable fields; empty scorecard stated, never fabricated |
 | Risk Centre | risk config, guardian state, EA state | “guardian state unavailable” |
 | Settings | allow-listed config; secrets redacted | read-only with reason |
+| System & Logs | `/health`, `/system/info`, tail of configured logs | explicit empty/unavailable state; missing files shown, never invented |
 
 ## Delivery slices
 

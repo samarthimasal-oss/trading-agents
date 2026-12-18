@@ -534,6 +534,52 @@ def test_api_settings_auth_toggle_state_and_env(tmp_path, monkeypatch):
     assert explicit.dashboard_token
 
 
+def test_api_settings_load_includes_runner_dashboard_and_watchdog_logs(
+        tmp_path, monkeypatch):
+    monkeypatch.delenv("TRADING_AGENTS_DASHBOARD_AUTH", raising=False)
+    (tmp_path / "state").mkdir()
+    settings = ApiSettings.load(root=tmp_path)
+    names = {path.name for path in settings.log_paths}
+    assert {
+        "run.log",
+        "ea_bridge.err.log",
+        "dashboard.err.log",
+        "dashboard.log",
+        "watchdog.log",
+    } <= names
+
+
+def test_system_logs_tails_file_and_reports_metadata(
+        client, services):
+    log_path = Path(services.settings.log_paths[0])
+    log_path.write_text(
+        "\n".join(f"line-{index}" for index in range(1, 151)) + "\n",
+        encoding="utf-8")
+
+    unauthenticated = client.get("/api/v1/system/logs")
+    assert unauthenticated.status_code == 401
+
+    response = client.get("/api/v1/system/logs?lines=3", headers=AUTH)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["requested_lines"] == 3
+    entry = payload["files"][0]
+    assert entry["name"] == "run.log"
+    assert entry["available"] is True
+    assert entry["lines"] == ["line-148", "line-149", "line-150"]
+    assert entry["size_bytes"] == log_path.stat().st_size
+    assert entry["modified"] == pytest.approx(log_path.stat().st_mtime)
+
+
+def test_system_logs_marks_missing_files_unavailable(client):
+    response = client.get("/api/v1/system/logs?lines=5", headers=AUTH)
+    assert response.status_code == 200
+    entry = response.json()["files"][0]
+    assert entry["available"] is False
+    assert entry["lines"] == []
+    assert "modified" not in entry
+
+
 # ------------------------------------------------------------------ runner
 def test_runner_start_defaults_to_dry_run_and_replays_idempotently(client, services):
     headers = {**MUTATE, "Idempotency-Key": "start-1"}

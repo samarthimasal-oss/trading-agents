@@ -95,7 +95,13 @@ class ApiSettings:
         state = root / "state"
         token_file = state / "dashboard_token.txt"
         auth_enabled = resolve_dashboard_auth(state, auth_enabled)
-        logs = [state / "run.log", state / "ea_bridge.err.log"]
+        logs = [
+            state / "run.log",
+            state / "ea_bridge.err.log",
+            state / "dashboard.err.log",
+            state / "dashboard.log",
+            state / "watchdog.log",
+        ]
         if logging_cfg.get("log_file"):
             logs.insert(0, root / str(logging_cfg["log_file"]))
         static_dir = root / "web" / "dist"

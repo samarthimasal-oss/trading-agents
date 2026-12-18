@@ -301,6 +301,9 @@ The FastAPI console remains the primary UI. Additions:
   (`scripts.legacy_london_tp4 status`): registration, decision, source-digest
   match, evaluation lock and fresh-bar cache coverage. Trade/P&L fields are
   stripped at the service boundary, and the Strategy Desk renders it;
+- Diagnostics: `GET /system/logs` tails only the last N lines of the runner,
+  bridge, dashboard and watchdog logs with size/mtime metadata, and the
+  System & Logs page renders health, runtime paths and that tail; read-only;
 - strategy status: engine, promotion decision, trial id, last validation;
 - journal analytics: expectancy R, win rate, PF, MFE/MAE, exit reasons;
 - emergency stop and resume controls that call the governor, never the

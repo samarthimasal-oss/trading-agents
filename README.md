@@ -140,7 +140,7 @@ screen. For loopback-only use without a login screen, disable auth locally with
 the file to restore token login and generate a fresh token when needed.
 The console pages are live: Overview, Risk Centre, Settings, Live Trading, AI
 Committee, AI Veto, Strategy Desk, Market Intelligence, Backtesting, Learning
-Centre, Signal Funnel and Trade Journal:
+Centre, Signal Funnel, Trade Journal and System & Logs:
 
 - Overview: equity curve, open positions, runner/bridge/guardian state, committee
   freshness, journal activity, and execution quality from the fill journal
@@ -184,6 +184,11 @@ Centre, Signal Funnel and Trade Journal:
   pending forecast queue, calibration (Brier/ECE, unanimous vs split
   ensembles, reliability bins) and recent graded calls. It never changes vote
   weights, config or trading permissions.
+- System & Logs: read-only health checks (database, MT5, bridge, runner, token,
+  config), runtime paths and a selectable log tail over the runner, bridge,
+  dashboard and watchdog logs with line-count selection, size/modified
+  metadata and honest empty/unavailable states. It polls health every 10s and
+  logs every 15s and mutates nothing.
 
 The console defaults to DRY-RUN and refuses non-loopback binds. API docs live
 at `/api/docs`. Bearer auth is on by default; when enabled the WebSocket

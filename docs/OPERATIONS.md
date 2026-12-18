@@ -35,7 +35,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ensure_services.ps1
 ```
 
 Log: `state/watchdog.log`. Exit code `0` means healthy or repaired; `1` means
-an action failed and needs a human look.
+an action failed and needs a human look. The dashboard's **System & Logs** page
+tails this watchdog log alongside the runner, bridge and dashboard logs, and
+shows the live health checks and runtime paths.
 
 Pause automatic restarts (for example while editing config or testing by
 hand):

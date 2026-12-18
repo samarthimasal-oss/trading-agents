@@ -4,6 +4,7 @@ import {
   Activity,
   BookOpen,
   BrainCircuit,
+  FileText,
   Filter,
   FlaskConical,
   LayoutDashboard,
@@ -37,6 +38,7 @@ const NAV = [
   { to: "/ai", label: "AI Veto", icon: ShieldQuestion, ready: true },
   { to: "/risk", label: "Risk Centre", icon: ShieldAlert, ready: true },
   { to: "/settings", label: "Settings", icon: Settings, ready: true },
+  { to: "/system", label: "System & Logs", icon: FileText, ready: true },
 ];
 
 const TITLES: Record<string, { title: string; eyebrow: string }> = {
@@ -52,6 +54,7 @@ const TITLES: Record<string, { title: string; eyebrow: string }> = {
   "/ai": { title: "AI Veto", eyebrow: "Reject-only" },
   "/risk": { title: "Risk Centre", eyebrow: "Governor" },
   "/settings": { title: "Settings", eyebrow: "Configuration" },
+  "/system": { title: "System & Logs", eyebrow: "Diagnostics" },
 };
 
 function wsTone(status: string): "ok" | "warn" | "bad" | "idle" {

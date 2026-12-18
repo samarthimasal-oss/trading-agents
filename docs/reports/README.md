@@ -29,8 +29,10 @@ to evaluate before 2027-01-27 23:59 UTC and fails closed on source-digest
 drift or tick-archive fetch errors; online evaluation always refreshes tick
 stats. The legacy Flask dashboard also refuses live runner starts with
 `live_disabled`. The FastAPI console also exposes the read-only Kronos forecast
-scorecard, fill-quality telemetry and an allow-listed forward-trial coverage
-panel. Full suite: **638 passed**; web 54 passed, typecheck and build pass.
+scorecard, fill-quality telemetry, an allow-listed forward-trial coverage
+panel and a read-only System & Logs page (health, runtime paths and tailed
+runner/dashboard/watchdog logs). Full suite: **641 passed**; web 56 passed,
+typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 
