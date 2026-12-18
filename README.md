@@ -151,7 +151,9 @@ Centre, Signal Funnel, Trade Journal and System & Logs:
 - Settings: non-secret config edits with validation and backups. Secrets stay
   redacted and writes are refused while the runner is active.
 - Live Trading: bot-magic positions and pending orders, floating P/L, live
-  quote, and the read-only decisions/events feed.
+  quote, and the read-only decisions/events feed. Until the first WebSocket
+  snapshot arrives it shows `—` and a waiting state instead of assuming flat or
+  zero floating P/L.
 - Committee: the runner's `state/live.json` board with agent votes and Kronos
   context, plus recorded decisions from the journal.
 - AI Veto: the read-only reject-only gate — enabled/loaded, OOS AUC and trade

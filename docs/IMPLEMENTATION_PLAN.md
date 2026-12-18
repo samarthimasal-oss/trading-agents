@@ -264,7 +264,7 @@ telemetry (`GET /fills` plus an Overview panel) and the pre-registered
 forward-trial coverage panel (`GET /trial/status`, operational fields only) on
 the Strategy Desk, and a System & Logs page over health checks, runtime paths
 and tailed runner/dashboard/watchdog logs. The full suite is **641 passed**
-(web 56, typecheck and build pass).
+(web 63, typecheck and build pass).
 
 ## Where the V2 pieces live
 

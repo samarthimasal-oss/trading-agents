@@ -12,7 +12,7 @@ import {
 
 import { api } from "../lib/api";
 import type { Decision, JournalEvent, Order, Position } from "../lib/types";
-import { localTime, money, num, sideLabel, signed, titleCase, toneForNumber } from "../lib/format";
+import { EM_DASH, localTime, money, num, sideLabel, signed, titleCase, toneForNumber } from "../lib/format";
 import { Badge, EmptyState, ErrorNote, KeyValue, LoadingBlock, Panel, PanelHeader, StatusDot } from "../components/Panel";
 import { SafetyBanner } from "../components/SafetyBanner";
 import { useLive } from "../hooks/useLiveSocket";
@@ -79,14 +79,18 @@ export function LiveTradingPage() {
     refetchInterval: 5_000,
   });
 
-  const account = live.snapshot?.account;
-  const positions = (live.snapshot?.positions ?? []) as Position[];
+  const snapshot = live.snapshot;
+  const hasSnapshot = Boolean(snapshot);
+  const account = snapshot?.account;
+  const positions = (snapshot?.positions ?? []) as Position[];
   const orders = ordersQuery.data?.orders ?? [];
   const decisions: Decision[] = decisionsQuery.data?.decisions ?? [];
   const events: JournalEvent[] = eventsQuery.data?.events ?? [];
   const quote = quoteQuery.data;
-  const floating = positions.reduce((total, position) => total + Number(position.profit ?? 0), 0);
-  const runner = live.snapshot?.runner;
+  const floating = hasSnapshot
+    ? positions.reduce((total, position) => total + Number(position.profit ?? 0), 0)
+    : null;
+  const runner = snapshot?.runner;
   const paper = (runner?.mode ?? "unknown") !== "LIVE";
 
   const feed = useMemo(() => {
@@ -125,18 +129,32 @@ export function LiveTradingPage() {
             <p className="label">Floating P/L</p>
             <Activity className="h-4 w-4 text-mist-600" aria-hidden />
           </div>
-          <p className={`mt-2 font-mono text-2xl tabular-nums ${toneForNumber(floating)}`}>{signed(floating)}</p>
-          <p className="mt-1 text-[11px] text-mist-500">{positions.length} bot position{positions.length === 1 ? "" : "s"}</p>
+          <p className={`mt-2 font-mono text-2xl tabular-nums ${floating === null ? "text-mist-500" : toneForNumber(floating)}`}>
+            {floating === null ? EM_DASH : signed(floating)}
+          </p>
+          <p className="mt-1 text-[11px] text-mist-500">
+            {hasSnapshot
+              ? `${positions.length} bot position${positions.length === 1 ? "" : "s"}`
+              : "waiting for live snapshot"}
+          </p>
         </Panel>
         <Panel className="p-4">
           <div className="flex items-start justify-between">
             <p className="label">Runner</p>
             <Signal className="h-4 w-4 text-mist-600" aria-hidden />
           </div>
-          <p className="mt-2 font-mono text-2xl uppercase tabular-nums">{runner?.mode ?? "stopped"}</p>
+          <p className="mt-2 font-mono text-2xl uppercase tabular-nums">
+            {hasSnapshot ? (runner?.mode ?? "stopped") : EM_DASH}
+          </p>
           <div className="mt-1 flex items-center gap-2">
-            <StatusDot tone={paper ? "gold" : "bad"} />
-            <p className="text-[11px] text-mist-500">{paper ? "DRY-RUN / PAPER only" : "LIVE reported — verify"}</p>
+            <StatusDot tone={!hasSnapshot ? "idle" : paper ? "gold" : "bad"} />
+            <p className="text-[11px] text-mist-500">
+              {!hasSnapshot
+                ? "waiting for live snapshot"
+                : paper
+                  ? "DRY-RUN / PAPER only"
+                  : "LIVE reported — verify"}
+            </p>
           </div>
         </Panel>
         <Panel className="p-4">
@@ -181,7 +199,13 @@ export function LiveTradingPage() {
             </div>
           }
         />
-        {positions.length === 0 ? (
+        {!hasSnapshot ? (
+          <EmptyState
+            icon={<ArrowDownRight className="h-6 w-6" aria-hidden />}
+            title="Waiting for live snapshot"
+            detail="The dashboard WebSocket has not delivered the account or positions yet. Nothing is assumed flat."
+          />
+        ) : positions.length === 0 ? (
           <EmptyState
             icon={<ArrowDownRight className="h-6 w-6" aria-hidden />}
             title="Flat"
@@ -307,8 +331,8 @@ export function LiveTradingPage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Panel className="p-3"><KeyValue label="Free margin" value={money(account?.free_margin, account?.currency ?? "USD")} /></Panel>
         <Panel className="p-3"><KeyValue label="Margin level" value={account?.margin_level ? `${num(account.margin_level)}%` : "—"} /></Panel>
-        <Panel className="p-3"><KeyValue label="Floating exposure" value={signed(floating)} tone={toneForNumber(floating)} /></Panel>
-        <Panel className="p-3"><KeyValue label="Orders / positions" value={`${orders.length} / ${positions.length}`} /></Panel>
+        <Panel className="p-3"><KeyValue label="Floating exposure" value={floating === null ? EM_DASH : signed(floating)} tone={floating === null ? undefined : toneForNumber(floating)} /></Panel>
+        <Panel className="p-3"><KeyValue label="Orders / positions" value={`${orders.length} / ${hasSnapshot ? positions.length : EM_DASH}`} /></Panel>
       </div>
 
       <p className="flex items-center gap-2 px-1 text-[10px] uppercase tracking-[0.14em] text-mist-600">
