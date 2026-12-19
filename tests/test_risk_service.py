@@ -107,3 +107,12 @@ def test_peak_equity_uses_current_equity_when_journal_is_empty():
     assert snapshot["peak_equity"] == pytest.approx(100_150.0)
     assert snapshot["peak_equity_ts"] is None
     assert snapshot["drawdown_from_peak_pct"] == pytest.approx(0.0)
+
+
+def test_daily_loss_limit_is_unknown_without_equity_or_configured_percent():
+    no_equity = build(equity=None)
+    assert no_equity.snapshot()["daily_loss_limit_usd"] is None
+
+    no_percent = build(equity=100_000.0)
+    no_percent.config.config["risk"].pop("max_daily_loss_percent")
+    assert no_percent.snapshot()["daily_loss_limit_usd"] is None

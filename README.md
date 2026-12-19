@@ -206,7 +206,11 @@ retried, and close-all is never auto-retried. Shared formatters render blank
 strings and non-finite numbers as `—` (never as zero or `-0.00`), malformed
 chart forecast rows are ignored rather than drawn, and the symbol pickers list
 configured trading symbols first, then the default symbol, then a small
-fallback list.
+fallback list. An unreadable journal or deal-history source renders unknown
+values (`—`) and an explicit error state instead of zero tiles or empty-state
+claims: Funnel order tiles, Journal closed-trade rates and row count, Overview
+journal metrics/activity, Risk Centre daily P/L and budget-used (missing equity
+returns a null `daily_loss_limit_usd`), and Learning Centre's closed trades.
 
 For unattended paper operation, `scripts/ensure_services.ps1` restarts a dead
 dashboard or dry-run runner and never starts live trading. Windows tasks

@@ -44,6 +44,14 @@ class RiskService:
         daily_pnl, daily_pnl_source = self._daily_pnl(account, guardian, day)
         peak_equity, peak_equity_ts = self._peak_equity(account)
         equity = account.get("equity")
+        daily_loss_limit_usd = None
+        if equity is not None and risk.get("max_daily_loss_percent") is not None:
+            try:
+                daily_loss_limit_usd = (
+                    float(risk["max_daily_loss_percent"]) / 100.0
+                    * float(equity))
+            except (TypeError, ValueError):
+                daily_loss_limit_usd = None
         drawdown_pct = None
         if peak_equity and peak_equity > 0 and equity is not None:
             drawdown_pct = max(0.0, (float(peak_equity) - float(equity))
@@ -57,10 +65,7 @@ class RiskService:
             "open_positions": len(positions),
             "equity": equity,
             "day": day,
-            "daily_loss_limit_usd": (
-                float(risk.get("max_daily_loss_percent") or 0.0) / 100.0
-                * float(equity or 0.0)
-            ),
+            "daily_loss_limit_usd": daily_loss_limit_usd,
             "daily_pnl": daily_pnl,
             "daily_pnl_source": daily_pnl_source,
             "peak_equity": peak_equity,

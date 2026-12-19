@@ -158,7 +158,7 @@ export interface RiskSnapshot {
   open_positions: number;
   equity?: number;
   day?: string;
-  daily_loss_limit_usd?: number;
+  daily_loss_limit_usd?: number | null;
   daily_pnl?: number | null;
   daily_pnl_source?: string | null;
   daily_loss_used_pct?: number | null;
@@ -802,6 +802,7 @@ export interface FunnelOrders {
 
 export interface FunnelPayload {
   available: boolean;
+  orders_available?: boolean;
   generated_at: number;
   window_hours: number;
   since: number;
@@ -882,14 +883,15 @@ export interface TradeRecord {
 
 export interface TradeStats {
   available?: boolean;
+  reason?: string;
   total?: number;
   open?: number;
   closed?: number;
   wins?: number;
   losses?: number;
-  win_rate?: number;
-  expectancy_r?: number;
-  net_pnl?: number;
+  win_rate?: number | null;
+  expectancy_r?: number | null;
+  net_pnl?: number | null;
   avg_mfe_r?: number;
   avg_mae_r?: number;
   exit_reasons?: Record<string, number>;

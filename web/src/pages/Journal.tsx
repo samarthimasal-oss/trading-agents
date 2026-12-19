@@ -112,36 +112,46 @@ export function JournalPage() {
   });
 
   const data = query.data;
-  const stats = data?.stats ?? {};
+  const stats = data?.stats;
   const rows = data?.trades ?? [];
-  const openCount = data?.open?.length ?? stats.open ?? 0;
+  const ready = Boolean(data) && stats?.available !== false;
+  const openCount = ready ? (data?.open?.length ?? stats?.open ?? 0) : null;
+  const unavailableHint = data ? "runner journal unavailable" : "waiting for journal";
 
   return (
     <div className="space-y-4 animate-rise">
       <SafetyBanner />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-        <Tile label="Closed trades" value={num(stats.closed, 0)} hint="journal rows with a recovered exit" />
+        <Tile
+          label="Closed trades"
+          value={ready ? num(stats?.closed, 0) : EM_DASH}
+          hint={ready ? "journal rows with a recovered exit" : unavailableHint}
+        />
         <Tile
           label="Win rate"
-          value={stats.win_rate === null || stats.win_rate === undefined ? EM_DASH : pct(stats.win_rate, 1)}
-          hint={`${num(stats.wins, 0)} wins · ${num(stats.losses, 0)} losses`}
+          value={ready && stats?.win_rate !== null && stats?.win_rate !== undefined ? pct(stats.win_rate, 1) : EM_DASH}
+          hint={ready ? `${num(stats?.wins, 0)} wins · ${num(stats?.losses, 0)} losses` : unavailableHint}
         />
         <Tile
           label="Expectancy"
-          value={stats.expectancy_r === null || stats.expectancy_r === undefined
-            ? EM_DASH
-            : rMultiple(stats.expectancy_r)}
+          value={ready && stats?.expectancy_r !== null && stats?.expectancy_r !== undefined
+            ? rMultiple(stats.expectancy_r)
+            : EM_DASH}
           hint="mean R multiple"
-          tone={toneForNumber(stats.expectancy_r)}
+          tone={ready ? toneForNumber(stats?.expectancy_r) : undefined}
         />
         <Tile
           label="Net P&L"
-          value={stats.net_pnl === null || stats.net_pnl === undefined ? EM_DASH : signed(stats.net_pnl)}
+          value={ready && stats?.net_pnl !== null && stats?.net_pnl !== undefined ? signed(stats.net_pnl) : EM_DASH}
           hint="broker net, after costs"
-          tone={toneForNumber(stats.net_pnl)}
+          tone={ready ? toneForNumber(stats?.net_pnl) : undefined}
         />
-        <Tile label="Open now" value={num(openCount, 0)} hint="positions still managed by the runner" />
+        <Tile
+          label="Open now"
+          value={num(openCount, 0)}
+          hint={ready ? "positions still managed by the runner" : unavailableHint}
+        />
       </div>
 
       <Panel>
@@ -189,6 +199,13 @@ export function JournalPage() {
               detail={query.error instanceof Error ? query.error.message : "The dashboard API is unavailable."}
             />
           </div>
+        ) : data && stats?.available === false ? (
+          <div className="p-4">
+            <ErrorNote
+              title="The runner journal is not readable."
+              detail={stats.reason ?? "The journal database does not exist yet. Start a DRY-RUN and the runner will create it."}
+            />
+          </div>
         ) : rows.length === 0 ? (
           <EmptyState
             icon={<BookOpen className="h-6 w-6" />}
@@ -225,7 +242,7 @@ export function JournalPage() {
 
         <div className="hairline flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[10px] text-mist-600">
           <span>
-            {rows.length} row(s) · journal {stats.available === false ? "not available" : "read-only"}
+            {ready ? `${rows.length} row(s)` : EM_DASH} · journal {stats?.available === false ? "not available" : "read-only"}
           </span>
           <span>
             MFE/MAE are sampled while the position is open; exits are reconciled from broker history.

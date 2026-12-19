@@ -112,10 +112,14 @@ class FunnelService:
             raw = {"available": False, "reason": str(exc), "rows": [],
                    "reasons": [], "by_symbol": [], "latest_ts": None,
                    "evaluations": 0}
+        journal_available = bool(raw.get("available", getattr(
+            self.journal, "available", False)))
+        orders_available = journal_available
         try:
             events = self.journal.event_counts(since=since)
         except Exception:                               # noqa: BLE001
             events = {}
+            orders_available = False
 
         outcomes: dict[str, dict[str, int]] = {}
         for row in raw.get("rows") or []:
@@ -159,7 +163,7 @@ class FunnelService:
                                                 "closed": 0})
                 entry["closed"] += 1
 
-        available = bool(raw.get("available", getattr(self.journal, "available", False)))
+        available = journal_available
         evaluations = int(raw.get("evaluations") or 0)
         if not available:
             note = "the runner journal does not exist yet"
@@ -172,6 +176,7 @@ class FunnelService:
 
         return {
             "available": available,
+            "orders_available": orders_available,
             "generated_at": now,
             "window_hours": hours,
             "since": since,

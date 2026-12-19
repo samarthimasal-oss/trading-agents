@@ -131,6 +131,42 @@ def test_journal_adapter_stats_survive_a_pre_fills_journal(tmp_path):
     assert JournalAdapter(path).fills(limit=10) == []
 
 
+def test_journal_adapter_trade_stats_are_unknown_without_closed_trades(tmp_path):
+    store = StateStore(str(tmp_path / "journal.sqlite"))
+    store.close()
+    stats = JournalAdapter(tmp_path / "journal.sqlite").trade_stats()
+    assert stats["available"] is True
+    assert stats["closed"] == 0
+    assert stats["win_rate"] is None
+    assert stats["expectancy_r"] is None
+    assert stats["net_pnl"] is None
+
+    missing = JournalAdapter(tmp_path / "missing.sqlite").trade_stats()
+    assert missing["available"] is False
+    assert missing["win_rate"] is None
+    assert missing["expectancy_r"] is None
+    assert missing["net_pnl"] is None
+
+
+def test_journal_adapter_trade_stats_leave_missing_r_unknown(tmp_path):
+    path = tmp_path / "journal.sqlite"
+    store = StateStore(str(path))
+    try:
+        store.db.execute(
+            "INSERT INTO trades (symbol, side, entry_ts, entry_price, volume, "
+            "status, net_pnl, r_multiple) VALUES "
+            "('XAUUSD', 'buy', 1, 100, 0.1, 'closed', 10, NULL)")
+        store.db.commit()
+    finally:
+        store.close()
+    stats = JournalAdapter(path).trade_stats()
+    assert stats["closed"] == 1
+    assert stats["wins"] == 1
+    assert stats["win_rate"] == 100.0
+    assert stats["expectancy_r"] is None
+    assert stats["net_pnl"] == 10.0
+
+
 def test_journal_adapter_lists_fills_newest_first_and_filters_symbol(tmp_path):
     store = StateStore(str(tmp_path / "journal.sqlite"))
     try:
@@ -258,6 +294,7 @@ def test_funnel_service_builds_real_stages_and_closed_trades(tmp_path):
 
     assert data["orders"] == {"filled": 1, "rejected": 1, "closed": 1,
                               "partial_closes": 0, "sl_modified": 0}
+    assert data["orders_available"] is True
     assert data["symbol"] == "XAUUSD"
     assert data["evaluations"] == 7
     by_symbol = {entry["symbol"]: entry for entry in data["by_symbol"]}
@@ -303,8 +340,40 @@ def test_funnel_service_missing_journal_is_explicit(tmp_path):
                             clock=lambda: NOW)
     data = service.snapshot(hours=24)
     assert data["available"] is False
+    assert data["orders_available"] is False
     assert "does not exist yet" in data["note"]
     assert data["stages"][0]["reached"] == 0
+
+
+def test_funnel_service_marks_orders_unavailable_when_event_counts_fails(tmp_path):
+    store = StateStore(str(tmp_path / "journal.sqlite"))
+    try:
+        store.evaluation(symbol="XAUUSD", stage="signal", outcome="pass")
+    finally:
+        store.close()
+
+    class BrokenEvents:
+        def __init__(self, inner):
+            self.inner = inner
+
+        @property
+        def available(self):
+            return self.inner.available
+
+        def funnel(self, **kwargs):
+            return self.inner.funnel(**kwargs)
+
+        def event_counts(self, **kwargs):
+            raise RuntimeError("events table unreadable")
+
+    service = FunnelService(
+        BrokenEvents(JournalAdapter(tmp_path / "journal.sqlite")),
+        None, clock=lambda: NOW, cache_seconds=0)
+    data = service.snapshot(hours=24)
+    assert data["available"] is True
+    assert data["orders_available"] is False
+    assert data["orders"]["filled"] == 0
+    assert data["evaluations"] == 1
 
 
 def test_funnel_service_caches_within_ttl(tmp_path):

@@ -6,7 +6,7 @@ import { ToastProvider } from "../components/Toast";
 import { emptyRiskSnapshot, jsonResponse, renderWithProviders } from "../test/helpers";
 import { RiskCentrePage } from "./RiskCentre";
 
-function riskFetchMock() {
+function riskFetchMock(snapshot: Record<string, unknown> = emptyRiskSnapshot()) {
   const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     if (url.endsWith("/risk/emergency-close")) {
@@ -35,7 +35,7 @@ function riskFetchMock() {
         governor: emptyRiskSnapshot().governor,
       });
     }
-    if (url.endsWith("/risk")) return jsonResponse(emptyRiskSnapshot());
+    if (url.endsWith("/risk")) return jsonResponse(snapshot);
     if (url.endsWith("/runner")) {
       return jsonResponse({ runner: { mode: "stopped", pid: null, started: null, stale: false } });
     }
@@ -108,5 +108,40 @@ describe("RiskCentrePage", () => {
     });
     expect(await screen.findByText("Governor halt requested")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not report zero budget used when daily P/L is unknown", async () => {
+    riskFetchMock({ ...emptyRiskSnapshot(), daily_pnl: null });
+
+    renderWithProviders(
+      <ToastProvider>
+        <RiskCentrePage />
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Loss budget used")).toBeInTheDocument();
+    const daily = screen.getByText("Daily P/L").parentElement as HTMLElement;
+    expect(within(daily).getByText("—")).toBeInTheDocument();
+    expect(within(daily).getByText(/loss budget \$3,004\.49/)).toBeInTheDocument();
+    const used = screen.getByText("Loss budget used").parentElement as HTMLElement;
+    expect(within(used).getByText("—")).toBeInTheDocument();
+    expect(within(used).queryByText("0%")).not.toBeInTheDocument();
+  });
+
+  it("shows an unknown loss budget when equity is unavailable", async () => {
+    riskFetchMock({ ...emptyRiskSnapshot(), daily_loss_limit_usd: null, daily_pnl: -42.5 });
+
+    renderWithProviders(
+      <ToastProvider>
+        <RiskCentrePage />
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Loss budget used")).toBeInTheDocument();
+    const daily = screen.getByText("Daily P/L").parentElement as HTMLElement;
+    expect(within(daily).getByText("-42.50")).toBeInTheDocument();
+    expect(within(daily).getByText(/loss budget —/)).toBeInTheDocument();
+    const used = screen.getByText("Loss budget used").parentElement as HTMLElement;
+    expect(within(used).getByText("—")).toBeInTheDocument();
   });
 });

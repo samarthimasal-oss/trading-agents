@@ -7,6 +7,7 @@ import { jsonResponse, renderWithProviders } from "../test/helpers";
 interface MockRoute {
   match: (url: string, init?: RequestInit) => boolean;
   body: unknown;
+  status?: number;
 }
 
 function mockApi(routes: MockRoute[]) {
@@ -16,7 +17,7 @@ function mockApi(routes: MockRoute[]) {
     if (!route) {
       return jsonResponse({ error: { code: "not_found", message: `no mock for ${url}` } }, 404);
     }
-    return jsonResponse(route.body);
+    return jsonResponse(route.body, route.status ?? 200);
   });
   vi.stubGlobal("fetch", mock);
 }
@@ -175,5 +176,39 @@ describe("LearningPage", () => {
 
     expect(await screen.findByText("No closed trades yet")).toBeInTheDocument();
     expect(screen.getByText(/as soon as the account books one/i)).toBeInTheDocument();
+  });
+
+  it("surfaces a failed trades request instead of an empty state", async () => {
+    mockApi([
+      { match: (url: string) => url.endsWith("/learning/summary"), body: SUMMARY },
+      {
+        match: (url: string) => url.includes("/learning/trades"),
+        body: { error: { code: "internal_error", message: "trades table unreadable" } },
+        status: 500,
+      },
+      { match: (url: string) => url.endsWith("/learning/kronos-scorecard"), body: SCORECARD },
+    ]);
+
+    renderWithProviders(<LearningPage />);
+
+    expect(await screen.findByText("Could not read closed trades")).toBeInTheDocument();
+    expect(screen.getByText(/trades table unreadable/)).toBeInTheDocument();
+    expect(screen.getByText("unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("No closed trades yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("treats an unavailable trades payload as an error, not an empty list", async () => {
+    mockApi(routesWith(SUMMARY, {
+      available: false,
+      trades: [],
+      reason: "MT5 deal history query failed",
+    }));
+
+    renderWithProviders(<LearningPage />);
+
+    expect(await screen.findByText("Could not read closed trades")).toBeInTheDocument();
+    expect(screen.getByText("MT5 deal history query failed")).toBeInTheDocument();
+    expect(screen.queryByText("No closed trades yet")).not.toBeInTheDocument();
   });
 });

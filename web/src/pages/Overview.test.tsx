@@ -110,6 +110,37 @@ describe("OverviewPage", () => {
     expect(screen.queryByText(/open position/)).not.toBeInTheDocument();
   });
 
+  it("shows unknown journal metrics and an error instead of empty activity when the journal is unavailable", async () => {
+    fetchMock(
+      overviewPayload({
+        journal: {
+          available: false,
+          reason: "journal database does not exist yet",
+          decisions: 0,
+          executed: 0,
+          filled_orders: 0,
+          equity_points: 0,
+          fill_requests: 0,
+          filled_fills: 0,
+          avg_slippage_points: null,
+          p90_slippage_points: null,
+          avg_latency_ms: null,
+        },
+      }),
+    );
+
+    renderWithProviders(<OverviewPage />);
+
+    expect(await screen.findByText("Fill journal is not available")).toBeInTheDocument();
+    expect(screen.getByText("Activity journal is not available")).toBeInTheDocument();
+    expect(screen.getAllByText("journal database does not exist yet").length).toBeGreaterThan(0);
+    expect(screen.queryByText("No journal activity")).not.toBeInTheDocument();
+    expect(screen.queryByText("No broker-bound order requests recorded")).not.toBeInTheDocument();
+    const journalRow = screen.getByText("Journal").parentElement as HTMLElement;
+    expect(journalRow.textContent).toContain("—");
+    expect(journalRow.textContent).not.toContain("0 decisions");
+  });
+
   it("labels a stale committee board and never calls it fresh", async () => {
     fetchMock(
       overviewPayload({

@@ -142,7 +142,7 @@ function RecentFills() {
 }
 
 export function ExecutionQualityPanel({ journal }: { journal?: JournalStats | null }) {
-  const unavailable = journal?.available === false;
+  const unavailable = !journal || journal.available === false;
   const requests = Number(journal?.fill_requests ?? 0);
   const filled = Number(journal?.filled_fills ?? 0);
   const hasRequests = !unavailable && Number.isFinite(requests) && requests > 0;

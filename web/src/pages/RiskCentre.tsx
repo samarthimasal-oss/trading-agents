@@ -222,9 +222,17 @@ export function RiskCentrePage() {
   const haltDisabled = halt.isPending || !governor || Boolean(governor.emergency) || Boolean(governor.pending_stop);
   const resumeDisabled = resume.isPending || !governor || Boolean(governor.pending_stop) ||
     (!governor.emergency && !governor.locked_out);
-  const limitUsd = Number(snapshot.daily_loss_limit_usd ?? 0);
-  const pnl = Number(snapshot.daily_pnl ?? 0);
-  const usedPct = limitUsd > 0 ? Math.min(999, Math.max(0, (-pnl / limitUsd) * 100)) : null;
+  const limitKnown = snapshot.daily_loss_limit_usd !== null
+    && snapshot.daily_loss_limit_usd !== undefined
+    && Number.isFinite(Number(snapshot.daily_loss_limit_usd));
+  const limitUsd = limitKnown ? Number(snapshot.daily_loss_limit_usd) : null;
+  const pnlKnown = snapshot.daily_pnl !== null
+    && snapshot.daily_pnl !== undefined
+    && Number.isFinite(Number(snapshot.daily_pnl));
+  const pnl = pnlKnown ? Number(snapshot.daily_pnl) : null;
+  const usedPct = pnl !== null && limitUsd !== null && limitUsd > 0
+    ? Math.min(999, Math.max(0, (-pnl / limitUsd) * 100))
+    : null;
 
   return (
     <div className="space-y-4 animate-rise">
@@ -239,9 +247,9 @@ export function RiskCentrePage() {
         <Panel className="p-4">
           <p className="label">Daily P/L</p>
           <p className={`mt-2 font-mono text-2xl tabular-nums ${toneForNumber(pnl)}`}>
-            {snapshot.daily_pnl === null || snapshot.daily_pnl === undefined ? "—" : signed(pnl)}
+            {pnl === null ? "—" : signed(pnl)}
           </p>
-          <p className="mt-1 text-[11px] text-mist-500">loss budget {money(limitUsd)}</p>
+          <p className="mt-1 text-[11px] text-mist-500">loss budget {limitUsd === null ? "—" : money(limitUsd)}</p>
         </Panel>
         <Panel className="p-4">
           <p className="label">Loss budget used</p>

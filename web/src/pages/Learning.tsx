@@ -153,6 +153,7 @@ export function LearningPage() {
 
   const metrics = summary.metrics;
   const rows = trades?.trades ?? [];
+  const tradesError = tradesQuery.isError || trades?.available === false;
 
   return (
     <div className="space-y-4 animate-rise">
@@ -194,12 +195,26 @@ export function LearningPage() {
       <Panel>
         <PanelHeader
           title="Closed trades"
-          eyebrow={`${rows.length} row${rows.length === 1 ? "" : "s"} · most recent first`}
+          eyebrow={tradesError
+            ? "unavailable"
+            : `${rows.length} row${rows.length === 1 ? "" : "s"} · most recent first`}
           action={
             summary.note ? <span className="text-[10px] text-mist-600">{summary.note}</span> : null
           }
         />
-        {rows.length === 0 ? (
+        {tradesError ? (
+          <div className="p-4">
+            <ErrorNote
+              title="Could not read closed trades"
+              detail={tradesQuery.error instanceof Error
+                ? tradesQuery.error.message
+                : trades?.reason ?? "The closed-trade history is unavailable."}
+            />
+            <button type="button" className="btn btn-ghost mt-3" onClick={() => void tradesQuery.refetch()}>
+              Retry
+            </button>
+          </div>
+        ) : rows.length === 0 ? (
           <EmptyState
             title="No closed trades yet"
             detail={summary.reason ??

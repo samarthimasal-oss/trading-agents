@@ -158,6 +158,8 @@ describe("FunnelPage", () => {
           ...PAYLOAD,
           available: false,
           evaluations: 0,
+          rejections: [],
+          by_symbol: [],
           note: "the runner journal does not exist yet",
         },
       },
@@ -168,5 +170,42 @@ describe("FunnelPage", () => {
     expect(await screen.findByText("The runner journal is not readable")).toBeInTheDocument();
     expect(screen.getByText("JOURNAL OFFLINE")).toBeInTheDocument();
     expect(screen.getByText("the runner journal does not exist yet")).toBeInTheDocument();
+    expect(screen.getByText(/— stage rows/)).toBeInTheDocument();
+    expect(screen.getByText("Rejections unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Symbol activity unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/unavailable · journal offline/)).toBeInTheDocument();
+    for (const label of [
+      "Orders filled",
+      "Orders rejected",
+      "Bot closes",
+      "Partial closes",
+      "SL modifications",
+    ]) {
+      const tile = screen.getByText(label).parentElement as HTMLElement;
+      expect(within(tile).getByText("—")).toBeInTheDocument();
+      expect(within(tile).getByText("journal unavailable")).toBeInTheDocument();
+    }
+  });
+
+  it("keeps order tiles unknown when only the event counts are unreadable", async () => {
+    mockApi([
+      {
+        match: (url) => url.includes("/funnel?hours=24"),
+        body: {
+          ...PAYLOAD,
+          available: true,
+          orders_available: false,
+          orders: { filled: 0, rejected: 0, closed: 0, partial_closes: 0, sl_modified: 0 },
+        },
+      },
+    ]);
+
+    renderWithProviders(<FunnelPage />);
+
+    expect(await screen.findByText("JOURNAL ONLINE")).toBeInTheDocument();
+    expect(screen.getByText(/16 stage rows/)).toBeInTheDocument();
+    const filled = screen.getByText("Orders filled").parentElement as HTMLElement;
+    expect(within(filled).getByText("—")).toBeInTheDocument();
+    expect(within(filled).getByText("journal unavailable")).toBeInTheDocument();
   });
 });

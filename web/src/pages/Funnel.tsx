@@ -154,6 +154,7 @@ export function FunnelPage() {
   const rejections = payload.rejections ?? [];
   const bySymbol = payload.by_symbol ?? [];
   const orders = payload.orders;
+  const ordersAvailable = payload.orders_available ?? payload.available;
   const rejectionTotal = rejections.reduce((total, row) => total + row.count, 0);
   const labels = Object.fromEntries(stages.map((stage) => [stage.key, stage.label]));
   const noRows = payload.available && payload.evaluations === 0;
@@ -205,7 +206,7 @@ export function FunnelPage() {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[10px] text-mist-600">
-            {num(payload.evaluations, 0)} stage rows · since {localTime(payload.since)}
+            {payload.available ? num(payload.evaluations, 0) : EM_DASH} stage rows · since {localTime(payload.since)}
           </span>
           <button
             type="button"
@@ -249,23 +250,32 @@ export function FunnelPage() {
       </Panel>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        <Tile label="Orders filled" value={num(orders.filled, 0)} hint="broker-confirmed deals" />
-        <Tile label="Orders rejected" value={num(orders.rejected, 0)} hint="journal ORDER_REJECTED" />
-        <Tile label="Bot closes" value={num(orders.closed, 0)} hint="journal ORDER_CLOSED" />
-        <Tile label="Partial closes" value={num(orders.partial_closes, 0)} hint="1R profit taking" />
-        <Tile label="SL modifications" value={num(orders.sl_modified, 0)} hint="breakeven / trailing" />
+        <Tile label="Orders filled" value={ordersAvailable ? num(orders.filled, 0) : EM_DASH}
+          hint={ordersAvailable ? "broker-confirmed deals" : "journal unavailable"} />
+        <Tile label="Orders rejected" value={ordersAvailable ? num(orders.rejected, 0) : EM_DASH}
+          hint={ordersAvailable ? "journal ORDER_REJECTED" : "journal unavailable"} />
+        <Tile label="Bot closes" value={ordersAvailable ? num(orders.closed, 0) : EM_DASH}
+          hint={ordersAvailable ? "journal ORDER_CLOSED" : "journal unavailable"} />
+        <Tile label="Partial closes" value={ordersAvailable ? num(orders.partial_closes, 0) : EM_DASH}
+          hint={ordersAvailable ? "1R profit taking" : "journal unavailable"} />
+        <Tile label="SL modifications" value={ordersAvailable ? num(orders.sl_modified, 0) : EM_DASH}
+          hint={ordersAvailable ? "breakeven / trailing" : "journal unavailable"} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel>
           <PanelHeader
             title="Where candidates stopped"
-            eyebrow={`${num(rejectionTotal, 0)} recorded rejection${rejectionTotal === 1 ? "" : "s"}`}
+            eyebrow={payload.available
+              ? `${num(rejectionTotal, 0)} recorded rejection${rejectionTotal === 1 ? "" : "s"}`
+              : "unavailable · journal offline"}
           />
           {rejections.length === 0 ? (
             <EmptyState
-              title="No rejections in this window"
-              detail="The table fills as soon as a gate records a reject, veto or loss outcome."
+              title={payload.available ? "No rejections in this window" : "Rejections unavailable"}
+              detail={payload.available
+                ? "The table fills as soon as a gate records a reject, veto or loss outcome."
+                : "The runner journal is not readable; nothing is counted."}
               icon={<Filter className="h-6 w-6" aria-hidden />}
             />
           ) : (
@@ -300,8 +310,10 @@ export function FunnelPage() {
           <PanelHeader title="By symbol" eyebrow="same window, real rows only" />
           {bySymbol.length === 0 ? (
             <EmptyState
-              title="No symbol activity recorded"
-              detail="Evaluations are written per symbol per closed bar."
+              title={payload.available ? "No symbol activity recorded" : "Symbol activity unavailable"}
+              detail={payload.available
+                ? "Evaluations are written per symbol per closed bar."
+                : "The runner journal is not readable; nothing is counted."}
               icon={<Filter className="h-6 w-6" aria-hidden />}
             />
           ) : (

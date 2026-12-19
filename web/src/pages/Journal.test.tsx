@@ -112,4 +112,62 @@ describe("JournalPage", () => {
     expect(screen.queryByText("OPEN")).not.toBeInTheDocument();
     expect(screen.getByText("target")).toBeInTheDocument();
   });
+
+  it("reports an unreadable journal instead of zeros or an empty journal", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      stats: {
+        available: false,
+        total: 0,
+        open: 0,
+        closed: 0,
+        wins: 0,
+        losses: 0,
+        win_rate: null,
+        expectancy_r: null,
+        net_pnl: null,
+      },
+      open: [],
+      trades: [],
+    })));
+
+    renderWithProviders(<JournalPage />);
+
+    expect(await screen.findByText("The runner journal is not readable.")).toBeInTheDocument();
+    expect(screen.queryByText("No journaled trades yet")).not.toBeInTheDocument();
+    const tile = screen.getByText("Closed trades").parentElement as HTMLElement;
+    expect(tile.textContent).toContain("—");
+    expect(screen.getByText(/— · journal not available/)).toBeInTheDocument();
+  });
+
+  it("shows unknown rates for an empty but readable journal", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      stats: {
+        available: true,
+        total: 0,
+        open: 0,
+        closed: 0,
+        wins: 0,
+        losses: 0,
+        win_rate: null,
+        expectancy_r: null,
+        net_pnl: null,
+      },
+      open: [],
+      trades: [],
+    })));
+
+    renderWithProviders(<JournalPage />);
+
+    expect(await screen.findByText("No journaled trades yet")).toBeInTheDocument();
+    for (const label of ["Win rate", "Expectancy", "Net P&L"]) {
+      const tile = screen.getByText(label).parentElement as HTMLElement;
+      expect(tile.textContent).toContain("—");
+    }
+    for (const label of ["Closed trades", "Open now"]) {
+      const tile = screen.getByText(label).parentElement as HTMLElement;
+      expect(tile.textContent).toContain("0");
+      expect(tile.textContent).not.toContain("—");
+    }
+    expect(screen.getByText(/0 row\(s\) · journal read-only/)).toBeInTheDocument();
+  });
 });

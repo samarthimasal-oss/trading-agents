@@ -80,7 +80,7 @@ export function OverviewPage() {
   const data = query.data as Overview;
   const snapshot = live.snapshot;
   const account = snapshot?.account ?? data.account;
-  const accountAvailable = account?.available !== false;
+  const accountAvailable = Boolean(account) && account?.available !== false;
   const positions = snapshot ? snapshot.positions : data.positions;
   const positionsCount = snapshot ? snapshot.positions_count : data.positions_count;
   const positionsAvailable = positionsCount !== null && positionsCount !== undefined;
@@ -89,6 +89,8 @@ export function OverviewPage() {
   const bridge = snapshot?.bridge ?? data.bridge;
   const equity = data.equity ?? [];
   const committee = data.committee;
+  const journal = data.journal;
+  const journalAvailable = Boolean(journal) && journal?.available !== false;
   const paper = (runner?.mode ?? "unknown") !== "LIVE";
 
   const floating = positionsAvailable
@@ -306,7 +308,9 @@ export function OverviewPage() {
               <div className="hairline pt-3">
                 <KeyValue
                   label="Journal"
-                  value={`${data.journal?.decisions ?? 0} decisions · ${data.journal?.filled_orders ?? 0} fills`}
+                  value={journalAvailable
+                    ? `${num(journal?.decisions ?? 0, 0)} decisions · ${num(journal?.filled_orders ?? 0, 0)} fills`
+                    : EM_DASH}
                 />
               </div>
             </div>
@@ -373,7 +377,14 @@ export function OverviewPage() {
 
         <Panel>
           <PanelHeader title="Activity" eyebrow="Latest decisions + events" />
-          {data.decisions.length === 0 && data.events.length === 0 ? (
+          {!journalAvailable ? (
+            <div className="p-4">
+              <ErrorNote
+                title="Activity journal is not available"
+                detail={journal?.reason ?? "The runner journal is not readable; decisions and events cannot be listed."}
+              />
+            </div>
+          ) : data.decisions.length === 0 && data.events.length === 0 ? (
             <EmptyState
               icon={<Clock3 className="h-6 w-6" aria-hidden />}
               title="No journal activity"

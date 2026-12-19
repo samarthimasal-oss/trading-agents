@@ -116,6 +116,7 @@ class JournalAdapter:
         row = rows[0] if rows else {}
         closed = int(row.get("closed") or 0)
         wins = int(row.get("wins") or 0)
+        avg_r = row.get("expectancy_r")
         return {
             "available": self.available,
             "total": int(row.get("total") or 0),
@@ -123,9 +124,12 @@ class JournalAdapter:
             "closed": closed,
             "wins": wins,
             "losses": int(row.get("losses") or 0),
-            "win_rate": round(100.0 * wins / closed, 2) if closed else 0.0,
-            "expectancy_r": round(float(row.get("expectancy_r") or 0.0), 4),
-            "net_pnl": round(float(row.get("net_pnl") or 0.0), 2),
+            # No closed trades means the rates are unknown, not zero.
+            "win_rate": round(100.0 * wins / closed, 2) if closed else None,
+            "expectancy_r": (round(float(avg_r), 4)
+                             if avg_r is not None else None),
+            "net_pnl": (round(float(row.get("net_pnl") or 0.0), 2)
+                        if closed else None),
         }
 
     def guardian(self) -> dict:
