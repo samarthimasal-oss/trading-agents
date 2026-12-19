@@ -101,7 +101,7 @@ function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   };
 }
 
-function mockApi(options: { noSnapshot?: boolean; failing?: boolean } = {}) {
+function mockApi(options: { noSnapshot?: boolean; failing?: boolean; journalUnavailable?: boolean } = {}) {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -112,6 +112,15 @@ function mockApi(options: { noSnapshot?: boolean; failing?: boolean } = {}) {
       if (url.includes("/decisions") || url.includes("/events")) {
         return jsonResponse({ error: { code: "internal_error", message: "journal offline" } }, 500);
       }
+    }
+    if (options.journalUnavailable && (url.includes("/decisions") || url.includes("/events"))) {
+      return jsonResponse({
+        decisions: [],
+        events: [],
+        count: 0,
+        available: false,
+        reason: "the runner journal is not readable: file is not a database",
+      });
     }
     if (url.endsWith("/settings")) return jsonResponse(SETTINGS);
     if (url.endsWith("/orders")) return jsonResponse(ORDERS);
@@ -203,6 +212,18 @@ describe("LiveTradingPage", () => {
     expect(screen.queryByText("+0.00")).not.toBeInTheDocument();
     expect(screen.queryByText(/^\d+ bot position/)).not.toBeInTheDocument();
     expect(screen.getByText("9002")).toBeInTheDocument();
+  });
+
+  it("reports an unavailable journal feed instead of no activity", async () => {
+    mockApi({ journalUnavailable: true });
+
+    renderWithProviders(<LiveTradingPage />);
+
+    expect(await screen.findByText("Journal unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText("the runner journal is not readable: file is not a database"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No journal activity")).not.toBeInTheDocument();
   });
 
   it("reports unavailable sources honestly and refreshes on demand", async () => {

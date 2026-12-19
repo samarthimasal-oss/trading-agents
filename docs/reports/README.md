@@ -34,8 +34,12 @@ panel and a read-only System & Logs page (health, runtime paths and tailed
 runner/dashboard/watchdog logs). The dashboard's read-only MT5 adapter
 reconnects once after a terminal-restart IPC error. Unavailable journal or
 deal-history data is shown as unknown/error rather than zeros on Funnel, Journal,
-Overview, Risk Centre and Learning Centre. Full suite: **651 passed**; web 112
-passed across 29 test files, typecheck and build pass.
+Overview, Risk Centre and Learning Centre. The read-only journal adapter
+distinguishes a missing journal from a corrupt/unreadable file or a file with no
+schema, and journal endpoints, Overview, Live Trading, Committee and Execution
+Quality surface per-source availability and reasons instead of empty-state
+claims. Full suite: **656 passed**; web 116 passed across 29 test files,
+typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 

@@ -167,17 +167,37 @@ export const api = {
   orders: () => apiFetch<{ orders: Order[]; count: number }>("/orders"),
 
   decisions: (limit = 100, symbol?: string) =>
-    apiFetch<{ decisions: Decision[]; count: number }>(
+    apiFetch<{
+      decisions: Decision[];
+      count: number;
+      available?: boolean;
+      reason?: string | null;
+    }>(
       `/decisions?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ""}`,
     ),
   events: (limit = 100, kind?: string) =>
-    apiFetch<{ events: JournalEvent[]; count: number }>(
+    apiFetch<{
+      events: JournalEvent[];
+      count: number;
+      available?: boolean;
+      reason?: string | null;
+    }>(
       `/events?limit=${limit}${kind ? `&kind=${encodeURIComponent(kind)}` : ""}`,
     ),
   equity: (limit = 500) =>
-    apiFetch<{ equity: EquityPoint[]; count: number }>(`/equity?limit=${limit}`),
+    apiFetch<{
+      equity: EquityPoint[];
+      count: number;
+      available?: boolean;
+      reason?: string | null;
+    }>(`/equity?limit=${limit}`),
   fills: (limit = 20, symbol?: string) =>
-    apiFetch<{ fills: FillRecord[]; count: number }>(
+    apiFetch<{
+      fills: FillRecord[];
+      count: number;
+      available?: boolean;
+      reason?: string | null;
+    }>(
       `/fills?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ""}`,
     ),
 

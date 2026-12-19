@@ -133,12 +133,51 @@ describe("OverviewPage", () => {
 
     expect(await screen.findByText("Fill journal is not available")).toBeInTheDocument();
     expect(screen.getByText("Activity journal is not available")).toBeInTheDocument();
+    expect(screen.getByText("Equity history unavailable")).toBeInTheDocument();
     expect(screen.getAllByText("journal database does not exist yet").length).toBeGreaterThan(0);
     expect(screen.queryByText("No journal activity")).not.toBeInTheDocument();
+    expect(screen.queryByText("No equity history yet")).not.toBeInTheDocument();
     expect(screen.queryByText("No broker-bound order requests recorded")).not.toBeInTheDocument();
     const journalRow = screen.getByText("Journal").parentElement as HTMLElement;
     expect(journalRow.textContent).toContain("—");
     expect(journalRow.textContent).not.toContain("0 decisions");
+  });
+
+  it("surfaces individual journal stream failures instead of empty activity or equity", async () => {
+    fetchMock(
+      overviewPayload({
+        journal: {
+          available: true,
+          decisions: 5,
+          executed: 1,
+          filled_orders: 1,
+          equity_points: 3,
+          fill_requests: 1,
+          filled_fills: 1,
+          avg_slippage_points: 1.0,
+          p90_slippage_points: 2.0,
+          avg_latency_ms: 120.0,
+        },
+        decisions_available: false,
+        decisions_reason: "decisions unavailable: disk I/O error",
+        events_available: false,
+        events_reason: "events unavailable: disk I/O error",
+        equity_available: false,
+        equity_reason: "equity unavailable: disk I/O error",
+      }),
+    );
+
+    renderWithProviders(<OverviewPage />);
+
+    expect(await screen.findByText("Activity journal is not available")).toBeInTheDocument();
+    expect(screen.getByText("decisions unavailable: disk I/O error")).toBeInTheDocument();
+    expect(screen.getByText("Equity history unavailable")).toBeInTheDocument();
+    expect(screen.getByText("equity unavailable: disk I/O error")).toBeInTheDocument();
+    expect(screen.queryByText("No journal activity")).not.toBeInTheDocument();
+    expect(screen.queryByText("No equity history yet")).not.toBeInTheDocument();
+    const equityHeader = screen.getByText("Equity curve").closest("div")?.parentElement as HTMLElement;
+    expect(equityHeader.textContent).toContain("—");
+    expect(equityHeader.textContent).not.toContain("0 points");
   });
 
   it("labels a stale committee board and never calls it fresh", async () => {

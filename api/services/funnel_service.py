@@ -109,9 +109,10 @@ class FunnelService:
         try:
             raw = self.journal.funnel(since=since, symbol=symbol)
         except Exception as exc:                        # noqa: BLE001
-            raw = {"available": False, "reason": str(exc), "rows": [],
-                   "reasons": [], "by_symbol": [], "latest_ts": None,
-                   "evaluations": 0}
+            raw = {"available": False,
+                   "reason": f"the runner journal is not readable: {exc}",
+                   "rows": [], "reasons": [], "by_symbol": [],
+                   "latest_ts": None, "evaluations": 0}
         journal_available = bool(raw.get("available", getattr(
             self.journal, "available", False)))
         orders_available = journal_available
@@ -166,7 +167,7 @@ class FunnelService:
         available = journal_available
         evaluations = int(raw.get("evaluations") or 0)
         if not available:
-            note = "the runner journal does not exist yet"
+            note = str(raw.get("reason") or "the runner journal does not exist yet")
         elif evaluations == 0:
             note = ("no funnel rows recorded yet: the upgraded runner writes one "
                     "stage row per symbol per closed bar")

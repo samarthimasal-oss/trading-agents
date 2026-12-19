@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from api.auth import require_auth
 from api.services import Services
+from api.services.journal_adapter import journal_availability
 
 router = APIRouter(dependencies=[Depends(require_auth)])
 
@@ -51,8 +52,11 @@ def committee(request: Request) -> dict:
         "executed": row.get("executed"),
     } for row in rows]
     payload["decisions"] = decisions
-    payload["decisions_available"] = bool(getattr(services.journal, "available", True))
-    if not decisions:
+    available, reason = journal_availability(services.journal)
+    payload["decisions_available"] = available
+    if not available:
+        payload["decisions_reason"] = reason or "the runner journal is not readable"
+    elif not decisions:
         payload["decisions_reason"] = "no decision has been recorded in the journal"
     return payload
 

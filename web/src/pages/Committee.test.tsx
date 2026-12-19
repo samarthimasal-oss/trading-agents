@@ -83,4 +83,21 @@ describe("CommitteePage", () => {
     expect(screen.getByText("No committee board")).toBeInTheDocument();
     expect(screen.getByText("No decision history")).toBeInTheDocument();
   });
+
+  it("explains an unreadable decision journal instead of claiming no decisions", async () => {
+    mockApi({
+      ...BOARD,
+      decisions: [],
+      decisions_available: false,
+      decisions_reason: "the runner journal is not readable: file is not a database",
+    });
+
+    renderWithProviders(<CommitteePage />);
+
+    expect(await screen.findByText("Decision journal unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText("the runner journal is not readable: file is not a database"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No decision history")).not.toBeInTheDocument();
+  });
 });

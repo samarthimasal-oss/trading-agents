@@ -273,8 +273,13 @@ malformed forecast rows. Unavailable journal/fill data stays explicitly unknown 
 Funnel, Journal, Overview, Risk Centre and Learning Centre: order tiles, closed-trade
 rates and daily budget-used show `—` instead of zeros, missing equity yields
 `daily_loss_limit_usd: null`, and failed/unreadable journal or deal-history reads
-render an error state rather than an empty-state claim. The full suite is **651
-passed** (web 112 across 29 test files, typecheck and build pass).
+render an error state rather than an empty-state claim. The read-only journal
+adapter distinguishes a missing journal, a corrupt/unreadable file and a file
+with no schema, and journal endpoints plus Overview, Live Trading, Committee and
+Execution Quality expose per-source availability and reasons so a corrupt
+database never renders as empty activity, equity, fills or decisions. The full
+suite is **656 passed** (web 116 across 29 test files, typecheck and build
+pass).
 
 ## Where the V2 pieces live
 

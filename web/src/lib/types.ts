@@ -265,7 +265,7 @@ export interface Committee {
   warning?: string | null;
   decisions?: CommitteeDecision[];
   decisions_available?: boolean;
-  decisions_reason?: string;
+  decisions_reason?: string | null;
 }
 
 export interface Candle {
@@ -463,7 +463,7 @@ export interface StrategyReplay {
 
 export interface JournalStats {
   available?: boolean;
-  reason?: string;
+  reason?: string | null;
   decisions?: number;
   executed?: number;
   filled_orders?: number;
@@ -510,8 +510,14 @@ export interface Overview {
   health: { bridge: boolean; runner: string | null; account: boolean };
   committee: Committee;
   decisions: Decision[];
+  decisions_available?: boolean;
+  decisions_reason?: string | null;
   events: JournalEvent[];
+  events_available?: boolean;
+  events_reason?: string | null;
   equity: EquityPoint[];
+  equity_available?: boolean;
+  equity_reason?: string | null;
   strategies: StrategyList | { available: false; reason: string };
   generated_at: number;
 }
@@ -883,7 +889,7 @@ export interface TradeRecord {
 
 export interface TradeStats {
   available?: boolean;
-  reason?: string;
+  reason?: string | null;
   total?: number;
   open?: number;
   closed?: number;

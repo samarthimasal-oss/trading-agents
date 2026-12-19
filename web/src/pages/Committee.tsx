@@ -190,7 +190,7 @@ export function CommitteePage() {
         />
         {data?.decisions_available === false ? (
           <div className="p-4">
-            <ErrorNote title="Decision journal unavailable" detail={data.decisions_reason} />
+            <ErrorNote title="Decision journal unavailable" detail={data.decisions_reason ?? undefined} />
           </div>
         ) : decisions.length === 0 ? (
           <EmptyState

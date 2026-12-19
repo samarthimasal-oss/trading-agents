@@ -90,6 +90,12 @@ export function LiveTradingPage() {
   const orders = ordersQuery.data?.orders ?? [];
   const decisions: Decision[] = decisionsQuery.data?.decisions ?? [];
   const events: JournalEvent[] = eventsQuery.data?.events ?? [];
+  const decisionsAvailable = decisionsQuery.data?.available !== false;
+  const eventsAvailable = eventsQuery.data?.available !== false;
+  const journalReason =
+    decisionsQuery.data?.reason ??
+    eventsQuery.data?.reason ??
+    "The read-only decisions/events stream is not readable.";
   const quote = quoteQuery.data;
   const floating = positionsAvailable
     ? positions.reduce((total, position) => total + Number(position.profit ?? 0), 0)
@@ -312,6 +318,10 @@ export function LiveTradingPage() {
           {decisionsQuery.isError || eventsQuery.isError ? (
             <div className="p-4">
               <ErrorNote title="Journal unavailable" detail="The read-only decisions/events stream could not be opened." />
+            </div>
+          ) : !decisionsAvailable || !eventsAvailable ? (
+            <div className="p-4">
+              <ErrorNote title="Journal unavailable" detail={journalReason} />
             </div>
           ) : feed.length === 0 ? (
             <EmptyState

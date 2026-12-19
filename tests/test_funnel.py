@@ -125,6 +125,7 @@ def test_journal_adapter_stats_survive_a_pre_fills_journal(tmp_path):
     db.commit()
     db.close()
     stats = JournalAdapter(path).stats()
+    assert stats["available"] is True
     assert stats["filled_orders"] == 0
     assert stats["fill_requests"] == 0
     assert stats["avg_slippage_points"] is None
@@ -143,6 +144,7 @@ def test_journal_adapter_trade_stats_are_unknown_without_closed_trades(tmp_path)
 
     missing = JournalAdapter(tmp_path / "missing.sqlite").trade_stats()
     assert missing["available"] is False
+    assert "does not exist yet" in missing["reason"]
     assert missing["win_rate"] is None
     assert missing["expectancy_r"] is None
     assert missing["net_pnl"] is None
@@ -233,11 +235,75 @@ def test_journal_adapter_aggregates_stages_reasons_and_events(tmp_path):
 def test_journal_adapter_missing_db_is_empty_not_an_error(tmp_path):
     journal = JournalAdapter(tmp_path / "missing.sqlite")
     assert journal.available is False
+    assert "does not exist yet" in journal.unavailable_reason()
     data = journal.funnel()
     assert data["available"] is False
+    assert "does not exist yet" in data["reason"]
     assert data["rows"] == []
+    stats = journal.stats()
+    assert stats["available"] is False
+    assert "does not exist yet" in stats["reason"]
+    guardian = journal.guardian()
+    assert guardian["available"] is False
+    assert "does not exist yet" in guardian["reason"]
     assert journal.event_counts() == {}
     assert journal.evaluations() == []
+    # read-only: probing a missing journal must never create the file
+    assert not (tmp_path / "missing.sqlite").exists()
+
+
+def test_journal_adapter_corrupt_journal_is_unreadable_not_empty(tmp_path):
+    from api.services.journal_adapter import JournalReadError
+
+    path = tmp_path / "corrupt.sqlite"
+    path.write_bytes(b"this is not a sqlite journal" * 4)
+    journal = JournalAdapter(path)
+
+    assert journal.available is False
+    reason = journal.unavailable_reason()
+    assert reason is not None and "not readable" in reason
+
+    funnel = journal.funnel()
+    assert funnel["available"] is False
+    assert "not readable" in funnel["reason"]
+    assert funnel["rows"] == []
+    assert funnel["evaluations"] == 0
+
+    stats = journal.stats()
+    assert stats["available"] is False
+    assert "not readable" in stats["reason"]
+    assert stats["filled_orders"] == 0
+
+    trades = journal.trade_stats()
+    assert trades["available"] is False
+    assert "not readable" in trades["reason"]
+    assert trades["win_rate"] is None
+
+    guardian = journal.guardian()
+    assert guardian["available"] is False
+    assert "not readable" in guardian["reason"]
+
+    with pytest.raises(JournalReadError):
+        journal.event_counts()
+    assert journal.decisions() == []
+    assert journal.events() == []
+    assert journal.equity() == []
+    assert journal.fills() == []
+
+
+def test_journal_adapter_file_without_schema_is_unavailable(tmp_path):
+    path = tmp_path / "empty.sqlite"
+    path.write_bytes(b"")
+    journal = JournalAdapter(path)
+
+    assert journal.available is False
+    assert "schema" in journal.unavailable_reason()
+    stats = journal.stats()
+    assert stats["available"] is False
+    assert "schema" in stats["reason"]
+    funnel = journal.funnel()
+    assert funnel["available"] is False
+    assert "schema" in funnel["reason"]
 
 
 # ----------------------------------------------------------------- funnel service
@@ -342,6 +408,18 @@ def test_funnel_service_missing_journal_is_explicit(tmp_path):
     assert data["available"] is False
     assert data["orders_available"] is False
     assert "does not exist yet" in data["note"]
+    assert data["stages"][0]["reached"] == 0
+
+
+def test_funnel_service_reports_an_unreadable_journal_not_a_missing_one(tmp_path):
+    path = tmp_path / "corrupt.sqlite"
+    path.write_bytes(b"not a sqlite database" * 8)
+    service = FunnelService(JournalAdapter(path), None, clock=lambda: NOW)
+    data = service.snapshot(hours=24)
+    assert data["available"] is False
+    assert data["orders_available"] is False
+    assert "not readable" in data["note"]
+    assert "does not exist yet" not in data["note"]
     assert data["stages"][0]["reached"] == 0
 
 

@@ -117,6 +117,7 @@ describe("JournalPage", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
       stats: {
         available: false,
+        reason: "the runner journal is not readable: file is not a database",
         total: 0,
         open: 0,
         closed: 0,
@@ -133,6 +134,9 @@ describe("JournalPage", () => {
     renderWithProviders(<JournalPage />);
 
     expect(await screen.findByText("The runner journal is not readable.")).toBeInTheDocument();
+    expect(
+      screen.getByText("the runner journal is not readable: file is not a database"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("No journaled trades yet")).not.toBeInTheDocument();
     const tile = screen.getByText("Closed trades").parentElement as HTMLElement;
     expect(tile.textContent).toContain("—");

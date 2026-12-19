@@ -53,7 +53,7 @@ def build_snapshot(services: Services) -> dict:
         "runner": runner,
         "risk": risk,
         "bridge": bridge,
-        "journal": journal_stats,
+        "journal": _add_available(journal_stats),
         "health": {
             "bridge": bool(bridge.get("listening")) if isinstance(bridge, dict) else False,
             "runner": (runner or {}).get("mode") if isinstance(runner, dict) else None,
@@ -62,19 +62,47 @@ def build_snapshot(services: Services) -> dict:
     }
 
 
+def _collection(raw: Any, label: str, journal_available: bool,
+                journal_reason: str | None) -> tuple[list, bool, str | None]:
+    """Keep rows only when the journal read succeeded, with its availability."""
+    if isinstance(raw, list):
+        if journal_available:
+            return raw, True, None
+        return raw, False, journal_reason or f"{label} unavailable: journal unreadable"
+    reason = raw.get("reason") if isinstance(raw, dict) else None
+    return [], False, reason or f"{label} unavailable"
+
+
 def build_overview(services: Services) -> dict:
     snapshot = build_snapshot(services)
     committee = _safe(services.committee.snapshot, "committee")
-    decisions = _safe(lambda: services.journal.decisions(limit=12), "decisions")
-    events = _safe(lambda: services.journal.events(limit=12), "events")
-    equity = _safe(lambda: services.journal.equity(limit=240), "equity")
+    raw_decisions = _safe(lambda: services.journal.decisions(limit=12), "decisions")
+    raw_events = _safe(lambda: services.journal.events(limit=12), "events")
+    raw_equity = _safe(lambda: services.journal.equity(limit=240), "equity")
     strategies = _safe(services.strategies.list, "strategies")
+    journal_stats = snapshot.get("journal")
+    journal_available = (isinstance(journal_stats, dict)
+                         and journal_stats.get("available") is not False)
+    journal_reason = (journal_stats.get("reason")
+                      if isinstance(journal_stats, dict) else None)
+    decisions, decisions_available, decisions_reason = _collection(
+        raw_decisions, "decisions", journal_available, journal_reason)
+    events, events_available, events_reason = _collection(
+        raw_events, "events", journal_available, journal_reason)
+    equity, equity_available, equity_reason = _collection(
+        raw_equity, "equity", journal_available, journal_reason)
     return {
         **snapshot,
         "committee": committee,
-        "decisions": decisions if isinstance(decisions, list) else [],
-        "events": events if isinstance(events, list) else [],
-        "equity": equity if isinstance(equity, list) else [],
+        "decisions": decisions,
+        "decisions_available": decisions_available,
+        "decisions_reason": decisions_reason,
+        "events": events,
+        "events_available": events_available,
+        "events_reason": events_reason,
+        "equity": equity,
+        "equity_available": equity_available,
+        "equity_reason": equity_reason,
         "strategies": strategies,
         "generated_at": time.time(),
     }

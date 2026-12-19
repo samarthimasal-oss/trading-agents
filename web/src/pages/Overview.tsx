@@ -91,6 +91,19 @@ export function OverviewPage() {
   const committee = data.committee;
   const journal = data.journal;
   const journalAvailable = Boolean(journal) && journal?.available !== false;
+  const decisionsAvailable = journalAvailable && data.decisions_available !== false;
+  const eventsAvailable = journalAvailable && data.events_available !== false;
+  const activityAvailable = decisionsAvailable && eventsAvailable;
+  const activityReason =
+    data.decisions_reason ??
+    data.events_reason ??
+    journal?.reason ??
+    "The runner journal is not readable; decisions and events cannot be listed.";
+  const equityAvailable = journalAvailable && data.equity_available !== false;
+  const equityReason =
+    data.equity_reason ??
+    journal?.reason ??
+    "The runner journal is not readable; equity points cannot be listed.";
   const paper = (runner?.mode ?? "unknown") !== "LIVE";
 
   const floating = positionsAvailable
@@ -172,11 +185,15 @@ export function OverviewPage() {
             eyebrow="Journal · equity_log"
             action={
               <span className="text-[10px] uppercase tracking-[0.14em] text-mist-600">
-                {equity.length} point{equity.length === 1 ? "" : "s"}
+                {equityAvailable ? `${equity.length} point${equity.length === 1 ? "" : "s"}` : EM_DASH}
               </span>
             }
           />
-          {equity.length < 2 ? (
+          {!equityAvailable ? (
+            <div className="p-4">
+              <ErrorNote title="Equity history unavailable" detail={equityReason} />
+            </div>
+          ) : equity.length < 2 ? (
             <EmptyState
               icon={<CandlestickChart className="h-6 w-6" aria-hidden />}
               title="No equity history yet"
@@ -377,11 +394,11 @@ export function OverviewPage() {
 
         <Panel>
           <PanelHeader title="Activity" eyebrow="Latest decisions + events" />
-          {!journalAvailable ? (
+          {!activityAvailable ? (
             <div className="p-4">
               <ErrorNote
                 title="Activity journal is not available"
-                detail={journal?.reason ?? "The runner journal is not readable; decisions and events cannot be listed."}
+                detail={activityReason}
               />
             </div>
           ) : data.decisions.length === 0 && data.events.length === 0 ? (

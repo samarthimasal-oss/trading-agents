@@ -209,8 +209,13 @@ configured trading symbols first, then the default symbol, then a small
 fallback list. An unreadable journal or deal-history source renders unknown
 values (`—`) and an explicit error state instead of zero tiles or empty-state
 claims: Funnel order tiles, Journal closed-trade rates and row count, Overview
-journal metrics/activity, Risk Centre daily P/L and budget-used (missing equity
-returns a null `daily_loss_limit_usd`), and Learning Centre's closed trades.
+journal metrics/equity/activity, Live Trading's execution feed, Execution
+Quality's recent fill rows, Committee decision history, Risk Centre daily P/L
+and budget-used (missing equity returns a null `daily_loss_limit_usd`), and
+Learning Centre's closed trades. The read-only journal adapter distinguishes a
+journal that does not exist yet from a corrupt/unreadable file or a file with
+no schema, and journal API payloads expose availability and the reason so a
+corrupt database never masquerades as an empty healthy journal.
 
 For unattended paper operation, `scripts/ensure_services.ps1` restarts a dead
 dashboard or dry-run runner and never starts live trading. Windows tasks

@@ -5,12 +5,19 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from api.auth import require_auth
 from api.services import Services
+from api.services.journal_adapter import journal_availability
 
 router = APIRouter(dependencies=[Depends(require_auth)])
 
 
 def _services(request: Request) -> Services:
     return request.app.state.services
+
+
+def _journal_payload(journal, key: str, rows: list) -> dict:
+    available, reason = journal_availability(journal)
+    return {key: rows, "count": len(rows), "available": available,
+            "reason": reason}
 
 
 def _magic(request: Request) -> int | None:
@@ -46,25 +53,29 @@ def orders(request: Request, symbol: str | None = None,
 def decisions(request: Request, limit: int = Query(100, ge=1, le=1000),
               symbol: str | None = None,
               since: float | None = Query(None)) -> dict:
-    rows = _services(request).journal.decisions(limit=limit, symbol=symbol, since=since)
-    return {"decisions": rows, "count": len(rows)}
+    journal = _services(request).journal
+    rows = journal.decisions(limit=limit, symbol=symbol, since=since)
+    return _journal_payload(journal, "decisions", rows)
 
 
 @router.get("/events")
 def events(request: Request, limit: int = Query(100, ge=1, le=1000),
            kind: str | None = None, symbol: str | None = None) -> dict:
-    rows = _services(request).journal.events(limit=limit, kind=kind, symbol=symbol)
-    return {"events": rows, "count": len(rows)}
+    journal = _services(request).journal
+    rows = journal.events(limit=limit, kind=kind, symbol=symbol)
+    return _journal_payload(journal, "events", rows)
 
 
 @router.get("/equity")
 def equity(request: Request, limit: int = Query(500, ge=1, le=5000)) -> dict:
-    rows = _services(request).journal.equity(limit=limit)
-    return {"equity": rows, "count": len(rows)}
+    journal = _services(request).journal
+    rows = journal.equity(limit=limit)
+    return _journal_payload(journal, "equity", rows)
 
 
 @router.get("/fills")
 def fills(request: Request, limit: int = Query(100, ge=1, le=1000),
           symbol: str | None = None) -> dict:
-    rows = _services(request).journal.fills(limit=limit, symbol=symbol)
-    return {"fills": rows, "count": len(rows)}
+    journal = _services(request).journal
+    rows = journal.fills(limit=limit, symbol=symbol)
+    return _journal_payload(journal, "fills", rows)

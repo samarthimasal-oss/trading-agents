@@ -720,17 +720,85 @@ def test_journal_endpoints_filter_and_wrap(client):
                            headers=AUTH).json()
     assert decisions["count"] == 1
     assert decisions["decisions"][0]["symbol"] == "XAUUSD"
+    assert decisions["available"] is True
+    assert decisions["reason"] is None
     equity = client.get("/api/v1/equity?limit=5", headers=AUTH).json()
     assert equity["count"] == 5
+    assert equity["available"] is True
     events = client.get("/api/v1/events?kind=ORDER_FILLED", headers=AUTH).json()
     assert events["count"] == 1
+    assert events["available"] is True
     fills = client.get("/api/v1/fills?symbol=XAUUSD&limit=10", headers=AUTH).json()
     assert fills["count"] == 1
     assert fills["fills"][0]["symbol"] == "XAUUSD"
     assert fills["fills"][0]["latency_ms"] == 184.2
+    assert fills["available"] is True
     overview = client.get("/api/v1/overview", headers=AUTH).json()
     assert overview["journal"]["p90_slippage_points"] == 5.0
     assert overview["journal"]["avg_latency_ms"] == 140.1
+    assert overview["decisions_available"] is True
+    assert overview["equity_available"] is True
+
+
+def test_unreadable_journal_is_reported_across_api_endpoints(client, services,
+                                                            tmp_path):
+    from api.services.journal_adapter import JournalAdapter
+
+    path = tmp_path / "corrupt.sqlite"
+    path.write_bytes(b"this is not a sqlite journal" * 4)
+    services.journal = JournalAdapter(path)
+
+    decisions = client.get("/api/v1/decisions", headers=AUTH).json()
+    assert decisions["decisions"] == []
+    assert decisions["count"] == 0
+    assert decisions["available"] is False
+    assert "not readable" in decisions["reason"]
+    for route, key in (("/api/v1/events", "events"),
+                       ("/api/v1/equity", "equity"),
+                       ("/api/v1/fills", "fills")):
+        payload = client.get(route, headers=AUTH).json()
+        assert payload[key] == []
+        assert payload["count"] == 0
+        assert payload["available"] is False
+        assert "not readable" in payload["reason"]
+
+    trades = client.get("/api/v1/trades", headers=AUTH).json()
+    assert trades["trades"] == []
+    assert trades["open"] == []
+    assert trades["stats"]["available"] is False
+    assert "not readable" in trades["stats"]["reason"]
+
+    committee = client.get("/api/v1/committee", headers=AUTH).json()
+    assert committee["decisions"] == []
+    assert committee["decisions_available"] is False
+    assert "not readable" in committee["decisions_reason"]
+    assert "no decision has been recorded" not in committee["decisions_reason"]
+
+    overview = client.get("/api/v1/overview", headers=AUTH).json()
+    assert overview["journal"]["available"] is False
+    assert "not readable" in overview["journal"]["reason"]
+    assert overview["decisions"] == []
+    assert overview["decisions_available"] is False
+    assert "not readable" in overview["decisions_reason"]
+    assert overview["events_available"] is False
+    assert overview["equity_available"] is False
+
+
+def test_overview_marks_failed_journal_queries_unavailable(client, services):
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("decisions exploded")
+
+    services.journal.decisions = boom
+    services.journal.events = boom
+    payload = client.get("/api/v1/overview", headers=AUTH).json()
+    assert payload["decisions"] == []
+    assert payload["decisions_available"] is False
+    assert "decisions exploded" in payload["decisions_reason"]
+    assert payload["events"] == []
+    assert payload["events_available"] is False
+    assert "decisions exploded" in payload["events_reason"]
+    assert payload["equity_available"] is True
+    assert payload["journal"]["available"] is True
 
 
 def test_overview_marks_unavailable_positions_and_account(client, services):

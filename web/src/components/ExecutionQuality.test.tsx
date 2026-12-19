@@ -121,4 +121,22 @@ describe("ExecutionQualityPanel", () => {
     expect(screen.getByText("fills exploded")).toBeInTheDocument();
     expect(screen.getByText("1.25 pts")).toBeInTheDocument();
   });
+
+  it("reports an unreadable fill journal instead of an empty list", async () => {
+    mockApi({
+      fills: [],
+      count: 0,
+      available: false,
+      reason: "the runner journal is not readable: file is not a database",
+    });
+
+    renderWithProviders(<ExecutionQualityPanel journal={JOURNAL} />);
+
+    expect(await screen.findByText("Fill journal is not readable")).toBeInTheDocument();
+    expect(
+      screen.getByText("the runner journal is not readable: file is not a database"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("The fill journal returned no individual rows.")).not.toBeInTheDocument();
+    expect(screen.getByText("1.25 pts")).toBeInTheDocument();
+  });
 });

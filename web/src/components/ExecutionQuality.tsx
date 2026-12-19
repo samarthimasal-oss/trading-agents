@@ -130,6 +130,16 @@ function RecentFills() {
       </div>
     );
   }
+  if (query.data?.available === false) {
+    return (
+      <div className="p-4">
+        <ErrorNote
+          title="Fill journal is not readable"
+          detail={query.data.reason ?? "The fill journal could not be read."}
+        />
+      </div>
+    );
+  }
   const rows = Array.isArray(query.data?.fills) ? query.data.fills : [];
   if (rows.length === 0) {
     return (
