@@ -1,6 +1,7 @@
 """Risk snapshot and the guarded emergency close-all path."""
 from __future__ import annotations
 
+import json
 import threading
 import time
 from datetime import datetime, timezone
@@ -14,6 +15,22 @@ from core import governor_status
 
 _PEAK_TTL_SECONDS = 60.0
 _DAILY_TTL_SECONDS = 15.0
+
+
+def _state_file_problem(path: str) -> str | None:
+    """Return why a persisted governor state file cannot be trusted, if any."""
+    target = Path(path)
+    if not target.exists():
+        return None
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except OSError as exc:
+        return str(exc) or exc.__class__.__name__
+    except ValueError as exc:
+        return f"invalid JSON: {exc}"
+    if not isinstance(data, dict):
+        return "state file is not a JSON object"
+    return None
 
 
 class RiskService:
@@ -86,12 +103,37 @@ class RiskService:
         return str(self.settings.root / "state" / "governor_state.json")
 
     def governor(self) -> dict:
+        path = ""
         try:
-            return governor_status.status(
-                self.config.raw(), state_file=self._governor_state_file())
+            path = self._governor_state_file()
+            result = governor_status.status(
+                self.config.raw(), state_file=path)
+            problem = _state_file_problem(path)
+            if problem:
+                return {
+                    **result,
+                    "available": False,
+                    "error": f"governor state unreadable: {problem}",
+                }
+            return {"available": True, **result}
         except Exception as exc:                            # noqa: BLE001
-            return {"emergency": False, "locked_out": False,
-                    "error": str(exc)[:120]}
+            return {
+                "available": False,
+                "state_file": path,
+                "emergency": False,
+                "emergency_reason": "",
+                "locked_out": False,
+                "lockout_until": 0.0,
+                "loss_streak": 0,
+                "trades_today": 0,
+                "day": "",
+                "day_start_equity": 0.0,
+                "peak_equity": 0.0,
+                "pending_stop": False,
+                "pending_resume": False,
+                "limits": {},
+                "error": str(exc)[:160],
+            }
 
     def governor_stop(self, reason: str = "operator halt") -> dict:
         result = governor_status.request_stop(

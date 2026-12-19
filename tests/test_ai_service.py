@@ -117,8 +117,28 @@ def test_live_snapshot_merges_runner_counters(tmp_path):
 def test_missing_live_snapshot_is_labelled_unavailable(tmp_path):
     live = AIService(tmp_path, lambda: {"ai": {"enabled": False}}).status()["live"]
     assert live["available"] is False
+    assert "has not been written" in live["reason"]
     assert live["ai"] is None
     assert live["stale"] is True
+
+
+def test_corrupt_live_snapshot_reports_the_reason(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "live.json").write_text("{broken", encoding="utf-8")
+    live = AIService(tmp_path, lambda: {"ai": {"enabled": False}}).status()["live"]
+    assert live["available"] is False
+    assert "unreadable" in live["reason"]
+    assert live["ai"] is None
+
+
+def test_non_object_live_snapshot_reports_the_reason(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "live.json").write_text("[]", encoding="utf-8")
+    live = AIService(tmp_path, lambda: {"ai": {"enabled": False}}).status()["live"]
+    assert live["available"] is False
+    assert "unknown shape" in live["reason"]
 
 
 def test_config_changes_rebuild_the_veto(tmp_path):

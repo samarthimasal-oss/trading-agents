@@ -1,6 +1,7 @@
 """Risk snapshot maths against fakes (no MT5, no journal file)."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -56,10 +57,14 @@ class FakeRunner:
 
 
 def build(guardian: dict | None = None, equity_rows: list[dict] | None = None,
-          equity: float = 100_150.0, daily_profit: float = 0.0) -> RiskService:
+          equity: float = 100_150.0, daily_profit: float = 0.0,
+          state_file: str | None = None) -> RiskService:
+    risk = {"max_daily_loss_percent": 3.0, "max_positions": 2}
+    if state_file is not None:
+        risk["governor_state_file"] = str(state_file)
     config = FakeConfig({
         "trading": {"magic": 770001},
-        "risk": {"max_daily_loss_percent": 3.0, "max_positions": 2},
+        "risk": risk,
     })
     return RiskService(
         settings=SimpleNamespace(),
@@ -116,3 +121,34 @@ def test_daily_loss_limit_is_unknown_without_equity_or_configured_percent():
     no_percent = build(equity=100_000.0)
     no_percent.config.config["risk"].pop("max_daily_loss_percent")
     assert no_percent.snapshot()["daily_loss_limit_usd"] is None
+
+
+def test_governor_reports_a_missing_state_file_as_available(tmp_path):
+    service = build(state_file=tmp_path / "state" / "governor_state.json")
+    status = service.governor()
+    assert status["available"] is True
+    assert status["emergency"] is False
+    assert "error" not in status
+    assert "max_risk_percent_per_trade" in status["limits"]
+
+
+def test_governor_flags_a_corrupt_or_non_object_state_file(tmp_path):
+    path = tmp_path / "state" / "governor_state.json"
+    path.parent.mkdir(parents=True)
+    for raw in ("{broken", "[]"):
+        path.write_text(raw, encoding="utf-8")
+        status = build(state_file=path).governor()
+        assert status["available"] is False, raw
+        assert "unreadable" in status["error"]
+        assert status["emergency"] is False
+        assert "max_risk_percent_per_trade" in status["limits"]
+
+
+def test_governor_fallback_keeps_the_shape_the_console_renders(tmp_path):
+    path = tmp_path / "state" / "governor_state.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"lockout_until": "soon"}), encoding="utf-8")
+    status = build(state_file=path).governor()
+    assert status["available"] is False
+    assert status["limits"] == {}
+    assert "could not convert" in status["error"]

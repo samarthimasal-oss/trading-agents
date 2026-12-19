@@ -150,3 +150,32 @@ def test_non_finite_and_invalid_values_normalise_to_null(tmp_path):
     assert len(snapshot["recent"]) == 1
     assert snapshot["recent"][0]["horizon"] == 1
     assert snapshot["has_data"] is True
+
+
+def test_corrupt_scorecard_file_is_unavailable_not_empty(tmp_path):
+    path = tmp_path / "state" / "kronos_score.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("{not json", encoding="utf-8")
+    called = []
+
+    def provider():
+        called.append(True)
+        return {"graded": 0}
+
+    snapshot = KronosScoreService(
+        tmp_path, summary_provider=provider).snapshot()
+    assert snapshot["available"] is False
+    assert snapshot["source"] == "state/kronos_score.json"
+    assert "unreadable" in snapshot["reason"]
+    assert called == []
+
+
+def test_scorecard_with_unknown_shape_is_unavailable(tmp_path):
+    path = tmp_path / "state" / "kronos_score.json"
+    path.parent.mkdir(parents=True)
+    for raw in ("[1, 2]", '{"records": "oops"}', '"text"'):
+        path.write_text(raw, encoding="utf-8")
+        snapshot = KronosScoreService(
+            tmp_path, summary_provider=lambda: {"graded": 0}).snapshot()
+        assert snapshot["available"] is False, raw
+        assert "unknown shape" in snapshot["reason"]

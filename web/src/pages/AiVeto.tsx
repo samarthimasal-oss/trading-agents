@@ -73,6 +73,7 @@ export function AiVetoPage() {
   const enabled = Boolean(ai?.enabled);
   const runnerCounters = Boolean(live?.available && liveAi);
   const counterSource = runnerCounters ? "from the runner snapshot" : "runner snapshot unavailable";
+  const liveMissing = !live?.available && (!live?.reason || live.reason.includes("has not been written"));
 
   return (
     <div className="space-y-4 animate-rise">
@@ -199,11 +200,24 @@ export function AiVetoPage() {
             />
 
             {!live?.available ? (
-              <EmptyState
-                icon={<ShieldQuestion className="h-6 w-6" />}
-                title="No runner snapshot yet"
-                detail="Start the runner in dry-run to see the veto counters and the last verdict. The model status above is still read from config and metadata."
-              />
+              liveMissing ? (
+                <EmptyState
+                  icon={<ShieldQuestion className="h-6 w-6" />}
+                  title="No runner snapshot yet"
+                  detail={
+                    live?.reason
+                      ? `${live.reason}. Start the runner in dry-run to see the veto counters and the last verdict. The model status above is still read from config and metadata.`
+                      : "Start the runner in dry-run to see the veto counters and the last verdict. The model status above is still read from config and metadata."
+                  }
+                />
+              ) : (
+                <div className="p-4">
+                  <ErrorNote
+                    title="Runner snapshot unreadable"
+                    detail={live?.reason ?? "state/live.json could not be read."}
+                  />
+                </div>
+              )
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-4">

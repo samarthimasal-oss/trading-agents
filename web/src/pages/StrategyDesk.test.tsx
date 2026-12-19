@@ -266,4 +266,26 @@ describe("StrategyDeskPage", () => {
     expect(screen.getAllByText("-3.20R").length).toBeGreaterThan(0);
     expect(screen.getByText("Stop")).toBeInTheDocument();
   });
+
+  it("surfaces unreadable research overrides instead of treating them as defaults", async () => {
+    const routes = defaultRoutes().map((route) =>
+      route.body === STRATEGIES
+        ? {
+            ...route,
+            body: {
+              ...STRATEGIES,
+              overrides_available: false,
+              overrides_reason: "strategy overrides unreadable: invalid JSON",
+            },
+          }
+        : route,
+    );
+    mockApi(routes);
+
+    renderWithProviders(<StrategyDeskPage />);
+
+    expect(await screen.findByText("Strategy overrides unreadable")).toBeInTheDocument();
+    expect(screen.getByText(/strategy overrides unreadable: invalid JSON/)).toBeInTheDocument();
+    expect(screen.getByText(/Scans, replays and saving overrides are blocked/)).toBeInTheDocument();
+  });
 });

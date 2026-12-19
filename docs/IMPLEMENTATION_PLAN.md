@@ -277,8 +277,13 @@ render an error state rather than an empty-state claim. The read-only journal
 adapter distinguishes a missing journal, a corrupt/unreadable file and a file
 with no schema, and journal endpoints plus Overview, Live Trading, Committee and
 Execution Quality expose per-source availability and reasons so a corrupt
-database never renders as empty activity, equity, fills or decisions. The full
-suite is **656 passed** (web 116 across 29 test files, typecheck and build
+database never renders as empty activity, equity, fills or decisions. The
+read-only Kronos scorecard, committee board, AI-veto live snapshot and risk
+governor also report an unreadable/corrupt state file with a reason instead of
+pretending it is empty, a fresh governor state or a clear board; corrupt
+research overrides are surfaced on the Strategy Desk and block scans, replays
+and override writes rather than being silently treated as defaults. The full
+suite is **672 passed** (web 119 across 29 test files, typecheck and build
 pass).
 
 ## Where the V2 pieces live

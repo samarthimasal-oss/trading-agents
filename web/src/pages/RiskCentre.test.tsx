@@ -144,4 +144,27 @@ describe("RiskCentrePage", () => {
     const used = screen.getByText("Loss budget used").parentElement as HTMLElement;
     expect(within(used).getByText("—")).toBeInTheDocument();
   });
+
+  it("reports an unreadable governor state instead of showing clear", async () => {
+    const snapshot = emptyRiskSnapshot();
+    riskFetchMock({
+      ...snapshot,
+      governor: {
+        ...snapshot.governor,
+        available: false,
+        error: "governor state unreadable: invalid JSON",
+      },
+    });
+
+    renderWithProviders(
+      <ToastProvider>
+        <RiskCentrePage />
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Loss budget used")).toBeInTheDocument();
+    expect(screen.getAllByText("UNAVAILABLE").length).toBeGreaterThan(0);
+    expect(screen.getByText("governor state unreadable: invalid JSON")).toBeInTheDocument();
+    expect(screen.queryByText("clear")).not.toBeInTheDocument();
+  });
 });

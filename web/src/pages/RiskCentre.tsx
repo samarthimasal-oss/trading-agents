@@ -209,8 +209,9 @@ export function RiskCentrePage() {
   const guardian = snapshot.guardian;
   const governor = snapshot.governor;
   const governorActive = Boolean(governor?.emergency || governor?.locked_out);
-  const governorTone = governor?.error ? "bad" : governorActive ? "bad" : governor ? "ok" : "idle";
-  const governorLabel = governor?.error
+  const governorTrusted = Boolean(governor && governor.available !== false && !governor.error);
+  const governorTone = !governorTrusted && governor ? "bad" : governorActive ? "bad" : governor ? "ok" : "idle";
+  const governorLabel = !governorTrusted && governor
     ? "UNAVAILABLE"
     : governor?.emergency
       ? "EMERGENCY"
@@ -370,7 +371,7 @@ export function RiskCentrePage() {
                 {governor?.locked_out ? <Badge tone="bad">lockout</Badge> : null}
                 {governor?.pending_stop ? <Badge tone="warn">halt pending</Badge> : null}
                 {governor?.pending_resume ? <Badge tone="warn">resume pending</Badge> : null}
-                {!governorActive && governor && !governor.pending_stop && !governor.pending_resume
+                {!governorActive && governorTrusted && !governor?.pending_stop && !governor?.pending_resume
                   ? <Badge tone="ok">clear</Badge>
                   : null}
               </div>
@@ -411,7 +412,7 @@ export function RiskCentrePage() {
                   className="btn btn-ghost flex-1"
                   disabled={resumeDisabled}
                   onClick={() => setResumeDialog(true)}
-                  title={!governor?.emergency && !governor?.locked_out ? "The governor is not halted" : undefined}
+                  title={!governorTrusted ? "Governor state unavailable" : !governor?.emergency && !governor?.locked_out ? "The governor is not halted" : undefined}
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden />
                   Resume

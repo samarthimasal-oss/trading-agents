@@ -51,6 +51,7 @@ export interface RunnerStatus {
 
 export interface AILiveSnapshot {
   available: boolean;
+  reason?: string | null;
   mode: string | null;
   ts: number | null;
   age_seconds: number | null;
@@ -134,6 +135,7 @@ export interface GovernorLimits {
 }
 
 export interface GovernorSnapshot {
+  available?: boolean;
   state_file?: string;
   emergency: boolean;
   emergency_reason?: string;
@@ -538,6 +540,8 @@ export interface StrategyList {
   strategies: Strategy[];
   research_only: boolean;
   live_path: string;
+  overrides_available?: boolean;
+  overrides_reason?: string | null;
   section: Record<string, unknown>;
   validated: boolean;
   validation_note: string;

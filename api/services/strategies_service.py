@@ -76,14 +76,30 @@ class StrategiesService:
         self._run_lock = threading.Lock()
 
     # ------------------------------------------------------------------ helpers
-    def _overrides(self) -> dict:
+    def _overrides_state(self) -> tuple[dict, str | None]:
+        """Return ``(overrides, error)`` without hiding a corrupt file as empty."""
         if not self.overrides_path.exists():
-            return {}
+            return {}, None
         try:
-            data = json.loads(self.overrides_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return data if isinstance(data, dict) else {}
+            raw = self.overrides_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            return {}, f"strategy overrides unreadable: {exc}"
+        try:
+            data = json.loads(raw)
+        except ValueError as exc:
+            return {}, f"strategy overrides unreadable: {exc}"
+        if not isinstance(data, dict):
+            return {}, "strategy overrides have an unknown shape"
+        return data, None
+
+    def _overrides(self) -> dict:
+        return self._overrides_state()[0]
+
+    def _require_overrides(self) -> dict:
+        data, error = self._overrides_state()
+        if error:
+            raise APIError(503, "overrides_unreadable", error)
+        return data
 
     def _write_overrides(self, data: dict) -> None:
         self.overrides_path.parent.mkdir(parents=True, exist_ok=True)
@@ -99,7 +115,7 @@ class StrategiesService:
         if not isinstance(cfg["strategies"].get("engines"), dict):
             cfg["strategies"]["engines"] = {}
         engines = cfg["strategies"]["engines"]
-        for name, override in self._overrides().items():
+        for name, override in self._require_overrides().items():
             if name not in STRATEGY_CLASSES or not isinstance(override, dict):
                 continue
             engine = engines.setdefault(name, {})
@@ -149,7 +165,7 @@ class StrategiesService:
     def list(self) -> dict:
         cfg = self.config.raw()
         section = strategy_config(cfg)
-        overrides = self._overrides()
+        overrides, overrides_error = self._overrides_state()
         engines = section.get("engines") or {}
         weights = section.get("weights") or {}
         rows = []
@@ -179,6 +195,8 @@ class StrategiesService:
             "strategies": rows,
             "research_only": True,
             "live_path": "legacy consensus runner; these engines are replay-only",
+            "overrides_available": overrides_error is None,
+            "overrides_reason": overrides_error,
             "section": {
                 "enabled": section.get("enabled"),
                 "min_confidence": section.get("min_confidence"),
@@ -240,7 +258,7 @@ class StrategiesService:
         if params and "weight" in params:
             clean_weight = float(params["weight"])
         with self._lock:
-            data = self._overrides()
+            data = self._require_overrides()
             current = dict(data.get(name) or {})
             if enabled is not None:
                 current["enabled"] = enabled

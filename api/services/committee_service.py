@@ -6,9 +6,20 @@ page labels its age and says "no recent board" when it is old or absent.
 from __future__ import annotations
 
 import json
+import math
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
+
+
+def _finite(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 class CommitteeService:
@@ -20,31 +31,46 @@ class CommitteeService:
         self.clock = clock
 
     def snapshot(self) -> dict:
-        if not self.path.exists():
+        def unavailable(reason: str) -> dict:
             return {
                 "available": False,
-                "reason": "state/live.json has not been written by the runner",
+                "reason": reason,
                 "stale": True,
                 "age_seconds": None,
                 "symbols": {},
             }
+
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            return {"available": False, "reason": f"live board unreadable: {exc}",
-                    "stale": True, "age_seconds": None, "symbols": {}}
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return unavailable("state/live.json has not been written by the runner")
+        except OSError as exc:
+            return unavailable(f"live board unreadable: {exc}")
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
+            return unavailable(f"live board unreadable: {exc}")
         if not isinstance(data, dict):
-            return {"available": False, "reason": "live board has an unknown shape",
-                    "stale": True, "age_seconds": None, "symbols": {}}
+            return unavailable("live board has an unknown shape")
+        raw_symbols = data.get("symbols")
+        if raw_symbols is None:
+            raw_symbols = {}
+        if not isinstance(raw_symbols, dict):
+            return unavailable("live board has an unknown shape")
+        ts = _finite(data.get("ts"))
 
         now = self.clock()
-        ts = float(data.get("ts") or 0.0)
         age = max(0.0, now - ts) if ts else None
-        cfg = self.config_loader() or {}
-        poll = float((cfg.get("trading") or {}).get("poll_seconds") or 15)
+        try:
+            trading = (self.config_loader() or {}).get("trading") or {}
+            poll = _finite(trading.get("poll_seconds")) or 15.0
+        except Exception:                                    # noqa: BLE001
+            poll = 15.0
+        if poll <= 0:
+            poll = 15.0
         stale = age is None or age > max(60.0, poll * 4)
         symbols = {}
-        for name, row in (data.get("symbols") or {}).items():
+        for name, row in raw_symbols.items():
             if not isinstance(row, dict):
                 continue
             symbols[name] = {
@@ -57,14 +83,16 @@ class CommitteeService:
                 "confidence": row.get("conf"),
                 "action": row.get("action"),
                 "why": row.get("why"),
-                "agents": row.get("agents") or {},
+                "agents": row.get("agents") if isinstance(row.get("agents"), dict) else {},
                 "kronos_direction": row.get("kronos_dir"),
                 "kronos_summary": row.get("kronos_summary"),
                 "kronos_agreement": row.get("kronos_agreement"),
                 "kronos_runs": row.get("kronos_runs"),
                 "news": row.get("news"),
-                "htf": row.get("htf") or [],
-                "forecast_candles": row.get("forecast_candles") or [],
+                "htf": row.get("htf") if isinstance(row.get("htf"), list) else [],
+                "forecast_candles": (row.get("forecast_candles")
+                                     if isinstance(row.get("forecast_candles"), list)
+                                     else []),
             }
         return {
             "available": True,

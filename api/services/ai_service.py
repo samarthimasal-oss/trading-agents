@@ -63,22 +63,31 @@ class AIService:
         return payload
 
     def _live_snapshot(self) -> dict:
-        empty = {
-            "available": False,
-            "mode": None,
-            "ts": None,
-            "age_seconds": None,
-            "stale": True,
-            "ai": None,
-            "v2": None,
-        }
+        def empty(reason: str) -> dict:
+            return {
+                "available": False,
+                "reason": reason,
+                "mode": None,
+                "ts": None,
+                "age_seconds": None,
+                "stale": True,
+                "ai": None,
+                "v2": None,
+            }
+
         path = self.root / "state" / "live.json"
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return empty
+            text = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return empty("state/live.json has not been written by the runner")
+        except OSError as exc:
+            return empty(f"live board unreadable: {exc}")
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
+            return empty(f"live board unreadable: {exc}")
         if not isinstance(data, dict):
-            return empty
+            return empty("live board has an unknown shape")
         ts = data.get("ts")
         age_seconds = None
         if isinstance(ts, (int, float)) and not isinstance(ts, bool):

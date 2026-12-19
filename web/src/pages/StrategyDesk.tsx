@@ -347,6 +347,13 @@ export function StrategyDeskPage() {
         <Badge tone="gold">{listQuery.data?.research_only ? "RESEARCH ONLY" : "UNKNOWN"}</Badge>
       </div>
 
+      {listQuery.data?.overrides_available === false ? (
+        <ErrorNote
+          title="Strategy overrides unreadable"
+          detail={`${listQuery.data.overrides_reason ?? "state/strategy_overrides.json could not be read"} Scans, replays and saving overrides are blocked until the file is fixed or removed.`}
+        />
+      ) : null}
+
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="eyebrow">Engine configuration · {strategies.length}</p>

@@ -38,8 +38,11 @@ Overview, Risk Centre and Learning Centre. The read-only journal adapter
 distinguishes a missing journal from a corrupt/unreadable file or a file with no
 schema, and journal endpoints, Overview, Live Trading, Committee and Execution
 Quality surface per-source availability and reasons instead of empty-state
-claims. Full suite: **656 passed**; web 116 passed across 29 test files,
-typecheck and build pass.
+claims. The same corrupt-vs-missing distinction covers the Kronos scorecard,
+committee board, AI live snapshot, governor state and research overrides; a
+corrupt overrides file blocks scans, replays and writes instead of being
+silently replaced by defaults. Full suite: **672 passed**; web 119 passed
+across 29 test files, typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 

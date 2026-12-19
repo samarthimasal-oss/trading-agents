@@ -94,4 +94,22 @@ describe("AiVetoPage", () => {
     expect(screen.getByText(/approved engines\s+none/)).toBeInTheDocument();
     expect(screen.getByText(/12s old/)).toBeInTheDocument();
   });
+
+  it("explains an unreadable runner snapshot instead of claiming the runner is absent", async () => {
+    aiFetchMock({
+      ai: {
+        ...BASE,
+        live: {
+          ...BASE.live,
+          available: false,
+          reason: "live board unreadable: invalid JSON",
+        },
+      },
+    });
+    renderWithProviders(<AiVetoPage />);
+
+    expect(await screen.findByText("Runner snapshot unreadable")).toBeInTheDocument();
+    expect(screen.getByText("live board unreadable: invalid JSON")).toBeInTheDocument();
+    expect(screen.queryByText("No runner snapshot yet")).not.toBeInTheDocument();
+  });
 });

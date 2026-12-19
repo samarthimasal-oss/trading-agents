@@ -134,3 +134,51 @@ def test_insufficient_history_is_a_structured_422(service):
         svc.signals(bars=400)
     assert exc.value.status_code == 422
     assert exc.value.code == "insufficient_data"
+
+
+def _corrupt_overrides(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    path = state / "strategy_overrides.json"
+    path.write_text("{not json", encoding="utf-8")
+    return path
+
+
+def test_corrupt_overrides_are_reported_and_block_scans_and_replays(service):
+    svc, _, tmp_path = service
+    _corrupt_overrides(tmp_path)
+
+    listing = svc.list()
+    assert listing["overrides_available"] is False
+    assert "unreadable" in listing["overrides_reason"]
+    assert len(listing["strategies"]) == 5
+
+    with pytest.raises(APIError) as exc:
+        svc.signals(bars=400)
+    assert exc.value.status_code == 503
+    assert exc.value.code == "overrides_unreadable"
+    with pytest.raises(APIError) as replay_exc:
+        svc.replay(bars=400)
+    assert replay_exc.value.code == "overrides_unreadable"
+
+
+def test_corrupt_overrides_are_never_silently_overwritten(service):
+    svc, _, tmp_path = service
+    path = _corrupt_overrides(tmp_path)
+    before = path.read_bytes()
+    with pytest.raises(APIError) as exc:
+        svc.update("trend", enabled=False)
+    assert exc.value.code == "overrides_unreadable"
+    assert path.read_bytes() == before
+
+
+def test_unknown_overrides_shape_is_unavailable(service):
+    svc, _, tmp_path = service
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "strategy_overrides.json").write_text('["trend"]', encoding="utf-8")
+    listing = svc.list()
+    assert listing["overrides_available"] is False
+    assert "unknown shape" in listing["overrides_reason"]
+    with pytest.raises(APIError):
+        svc.replay(bars=400)

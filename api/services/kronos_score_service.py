@@ -8,11 +8,29 @@ and never feeds back into Kronos' vote weight or any trading control.
 """
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 from typing import Any, Callable
 
 SOURCE = "state/kronos_score.json"
+
+
+def _score_file_error(path: Path) -> str | None:
+    """Distinguish a missing scorecard (legitimately empty) from a bad file."""
+    if not path.exists():
+        return None
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return f"Kronos scorecard unreadable: {exc}"
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        return f"Kronos scorecard unreadable: {exc}"
+    if not isinstance(data, dict) or not isinstance(data.get("records"), list):
+        return "Kronos scorecard has an unknown shape"
+    return None
 
 
 def _number(value: Any) -> float | None:
@@ -139,6 +157,9 @@ class KronosScoreService:
         return kronos_score.summary()
 
     def snapshot(self) -> dict:
+        error = _score_file_error(self.root / "state" / "kronos_score.json")
+        if error:
+            return {"available": False, "source": SOURCE, "reason": error}
         try:
             raw = self._read_summary()
         except Exception as exc:                            # noqa: BLE001
