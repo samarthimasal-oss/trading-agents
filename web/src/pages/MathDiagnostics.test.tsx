@@ -66,15 +66,61 @@ function payload(overrides: Record<string, unknown> = {}) {
       autocorrelation_ci95: 0.0219,
       ljung_box: { statistic: 14.543, df: 10, p_value: 0.1496 },
       variance_ratio: [
-        { q: 2, ratio: 0.9776, z: -2.004, p_value: 0.045 },
-        { q: 4, ratio: 0.9495, z: -2.412, p_value: 0.0159 },
+        {
+          q: 2,
+          ratio: 0.9776,
+          z: -2.004,
+          p_value: 0.045,
+          z_homoskedastic: -2.004,
+          p_value_homoskedastic: 0.045,
+          z_robust: -1.317,
+          p_value_robust: 0.188,
+          se_robust: 0.017,
+        },
+        { q: 4, ratio: 0.9495, z: -2.412, p_value: 0.0159, z_robust: -1.654, p_value_robust: 0.0982 },
         { q: 8, ratio: 0.9345, z: -1.979, p_value: 0.0478 },
         { q: 16, ratio: 0.933, z: -1.36, p_value: 0.1737 },
       ],
       hurst: { value: 0.4945, r_squared: 0.9996, method: "aggregated_variance" },
+      hurst_dfa: {
+        value: 0.4834,
+        r_squared: 0.9986,
+        method: "dfa_order1",
+        scales: [8, 16, 32, 64, 128, 256],
+      },
       ou: { phi: 0.999449, half_life_bars: 1258.1, r_squared: 0.9987, speed: 0.000551 },
       efficiency_ratio: 0.23,
       permutation_entropy: 0.9998,
+      bootstrap: {
+        method: "circular_block",
+        resamples: 200,
+        block_length: 40,
+        seed: 20261220,
+        ci95: {
+          autocorrelation_lag1: [-0.054, 0.01],
+          variance_ratio_q2: [0.946, 1.01],
+          variance_ratio_q4: [0.8935, 1.0153],
+        },
+      },
+      split_half: {
+        first: {
+          returns: 3989,
+          hurst: 0.4949,
+          variance_ratio_q2: 0.9842,
+          autocorrelation_lag1: -0.0158,
+        },
+        second: {
+          returns: 3990,
+          hurst: 0.4625,
+          variance_ratio_q2: 0.9687,
+          autocorrelation_lag1: -0.0315,
+        },
+        same_side_of_null: {
+          hurst: true,
+          variance_ratio_q2: true,
+          autocorrelation_lag1: true,
+        },
+      },
     },
     ...overrides,
   };
@@ -91,12 +137,23 @@ describe("MathDiagnosticsPage", () => {
     expect(screen.getByRole("heading", { name: "Mathematical diagnostics" })).toBeInTheDocument();
     expect(screen.getAllByText("NEAR RANDOM WALK").length).toBeGreaterThan(0);
     expect(screen.getByText("state/bt_XAUUSD.csv")).toBeInTheDocument();
-    expect(screen.getByText("Hurst exponent")).toBeInTheDocument();
-    expect(screen.getByText("0.495")).toBeInTheDocument();
+    expect(screen.getByText("Hurst (aggregated variance)")).toBeInTheDocument();
+    expect(screen.getAllByText("0.495").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("-0.022")).toBeInTheDocument();
     expect(screen.getByText("Variance-ratio ladder")).toBeInTheDocument();
     expect(screen.getByText("Ornstein-Uhlenbeck calibration")).toBeInTheDocument();
     expect(screen.getAllByText("1,258.1").length).toBeGreaterThan(0);
+    expect(screen.getByText("Hurst DFA cross-check")).toBeInTheDocument();
+    expect(screen.getByText("0.483")).toBeInTheDocument();
+    expect(screen.getByText("p (robust)")).toBeInTheDocument();
+    expect(screen.getByText("0.1880")).toBeInTheDocument();
+    expect(screen.getByText("Robustness checks")).toBeInTheDocument();
+    expect(screen.getByText("Circular block bootstrap")).toBeInTheDocument();
+    expect(screen.getByText("Split-half stability")).toBeInTheDocument();
+    expect(screen.getAllByText("Includes null")).toHaveLength(3);
+    expect(screen.getByText("Hurst vs 0.5: same side")).toBeInTheDocument();
+    expect(screen.getByText("VR(2) vs 1: same side")).toBeInTheDocument();
+    expect(screen.getByText("AC(1) vs 0: same side")).toBeInTheDocument();
     expect(screen.getByText("How to read this")).toBeInTheDocument();
     expect(screen.getByText(/not evidence of a tradable edge/i)).toBeInTheDocument();
     expect(screen.getByText(/live\/funded trading remains disabled/i)).toBeInTheDocument();
@@ -151,5 +208,6 @@ describe("MathDiagnosticsPage", () => {
     expect(screen.getByText("state/bt_XAUUSD.csv does not exist")).toBeInTheDocument();
     expect(screen.queryByText("Sample structure")).not.toBeInTheDocument();
     expect(screen.queryByText("Variance-ratio ladder")).not.toBeInTheDocument();
+    expect(screen.queryByText("Robustness checks")).not.toBeInTheDocument();
   });
 });

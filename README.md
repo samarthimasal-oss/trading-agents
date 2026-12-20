@@ -190,13 +190,15 @@ Centre, Signal Funnel, Trade Journal, Math Diagnostics and System & Logs:
   ensembles, reliability bins) and recent graded calls. It never changes vote
   weights, config or trading permissions.
 - Math Diagnostics: read-only descriptive statistics over an allow-list of 12
-  spent research caches (Hurst exponent, variance-ratio ladder,
-  autocorrelation and Ljung-Box, AR(1)/Ornstein-Uhlenbeck half-life,
-  efficiency ratio, permutation entropy, realized/Parkinson volatility, skew
-  and excess kurtosis). The pending `trial1` cache is not allow-listed and
-  cannot be selected; values are descriptive only, carry no edge claim, and
-  never change config or trading permissions. Also available as
-  `python scripts/math_diagnostics.py`.
+  spent research caches (Hurst via aggregated variance and an order-1 DFA
+  cross-check, variance-ratio ladder with homoskedastic and Lo-MacKinlay
+  heteroskedasticity-robust z/p, autocorrelation and Ljung-Box,
+  AR(1)/Ornstein-Uhlenbeck half-life, efficiency ratio, permutation entropy,
+  circular block-bootstrap 95% intervals, split-half stability,
+  realized/Parkinson volatility, skew and excess kurtosis). The pending
+  `trial1` cache is not allow-listed and cannot be selected; values are
+  descriptive only, carry no edge claim, and never change config or trading
+  permissions. Also available as `python scripts/math_diagnostics.py`.
 - System & Logs: read-only health checks (database, MT5, bridge, runner, token,
   config), runtime paths and a selectable log tail over the runner, bridge,
   dashboard and watchdog logs with line-count selection, size/modified

@@ -138,9 +138,13 @@ hardening now rejects wrong-shaped top-level config sections with
 alive with safe loopback bridge defaults. A subsequent read-only mathematical
 diagnostics layer is documented in
 [`math-diagnostics-spent-caches-2026-12-20.md`](math-diagnostics-spent-caches-2026-12-20.md);
-it changes no strategy/config and never reads `trial1`. Latest verified suite
-after that addition: **704 Python tests passed**; web **127 tests passed across
-31 files**, typecheck and build pass.
+it changes no strategy/config and never reads `trial1`. A robustness follow-up
+added Lo-MacKinlay heteroskedasticity-robust variance-ratio z/p, circular
+block-bootstrap intervals, order-1 DFA and split-half stability; the robust
+check weakens rather than strengthens the nominal tilt (no robust VR(2) p below
+0.0567 across the 12 caches). Latest verified suite after that addition: **709
+Python tests passed**; web **127 tests passed across 31 files**, typecheck and
+build pass.
 
 ## 6. Next honest steps
 

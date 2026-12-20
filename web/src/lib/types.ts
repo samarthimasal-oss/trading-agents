@@ -856,6 +856,43 @@ export interface MathVarianceRatio {
   z?: number | null;
   p_value?: number | null;
   se?: number | null;
+  z_homoskedastic?: number | null;
+  p_value_homoskedastic?: number | null;
+  z_robust?: number | null;
+  p_value_robust?: number | null;
+  se_robust?: number | null;
+}
+
+export interface MathBootstrapInterval {
+  method?: string;
+  resamples?: number;
+  block_length?: number;
+  seed?: number;
+  ci95?: {
+    autocorrelation_lag1?: [number | null, number | null] | null;
+    variance_ratio_q2?: [number | null, number | null] | null;
+    variance_ratio_q4?: [number | null, number | null] | null;
+  } | null;
+}
+
+export interface MathSplitHalf {
+  first?: {
+    returns?: number;
+    hurst?: number | null;
+    variance_ratio_q2?: number | null;
+    autocorrelation_lag1?: number | null;
+  } | null;
+  second?: {
+    returns?: number;
+    hurst?: number | null;
+    variance_ratio_q2?: number | null;
+    autocorrelation_lag1?: number | null;
+  } | null;
+  same_side_of_null?: {
+    hurst?: boolean | null;
+    variance_ratio_q2?: boolean | null;
+    autocorrelation_lag1?: boolean | null;
+  } | null;
 }
 
 export interface MathMetrics {
@@ -878,6 +915,12 @@ export interface MathMetrics {
     method?: string;
     block_sizes?: number[];
   } | null;
+  hurst_dfa?: {
+    value?: number | null;
+    r_squared?: number | null;
+    method?: string;
+    scales?: number[];
+  } | null;
   ou?: {
     phi?: number | null;
     half_life_bars?: number | null;
@@ -886,6 +929,8 @@ export interface MathMetrics {
   } | null;
   efficiency_ratio?: number | null;
   permutation_entropy?: number | null;
+  bootstrap?: MathBootstrapInterval | null;
+  split_half?: MathSplitHalf | null;
 }
 
 export interface MathDiagnosticsPayload {

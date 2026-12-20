@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import math
+import random
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,8 @@ from api.errors import APIError
 
 MIN_BARS = 128
 DEFAULT_DATASET = "xauusd_m15_dev"
+BOOTSTRAP_RESAMPLES = 200
+BOOTSTRAP_SEED = 20261220
 
 NO_EDGE_NOTE = (
     "Descriptive statistics on an allow-listed spent research cache. "
@@ -187,7 +190,8 @@ def _autocorr(returns: list[float], lag: int) -> float | None:
     return numerator / denominator
 
 
-def _variance_ratio(returns: list[float], q: int) -> dict | None:
+def _variance_ratio(returns: list[float], q: int,
+                    include_robust: bool = True) -> dict | None:
     n = len(returns)
     if q < 2 or n < 2 * q + 2:
         return None
@@ -205,13 +209,37 @@ def _variance_ratio(returns: list[float], q: int) -> dict | None:
     ratio = var_q / (q * var1)
     se = math.sqrt(2.0 * (2 * q - 1) * (q - 1) / (3.0 * q * n))
     z = (ratio - 1.0) / se if se > 0 else None
-    return {
+    item: dict[str, Any] = {
         "q": q,
         "ratio": ratio,
         "z": z,
+        "z_homoskedastic": z,
         "p_value": _normal_two_sided_p(z),
+        "p_value_homoskedastic": _normal_two_sided_p(z),
         "se": se,
     }
+    if include_robust:
+        # Lo-MacKinlay heteroskedasticity-consistent asymptotic variance.
+        centered = [value - mean for value in returns]
+        squares = [value * value for value in centered]
+        denominator = sum(squares)
+        se_robust = None
+        z_robust = None
+        if denominator > 0:
+            denominator_sq = denominator * denominator
+            theta = 0.0
+            for lag in range(1, q):
+                covariance = sum(squares[t] * squares[t - lag]
+                                 for t in range(lag, n))
+                delta = covariance / denominator_sq
+                theta += (2.0 * (q - lag) / q) ** 2 * delta
+            if theta > 0:
+                se_robust = math.sqrt(theta)
+                z_robust = (ratio - 1.0) / se_robust if se_robust > 0 else None
+        item["z_robust"] = z_robust
+        item["p_value_robust"] = _normal_two_sided_p(z_robust)
+        item["se_robust"] = se_robust
+    return item
 
 
 def _hurst_aggregated(returns: list[float]) -> dict | None:
@@ -239,6 +267,154 @@ def _hurst_aggregated(returns: list[float]) -> dict | None:
         "r_squared": fit["r_squared"],
         "method": "aggregated_variance",
         "block_sizes": block_sizes,
+    }
+
+
+def _hurst_dfa(returns: list[float]) -> dict | None:
+    """Detrended fluctuation analysis (order 1) on the return profile."""
+    n = len(returns)
+    scales = [scale for scale in (8, 16, 32, 64, 128, 256)
+              if n // scale >= 8]
+    if len(scales) < 3:
+        return None
+    mean = _mean(returns)
+    profile = [0.0]
+    for value in returns:
+        profile.append(profile[-1] + (value - mean))
+    xs: list[float] = []
+    ys: list[float] = []
+    used_scales: list[int] = []
+    for scale in scales:
+        segments = n // scale
+        x_mean = (scale - 1) / 2.0
+        sxx = scale * (scale * scale - 1) / 12.0
+        if segments < 4 or sxx <= 0:
+            continue
+        fluct_sq: list[float] = []
+        for index in range(segments):
+            segment = profile[index * scale:(index + 1) * scale]
+            seg_mean = sum(segment) / scale
+            sxy = sum((offset - x_mean) * (segment[offset] - seg_mean)
+                      for offset in range(scale))
+            slope = sxy / sxx
+            syy = sum((value - seg_mean) ** 2 for value in segment)
+            sse = syy - slope * sxy
+            fluct_sq.append(max(0.0, sse) / scale)
+        if not fluct_sq:
+            continue
+        mean_f2 = sum(fluct_sq) / len(fluct_sq)
+        if mean_f2 <= 0:
+            continue
+        xs.append(math.log(scale))
+        ys.append(0.5 * math.log(mean_f2))
+        used_scales.append(scale)
+    if len(xs) < 3:
+        return None
+    fit = _ols(xs, ys)
+    if fit is None:
+        return None
+    return {
+        "value": fit["slope"],
+        "r_squared": fit["r_squared"],
+        "method": "dfa_order1",
+        "scales": used_scales,
+    }
+
+
+def _percentile(values: list[float], probability: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    position = (len(ordered) - 1) * probability
+    lower = int(math.floor(position))
+    upper = int(math.ceil(position))
+    if lower == upper:
+        return ordered[lower]
+    fraction = position - lower
+    return ordered[lower] + (ordered[upper] - ordered[lower]) * fraction
+
+
+def _block_bootstrap(returns: list[float],
+                     resamples: int = BOOTSTRAP_RESAMPLES,
+                     seed: int = BOOTSTRAP_SEED) -> dict | None:
+    """Circular block-bootstrap percentile intervals for AC(1), VR(2), VR(4)."""
+    n = len(returns)
+    if n < 64 or resamples < 10:
+        return None
+    block_length = max(4, min(n // 4, int(round(2.0 * n ** (1.0 / 3.0)))))
+    rng = random.Random(seed)
+    ac_samples: list[float] = []
+    vr2_samples: list[float] = []
+    vr4_samples: list[float] = []
+    for _ in range(resamples):
+        sample: list[float] = []
+        while len(sample) < n:
+            start = rng.randrange(n)
+            end = start + block_length
+            if end <= n:
+                sample.extend(returns[start:end])
+            else:
+                sample.extend(returns[start:])
+                sample.extend(returns[:end - n])
+        if len(sample) > n:
+            del sample[n:]
+        ac = _autocorr(sample, 1)
+        if ac is not None:
+            ac_samples.append(ac)
+        vr2 = _variance_ratio(sample, 2, include_robust=False)
+        if vr2 is not None:
+            vr2_samples.append(vr2["ratio"])
+        vr4 = _variance_ratio(sample, 4, include_robust=False)
+        if vr4 is not None:
+            vr4_samples.append(vr4["ratio"])
+
+    def interval(samples: list[float]) -> list[float | None] | None:
+        if not samples:
+            return None
+        return [_percentile(samples, 0.025), _percentile(samples, 0.975)]
+
+    return {
+        "method": "circular_block",
+        "resamples": resamples,
+        "block_length": block_length,
+        "seed": seed,
+        "ci95": {
+            "autocorrelation_lag1": interval(ac_samples),
+            "variance_ratio_q2": interval(vr2_samples),
+            "variance_ratio_q4": interval(vr4_samples),
+        },
+    }
+
+
+def _split_half(returns: list[float]) -> dict | None:
+    """Compare memory and variance ratio in the first and second half."""
+    n = len(returns)
+    if n < 160:
+        return None
+    mid = n // 2
+    halves: list[dict] = []
+    for part in (returns[:mid], returns[mid:]):
+        vr2 = _variance_ratio(part, 2, include_robust=False)
+        halves.append({
+            "returns": len(part),
+            "hurst": (_hurst_aggregated(part) or {}).get("value"),
+            "variance_ratio_q2": vr2["ratio"] if vr2 else None,
+            "autocorrelation_lag1": _autocorr(part, 1),
+        })
+    first, second = halves
+    consistent: dict[str, bool | None] = {}
+    for key, reference in (("hurst", 0.5), ("variance_ratio_q2", 1.0),
+                           ("autocorrelation_lag1", 0.0)):
+        left = first[key]
+        right = second[key]
+        if left is None or right is None:
+            consistent[key] = None
+        else:
+            consistent[key] = ((left - reference) > 0) == ((right - reference) > 0)
+    return {
+        "first": first,
+        "second": second,
+        "same_side_of_null": consistent,
     }
 
 
@@ -352,7 +528,9 @@ def _structure(metrics: dict) -> dict:
     }
 
 
-def analyze_bars(rows: list[dict] | tuple[dict, ...]) -> dict:
+def analyze_bars(rows: list[dict] | tuple[dict, ...],
+                 bootstrap_resamples: int = BOOTSTRAP_RESAMPLES,
+                 bootstrap_seed: int = BOOTSTRAP_SEED) -> dict:
     """Compute descriptive mathematical diagnostics for OHLC bars."""
     bars = _clean_bars(rows)
     if len(bars) < MIN_BARS:
@@ -412,9 +590,12 @@ def analyze_bars(rows: list[dict] | tuple[dict, ...]) -> dict:
     vrs = [item for item in (_variance_ratio(returns, q) for q in (2, 4, 8, 16))
            if item is not None]
     hurst = _hurst_aggregated(returns)
+    dfa = _hurst_dfa(returns)
     ou = _ou_calibration(closes)
     efficiency = _efficiency_ratio(returns)
     entropy = _permutation_entropy(returns)
+    bootstrap = _block_bootstrap(returns, bootstrap_resamples, bootstrap_seed)
+    split_half = _split_half(returns)
 
     metrics = {
         "drift_per_bar_pct": mean * 100.0,
@@ -431,9 +612,12 @@ def analyze_bars(rows: list[dict] | tuple[dict, ...]) -> dict:
         },
         "variance_ratio": vrs,
         "hurst": hurst,
+        "hurst_dfa": dfa,
         "ou": ou,
         "efficiency_ratio": efficiency,
         "permutation_entropy": entropy,
+        "bootstrap": bootstrap,
+        "split_half": split_half,
     }
     payload = {
         "available": True,
@@ -496,6 +680,7 @@ class MathDiagnosticsService:
                  clock: Callable[[], float] = time.time):
         self.root = Path(root)
         self._clock = clock
+        self._analysis_cache: dict[tuple[str, int, int], dict] = {}
 
     def dataset_list(self) -> list[dict]:
         items = []
@@ -541,20 +726,32 @@ class MathDiagnosticsService:
         }
         path = self.root / "state" / meta["file"]
         try:
-            rows = _read_candles(path)
+            stat = path.stat()
         except FileNotFoundError:
             return {**base, "reason": f"{meta['source']} does not exist"}
         except OSError as exc:
             return {**base, "reason": f"{meta['source']} could not be read: {exc}"}
-        except (ValueError, csv.Error) as exc:
-            return {**base, "reason": f"{meta['source']} is not a valid bar cache: {exc}"}
-        analysis = analyze_bars(rows)
-        if not analysis.get("available"):
-            return {**base, "reason": f"{meta['source']}: {analysis.get('reason', 'unusable bars')}"}
+        cache_key = (key, stat.st_mtime_ns, stat.st_size)
+        analysis = self._analysis_cache.get(cache_key)
+        if analysis is None:
+            try:
+                rows = _read_candles(path)
+            except FileNotFoundError:
+                return {**base, "reason": f"{meta['source']} does not exist"}
+            except OSError as exc:
+                return {**base, "reason": f"{meta['source']} could not be read: {exc}"}
+            except (ValueError, csv.Error) as exc:
+                return {**base, "reason": f"{meta['source']} is not a valid bar cache: {exc}"}
+            analysis = analyze_bars(rows)
+            if not analysis.get("available"):
+                return {**base, "reason": f"{meta['source']}: {analysis.get('reason', 'unusable bars')}"}
+            self._analysis_cache[cache_key] = analysis
         return {**base, **analysis}
 
 
 __all__ = [
+    "BOOTSTRAP_RESAMPLES",
+    "BOOTSTRAP_SEED",
     "DATASETS_BY_KEY",
     "DATASET_KEYS",
     "DEFAULT_DATASET",

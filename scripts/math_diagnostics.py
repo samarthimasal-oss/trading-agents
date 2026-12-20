@@ -48,10 +48,22 @@ def row(payload: dict) -> dict:
         }
     metrics = payload["metrics"]
     hurst = metrics.get("hurst") or {}
+    dfa = metrics.get("hurst_dfa") or {}
     ou = metrics.get("ou") or {}
     lb = metrics.get("ljung_box") or {}
     ac = metrics.get("autocorrelation") or {}
-    vr = {item["q"]: item["ratio"] for item in metrics.get("variance_ratio", [])}
+    vr_items = {item["q"]: item for item in metrics.get("variance_ratio", [])}
+    vr = {q: item["ratio"] for q, item in vr_items.items()}
+    bootstrap = metrics.get("bootstrap") or {}
+    vr2_ci = (bootstrap.get("ci95") or {}).get("variance_ratio_q2")
+    split = metrics.get("split_half") or {}
+    same = split.get("same_side_of_null") or {}
+
+    def flag(value):
+        return "?" if value is None else ("Y" if value else "N")
+
+    split_flags = "/".join(flag(same.get(key)) for key in
+                           ("hurst", "variance_ratio_q2", "autocorrelation_lag1"))
     return {
         "dataset": payload["dataset"],
         "source": payload["source"],
@@ -59,7 +71,11 @@ def row(payload: dict) -> dict:
         "observations": payload["observations"],
         "period": payload["period"],
         "hurst": hurst.get("value"),
+        "hurst_dfa": dfa.get("value"),
         "vr2": vr.get(2),
+        "vr2_p_robust": (vr_items.get(2) or {}).get("p_value_robust"),
+        "vr2_ci95": vr2_ci,
+        "split_same": split_flags if split else None,
         "vr4": vr.get(4),
         "autocorr_lag1": ac.get("lag1"),
         "autocorr_ci95": metrics.get("autocorrelation_ci95"),
@@ -96,9 +112,9 @@ def main(argv: list[str] | None = None) -> int:
                          indent=2, sort_keys=True))
         return 0
 
-    header = (f"{'dataset':<20} {'bars':>5} {'H':>6} {'VR2':>6} "
-              f"{'AC1':>7} {'LB p':>7} {'OU HL':>8} {'ER':>6} "
-              f"{'PE':>6} {'structure':<14}")
+    header = (f"{'dataset':<20} {'bars':>5} {'H':>6} {'DFA':>6} {'VR2':>6} "
+              f"{'VR2 p_rob':>9} {'VR2 95% CI':>17} {'split':>7} "
+              f"{'OU HL':>8} {'ER':>6} {'PE':>6} {'structure':<12}")
     print(header)
     print("-" * len(header))
     for payload in payloads:
@@ -106,14 +122,17 @@ def main(argv: list[str] | None = None) -> int:
         if not item["available"]:
             print(f"{item['dataset'] or '-':<20} unavailable: {item['reason']}")
             continue
+        ci = item["vr2_ci95"]
+        ci_text = "-" if not ci else f"[{_fmt(ci[0], 4)}, {_fmt(ci[1], 4)}]"
         print(f"{item['dataset']:<20} {item['observations']:>5} "
-              f"{_fmt(item['hurst']):>6} {_fmt(item['vr2']):>6} "
-              f"{_fmt(item['autocorr_lag1'], 4):>7} "
-              f"{_fmt(item['ljung_box_p'], 4):>7} "
+              f"{_fmt(item['hurst']):>6} {_fmt(item['hurst_dfa']):>6} "
+              f"{_fmt(item['vr2']):>6} "
+              f"{_fmt(item['vr2_p_robust'], 4):>9} {ci_text:>17} "
+              f"{item['split_same'] or '-':>7} "
               f"{_fmt(item['ou_half_life_bars'], 1):>8} "
               f"{_fmt(item['efficiency_ratio']):>6} "
               f"{_fmt(item['permutation_entropy']):>6} "
-              f"{item['structure']:<14}")
+              f"{item['structure']:<12}")
     return 0
 
 

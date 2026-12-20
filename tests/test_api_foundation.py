@@ -1064,7 +1064,12 @@ def test_math_diagnostics_is_read_only_allow_listed_and_rejects_trial(client,
     assert payload["spent_cache"] is True
     assert payload["trial_data"] is False
     assert payload["metrics"]["hurst"]["value"] is not None
+    assert payload["metrics"]["hurst_dfa"]["method"] == "dfa_order1"
     assert payload["metrics"]["variance_ratio"]
+    assert payload["metrics"]["variance_ratio"][0]["se_robust"] > 0
+    assert payload["metrics"]["variance_ratio"][0]["p_value_robust"] is not None
+    assert payload["metrics"]["bootstrap"]["resamples"] == 200
+    assert payload["metrics"]["split_half"]["first"]["returns"] > 0
     keys = [item["key"] for item in payload["datasets"]]
     assert "xauusd_m15_dev" in keys
     assert not any("trial" in key for key in keys)

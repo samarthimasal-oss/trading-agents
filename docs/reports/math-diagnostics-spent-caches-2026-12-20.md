@@ -18,9 +18,15 @@ tradable edge**.
   - autocorrelation lags 1–5, an i.i.d. 95% band `1.96 / sqrt(n)`, and a
     Ljung-Box portmanteau test (10 lags);
   - variance-ratio ladder `q = 2, 4, 8, 16` with the standard homoskedastic
-    `z` statistic and two-sided normal `p` value;
+    `z` statistic and two-sided normal `p` value, plus the Lo-MacKinlay
+    heteroskedasticity-consistent robust `z` and `p`;
   - Hurst exponent via aggregated-variance scaling of non-overlapping block
-    sums (`q = 2, 4, 8, 16, 32, 64`, requiring at least 10 blocks per scale);
+    sums (`q = 2, 4, 8, 16, 32, 64`, requiring at least 10 blocks per scale),
+    cross-checked with order-1 detrended fluctuation analysis (DFA);
+  - circular block-bootstrap 95% intervals (200 resamples, deterministic
+    seed, block length scaled to `2 * n^(1/3)`) for AC(1), VR(2) and VR(4);
+  - split-half repeats of Hurst, VR(2) and AC(1) with a same-side-of-null
+    consistency flag;
   - AR(1) calibration on demeaned log closes interpreted as an
     Ornstein-Uhlenbeck process (`phi`, `speed = 1 - phi`, half-life
     `-ln(2) / ln(phi)` when `0 < phi < 1`);
@@ -33,17 +39,21 @@ tradable edge**.
   USDJPY × dev M15 / later M15 / one-year H1) are allowed. Any other key,
   including `xauusd_trial1`, is rejected with `422 validation_error`.
 - `/math` console page (`Math Diagnostics`): dataset selector, structure
-  summary, variance-ratio ladder, distribution/memory cards, OU calibration and
-  a methodology panel with explicit "no edge claim / spent cache" notes and
+  summary, variance-ratio ladder (homoskedastic and robust), distribution/memory
+  cards, OU calibration, block-bootstrap/split-half robustness panel and a
+  methodology panel with explicit "no edge claim / spent cache" notes and
   unavailable/error states.
 - `scripts/math_diagnostics.py`: reproducible CLI (`--dataset`, `--all`,
   `--json`).
 - Tests: `tests/test_math_service.py` covers chi-square survival, i.i.d.
   near-random-walk behaviour, negative- and positive-autocorrelation regimes,
-  OU parameter recovery, malformed/short bars, allow-listed reads and
-  rejection of trial-like keys; `tests/test_api_foundation.py` covers auth,
-  the live endpoint, allow-list metadata and 422 on unsupported datasets; web
-  tests cover rendering, dataset switching and unreadable-cache states.
+  OU parameter recovery, robust-variance behaviour under volatility clustering,
+  DFA ordering, deterministic block-bootstrap intervals, split-half
+  consistency, minimum-length handling, malformed/short bars, allow-listed
+  reads and rejection of trial-like keys; `tests/test_api_foundation.py` covers
+  auth, the live endpoint, robust/DFA/bootstrap payload fields, allow-list
+  metadata and 422 on unsupported datasets; web tests cover rendering, dataset
+  switching and unreadable-cache states.
 
 No file under `agents/`, `core/`, `execution/`, `market/`, `research/`,
 `strategies/`, `main.py` or `runner.py` was touched; `config.json` and
@@ -74,6 +84,36 @@ Across all 12 allow-listed spent caches: Hurst ranged 0.477–0.527, VR(2)
 permutation entropy 0.9991–1.0000; every window fell in the coarse
 `random_walk` band (H between 0.45 and 0.55).
 
+### Robustness follow-up
+
+The first pass used homoskedastic variance-ratio standard errors, which can
+overstate significance. The same day the service gained a Lo-MacKinlay
+heteroskedasticity-consistent `z`, a circular block bootstrap (200 resamples,
+deterministic seed `20261220`; block length 40 for the 7,980-return XAUUSD dev
+cache), order-1 DFA and split-half stability.
+
+| Dataset | DFA H | VR(2) z (p, homosk.) | VR(2) z (p, robust) | VR(2) 95% CI | AC(1) 95% CI | Split same side (H / VR2 / AC1) |
+|---|---:|---:|---:|---:|---:|---:|
+| `xauusd_m15_dev` | 0.4834 | -2.00 (0.0450) | -1.32 (0.1880) | [0.9460, 1.0100] | [-0.0540, 0.0100] | Y / Y / Y |
+| `xauusd_m15_later` | 0.5453 | -2.31 (0.0208) | -1.53 (0.1256) | [0.9375, 0.9980] | [-0.0627, -0.0022] | N / Y / Y |
+| `xauusd_h1_year` | 0.5136 | -1.26 (0.2065) | -0.65 (0.5134) | [0.9370, 1.0320] | [-0.0623, 0.0319] | Y / Y / Y |
+
+Across the 12 caches:
+
+- robust VR(2) `p` values ranged 0.0567–0.8258, so **none is significant at
+  5%** after allowing for heteroskedasticity;
+- DFA H ranged 0.4714–0.5453, consistent with the aggregated-variance Hurst
+  estimates being close to 0.5;
+- 6 of 36 unadjusted bootstrap intervals excluded their null (2 AC(1), 2
+  VR(2), 2 VR(4)); with three correlated metrics per dataset and no
+  multiple-testing correction, that is not a discovery;
+- split-half sign consistency was 7/12 for Hurst, 8/12 for VR(2) and 8/12 for
+  AC(1), with XAUUSD M15 later flipping Hurst sign between halves.
+
+The robust check therefore **weakens, rather than strengthens**, the tiny
+mean-reverting tilt: the nominal homoskedastic p-values were mostly an artefact
+of assuming constant variance and ignoring multiplicity.
+
 ## 3. How to read these numbers honestly
 
 - **Shape is close to a random walk, with a very small mean-reverting tilt.**
@@ -82,7 +122,9 @@ permutation entropy 0.9991–1.0000; every window fell in the coarse
   Ljung-Box test rejects strict i.i.d. returns on the later M15 and H1 windows
   (p = 0.0006 and 0.0059), but the rejected dependence is only a few percent —
   consistent with microstructure noise, bid-ask bounce or small residual
-  structure, not a large forecastable move.
+  structure, not a large forecastable move. The robust variance-ratio z and
+  block-bootstrap intervals do not confirm the tilt: no robust VR(2) test
+  reaches 5%, and the split-half signs are not stable across all caches.
 - **The OU half-life is not a cycle forecast.** `phi` is 0.9993–0.9996, so the
   implied half-life is 1,051–1,811 bars: longer than the reliable memory of
   these windows. The AR(1) fit mostly reflects slow drift/level changes, not a
@@ -92,8 +134,8 @@ permutation entropy 0.9991–1.0000; every window fell in the coarse
   23.4 XAUUSD points on dev, later and H1. Against the study's 20-point spread
   floor plus $7/lot commission and slippage (and with no entry/exit timing or
   multiple-testing correction), that is not a tradable edge. The variance-ratio
-  z-scores also assume homoskedasticity and overlapping windows, so the nominal
-  p values are optimistic.
+  z-scores assume homoskedasticity and overlapping windows, so the nominal
+  p values are optimistic; the robust z removes even that nominal significance.
 - **Windows are reused.** Dev, later and the one-year H1 caches have already
   been used in earlier studies and overlap each other. Any pattern here is
   in-sample description; no parameter was tuned and no candidate was
@@ -115,7 +157,7 @@ trading stay disabled.
 
 ## 5. Verification
 
-- Python: `junit` 704 tests, 0 failures, 0 errors, 0 skipped.
+- Python: `junit` 709 tests, 0 failures, 0 errors, 0 skipped.
 - Web: 127 tests passed across 31 test files; `npm run typecheck` and
   `npm run build` pass.
 - Frozen source digest unchanged:

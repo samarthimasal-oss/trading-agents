@@ -291,7 +291,7 @@ payloads render as unavailable with the reason instead of raising, and a
 section (for example `trading` as a list) is rejected with `503 config_invalid`
 naming the sections; `/health` reports `config.ok=false` and degrades, while
 startup tolerates malformed sections and uses safe loopback bridge defaults.
-The full suite is **704 passed** (web 127 across 31 test files, typecheck and
+The full suite is **709 passed** (web 127 across 31 test files, typecheck and
 build pass).
 
 ## Where the V2 pieces live

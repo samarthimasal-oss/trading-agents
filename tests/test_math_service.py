@@ -11,7 +11,10 @@ from api.services.math_service import (
     DATASET_KEYS,
     DEFAULT_DATASET,
     MathDiagnosticsService,
+    _block_bootstrap,
     _chi2_sf,
+    _hurst_dfa,
+    _variance_ratio,
     analyze_bars,
 )
 
@@ -41,6 +44,19 @@ def ar_returns(count: int, phi: float, seed: int, sigma: float = 0.002):
     for value in returns:
         closes.append(closes[-1] * math.exp(value))
     return closes
+
+
+def raw_ar_returns(count: int, phi: float, seed: int,
+                   clustered: bool = False) -> list[float]:
+    rng = random.Random(seed)
+    values = []
+    previous = 0.0
+    for index in range(count):
+        scale = (3.0 if (index // 40) % 2 == 0 else 0.5) if clustered else 1.0
+        value = phi * previous + rng.gauss(0.0, 0.002) * scale
+        values.append(value)
+        previous = value
+    return values
 
 
 def write_cache(path, closes):
@@ -112,6 +128,80 @@ def test_ou_calibration_recovers_the_ar1_phi_and_half_life():
     expected_half_life = -math.log(2.0) / math.log(ou["phi"])
     assert ou["half_life_bars"] == pytest.approx(expected_half_life, rel=0.05)
     assert ou["half_life_bars"] < 8.0
+
+
+def test_robust_variance_ratio_widens_under_volatility_clustering():
+    iid = _variance_ratio(raw_ar_returns(2000, 0.0, seed=5), 2)
+    clustered = _variance_ratio(raw_ar_returns(2000, 0.0, seed=5, clustered=True), 2)
+
+    assert iid["se_robust"] == pytest.approx(iid["se"], rel=0.15)
+    assert clustered["se_robust"] > clustered["se"] * 1.2
+    assert clustered["se_robust"] > clustered["se"]
+    for item in (iid, clustered):
+        assert math.isfinite(item["z_robust"])
+        assert 0.0 <= item["p_value_robust"] <= 1.0
+        assert item["z_homoskedastic"] == item["z"]
+        assert item["p_value_homoskedastic"] == item["p_value"]
+
+
+def test_dfa_cross_check_orders_anti_persistent_random_and_persistent():
+    iid = _hurst_dfa(raw_ar_returns(1500, 0.0, seed=42))
+    negative = _hurst_dfa(raw_ar_returns(1500, -0.5, seed=7))
+    positive = _hurst_dfa(raw_ar_returns(1500, 0.5, seed=11))
+
+    assert iid["method"] == "dfa_order1"
+    assert 0.40 <= iid["value"] <= 0.60
+    assert negative["value"] < iid["value"] < positive["value"]
+    assert negative["value"] < 0.50
+    assert positive["value"] > 0.50
+    assert iid["r_squared"] > 0.90
+
+
+def test_block_bootstrap_intervals_are_reproducible_and_negative_for_ar1():
+    raw = raw_ar_returns(1200, -0.5, seed=7)
+    first = _block_bootstrap(raw, resamples=40, seed=20261220)
+    second = _block_bootstrap(raw, resamples=40, seed=20261220)
+
+    assert first == second
+    assert first["method"] == "circular_block"
+    assert first["block_length"] >= 4
+    ci = first["ci95"]
+    assert ci["autocorrelation_lag1"][1] < 0.0
+    assert ci["variance_ratio_q2"][1] < 1.0
+    for key in ("autocorrelation_lag1", "variance_ratio_q2", "variance_ratio_q4"):
+        low, high = ci[key]
+        assert low <= high
+
+
+def test_analysis_reports_dfa_bootstrap_and_split_half_consistency():
+    payload = analyze_bars(bars_from_closes(ar_returns(1200, -0.5, seed=7)),
+                           bootstrap_resamples=40)
+    metrics = payload["metrics"]
+
+    assert payload["available"] is True
+    assert metrics["hurst_dfa"]["value"] < 0.50
+    assert metrics["bootstrap"]["resamples"] == 40
+    assert metrics["bootstrap"]["ci95"]["variance_ratio_q2"][1] < 1.0
+    split = metrics["split_half"]
+    assert split["first"]["returns"] == 600
+    assert split["second"]["returns"] == 600
+    assert split["first"]["variance_ratio_q2"] < 1.0
+    assert split["second"]["variance_ratio_q2"] < 1.0
+    assert split["same_side_of_null"] == {
+        "hurst": True,
+        "variance_ratio_q2": True,
+        "autocorrelation_lag1": True,
+    }
+
+
+def test_minimum_length_series_skips_long_horizon_robustness_extras():
+    payload = analyze_bars(bars_from_closes(ar_returns(128, 0.0, seed=1)),
+                           bootstrap_resamples=20)
+
+    assert payload["available"] is True
+    assert payload["metrics"]["hurst_dfa"] is None
+    assert payload["metrics"]["split_half"] is None
+    assert payload["metrics"]["bootstrap"] is not None
 
 
 def test_short_or_malformed_bars_fail_closed():

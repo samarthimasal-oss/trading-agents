@@ -166,10 +166,15 @@ function StructurePanel({ payload }: { payload: MathDiagnosticsPayload }) {
         <p className="text-sm leading-relaxed text-mist-200">
           {payload.structure?.detail ?? "No structure summary is available."}
         </p>
-        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
           <KeyValue
-            label="Hurst exponent"
+            label="Hurst (aggregated variance)"
             value={numberOrDash(metrics.hurst?.value, 3)}
+            tone="text-gold-300"
+          />
+          <KeyValue
+            label="Hurst DFA cross-check"
+            value={numberOrDash(metrics.hurst_dfa?.value, 3)}
             tone="text-gold-300"
           />
           <KeyValue label="Variance ratio VR(2)" value={numberOrDash(vr2?.ratio, 3)} />
@@ -223,18 +228,21 @@ function VarianceRatioPanel({ metrics }: { metrics: MathMetrics | undefined }) {
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[440px] text-left text-xs">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead>
               <tr className="border-b border-ink-700/70 text-[10px] uppercase tracking-[0.14em] text-mist-600">
                 <th className="px-4 py-2 font-medium">Horizon q</th>
                 <th className="px-4 py-2 font-medium">VR(q)</th>
                 <th className="px-4 py-2 font-medium">z (homoskedastic)</th>
-                <th className="px-4 py-2 font-medium">two-sided p</th>
+                <th className="px-4 py-2 font-medium">p (homosk.)</th>
+                <th className="px-4 py-2 font-medium">z (robust)</th>
+                <th className="px-4 py-2 font-medium">p (robust)</th>
                 <th className="px-4 py-2 font-medium">reading</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((item) => {
+                const robustP = item.p_value_robust ?? item.p_value;
                 const reading =
                   item.ratio < 0.97
                     ? "mean-reverting tilt"
@@ -248,10 +256,16 @@ function VarianceRatioPanel({ metrics }: { metrics: MathMetrics | undefined }) {
                       {numberOrDash(item.ratio, 3)}
                     </td>
                     <td className="px-4 py-2.5 font-mono tabular-nums text-mist-300">
-                      {signedOrDash(item.z, 2)}
+                      {signedOrDash(item.z_homoskedastic ?? item.z, 2)}
                     </td>
                     <td className="px-4 py-2.5 font-mono tabular-nums text-mist-300">
-                      {pText(item.p_value)}
+                      {pText(item.p_value_homoskedastic ?? item.p_value)}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono tabular-nums text-mist-300">
+                      {signedOrDash(item.z_robust, 2)}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono tabular-nums text-mist-300">
+                      {pText(robustP)}
                     </td>
                     <td className="px-4 py-2.5 text-mist-400">{reading}</td>
                   </tr>
@@ -261,9 +275,9 @@ function VarianceRatioPanel({ metrics }: { metrics: MathMetrics | undefined }) {
           </table>
           <p className="border-t border-ink-700/70 px-4 py-2.5 text-[10px] leading-relaxed text-mist-600">
             VR below 1 means q-bar moves vary less than q times one-bar variance (mean-reverting
-            tilt); above 1 means they persist (trending tilt). The z-score uses the standard
-            homoskedastic asymptotic standard error and overlapping returns; heteroskedasticity and
-            multiple horizons are not corrected here.
+            tilt); above 1 means they persist (trending tilt). The homoskedastic z assumes constant
+            variance; the Lo-MacKinlay robust z allows heteroskedasticity. Neither adjusts for
+            multiple horizons or datasets, and overlapping returns remain.
           </p>
         </div>
       )}
@@ -353,6 +367,199 @@ function OuPanel({ metrics }: { metrics: MathMetrics | undefined }) {
   );
 }
 
+function ciText(interval: [number | null, number | null] | null | undefined): string {
+  if (!interval || interval.length !== 2) return EM_DASH;
+  const [low, high] = interval;
+  if (typeof low !== "number" || typeof high !== "number") return EM_DASH;
+  return `[${num(low, 4)}, ${num(high, 4)}]`;
+}
+
+function excludesText(
+  interval: [number | null, number | null] | null | undefined,
+  nullValue: number,
+): string {
+  if (!interval || interval.length !== 2) return EM_DASH;
+  const [low, high] = interval;
+  if (typeof low !== "number" || typeof high !== "number") return EM_DASH;
+  if (low > nullValue || high < nullValue) return "Excludes null";
+  return "Includes null";
+}
+
+function sameSideText(value: boolean | null | undefined): string {
+  if (value === true) return "same side";
+  if (value === false) return "flipped";
+  return EM_DASH;
+}
+
+function RobustnessPanel({ metrics }: { metrics: MathMetrics | undefined }) {
+  const boot = metrics?.bootstrap;
+  const ci = boot?.ci95;
+  const split = metrics?.split_half;
+  const first = split?.first;
+  const second = split?.second;
+  const same = split?.same_side_of_null;
+
+  const rows: Array<{
+    label: string;
+    point: number | null | undefined;
+    interval: [number | null, number | null] | null | undefined;
+    nullValue: number;
+    nullLabel: string;
+  }> = [
+    {
+      label: "Autocorrelation lag 1",
+      point: metrics?.autocorrelation?.lag1,
+      interval: ci?.autocorrelation_lag1,
+      nullValue: 0,
+      nullLabel: "0",
+    },
+    {
+      label: "Variance ratio VR(2)",
+      point: vrFor(metrics, 2)?.ratio,
+      interval: ci?.variance_ratio_q2,
+      nullValue: 1,
+      nullLabel: "1",
+    },
+    {
+      label: "Variance ratio VR(4)",
+      point: vrFor(metrics, 4)?.ratio,
+      interval: ci?.variance_ratio_q4,
+      nullValue: 1,
+      nullLabel: "1",
+    },
+  ];
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Robustness checks"
+        eyebrow="Block-bootstrap intervals and split-half stability - descriptive, unadjusted"
+      />
+      <div className="grid gap-0 xl:grid-cols-2 xl:divide-x xl:divide-ink-700/70">
+        <div className="min-w-0">
+          <h3 className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist-500">
+            Circular block bootstrap
+          </h3>
+          {!boot ? (
+            <p className="px-4 py-4 text-xs text-mist-500">
+              Not enough clean returns for bootstrap intervals.
+            </p>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-ink-700/70 text-[10px] uppercase tracking-[0.14em] text-mist-600">
+                      <th className="px-4 py-2 font-medium">Metric</th>
+                      <th className="px-4 py-2 font-medium">Point</th>
+                      <th className="px-4 py-2 font-medium">95% CI</th>
+                      <th className="px-4 py-2 font-medium">Null</th>
+                      <th className="px-4 py-2 font-medium">Reading</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((item) => (
+                      <tr key={item.label} className="border-b border-ink-800/60 last:border-b-0">
+                        <td className="px-4 py-2.5 text-mist-300">{item.label}</td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-mist-100">
+                          {signedOrDash(item.point, 4)}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-mist-300">
+                          {ciText(item.interval)}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-mist-500">{item.nullLabel}</td>
+                        <td className="px-4 py-2.5 text-mist-400">
+                          <span className="flex items-center gap-1.5">
+                            {item.interval ? (
+                              <Badge
+                                tone={excludesText(item.interval, item.nullValue) === "Excludes null" ? "warn" : "idle"}
+                              >
+                                {excludesText(item.interval, item.nullValue)}
+                              </Badge>
+                            ) : (
+                              EM_DASH
+                            )}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="border-t border-ink-700/70 px-4 py-2.5 text-[10px] leading-relaxed text-mist-600">
+                Circular block bootstrap, {boot.resamples ?? EM_DASH} resamples, block length{" "}
+                {boot.block_length ?? EM_DASH}, seed {boot.seed ?? EM_DASH}. Intervals are
+                unadjusted for multiple datasets and metrics and are on reused windows; an interval
+                excluding the null is not a tradable edge.
+              </p>
+            </>
+          )}
+        </div>
+        <div className="min-w-0 border-t border-ink-700/70 xl:border-t-0">
+          <h3 className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist-500">
+            Split-half stability
+          </h3>
+          {!split ? (
+            <p className="px-4 py-4 text-xs text-mist-500">
+              Not enough clean returns for split-half comparison.
+            </p>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-ink-700/70 text-[10px] uppercase tracking-[0.14em] text-mist-600">
+                      <th className="px-4 py-2 font-medium">Window</th>
+                      <th className="px-4 py-2 font-medium">Returns</th>
+                      <th className="px-4 py-2 font-medium">Hurst</th>
+                      <th className="px-4 py-2 font-medium">VR(2)</th>
+                      <th className="px-4 py-2 font-medium">AC(1)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      { label: "First half", part: first },
+                      { label: "Second half", part: second },
+                    ].map(({ label, part }) => (
+                      <tr key={label} className="border-b border-ink-800/60 last:border-b-0">
+                        <td className="px-4 py-2.5 text-mist-300">{label}</td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-mist-300">
+                          {part?.returns ?? EM_DASH}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-mist-100">
+                          {numberOrDash(part?.hurst, 3)}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-mist-300">
+                          {numberOrDash(part?.variance_ratio_q2, 3)}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-mist-300">
+                          {signedOrDash(part?.autocorrelation_lag1, 4)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t border-ink-700/70 px-4 py-2.5 text-[10px] text-mist-500">
+                <span>Same side of null:</span>
+                <Badge tone={same?.hurst ? "ok" : "warn"}>
+                  Hurst vs 0.5: {sameSideText(same?.hurst)}
+                </Badge>
+                <Badge tone={same?.variance_ratio_q2 ? "ok" : "warn"}>
+                  VR(2) vs 1: {sameSideText(same?.variance_ratio_q2)}
+                </Badge>
+                <Badge tone={same?.autocorrelation_lag1 ? "ok" : "warn"}>
+                  AC(1) vs 0: {sameSideText(same?.autocorrelation_lag1)}
+                </Badge>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 function MethodPanel() {
   return (
     <Panel>
@@ -362,9 +569,10 @@ function MethodPanel() {
           <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" aria-hidden />
           <p>
             <span className="text-mist-200">Hurst exponent:</span> aggregated-variance scaling of
-            non-overlapping block returns. H = 0.5 is a random walk; H &lt; 0.5 is anti-persistent
-            (mean-reverting tilt); H &gt; 0.5 is persistent (trending tilt). Finite-sample bias
-            exists and no significance test is attached here.
+            non-overlapping block returns, cross-checked with order-1 detrended fluctuation
+            analysis (DFA) on the return profile. H = 0.5 is a random walk; H &lt; 0.5 is
+            anti-persistent (mean-reverting tilt); H &gt; 0.5 is persistent (trending tilt).
+            Finite-sample bias exists and no significance test is attached here.
           </p>
         </div>
         <div className="flex items-start gap-2">
@@ -372,7 +580,8 @@ function MethodPanel() {
           <p>
             <span className="text-mist-200">Variance ratio:</span> VR(q) compares q-bar variance
             with q times one-bar variance. Values near 1 are random-walk-like; deviations are small
-            in the spent caches, and costs are not included.
+            in the spent caches, and costs are not included. The robust z uses the Lo-MacKinlay
+            heteroskedasticity-consistent variance; neither z corrects for multiple testing.
           </p>
         </div>
         <div className="flex items-start gap-2">
@@ -381,6 +590,15 @@ function MethodPanel() {
             <span className="text-mist-200">Efficiency ratio and entropy:</span> ER is the average
             |net move| / path length over 20-bar blocks (0 = noise, 1 = straight trend). Permutation
             entropy (order 3, normalised by ln 6) is near 1 when ordinal patterns are uniform.
+          </p>
+        </div>
+        <div className="flex items-start gap-2">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" aria-hidden />
+          <p>
+            <span className="text-mist-200">Robustness:</span> circular block bootstrap resamples
+            whole blocks to preserve local dependence, and split-half repeats H, VR(2) and AC(1) on
+            each half to expose instability. A sign flip between halves or an unadjusted interval
+            excluding the null is a warning sign, not a signal.
           </p>
         </div>
         <p className="border-t border-ink-700/70 pt-3 text-mist-500">
@@ -475,6 +693,7 @@ export function MathDiagnosticsPage() {
             <OuPanel metrics={payload.metrics} />
             <MethodPanel />
           </div>
+          <RobustnessPanel metrics={payload.metrics} />
         </>
       )}
     </div>
