@@ -74,13 +74,18 @@ class SettingsService:
     # ------------------------------------------------------------------ reads
     def raw(self) -> dict:
         try:
-            return json.loads(self.settings.config_path.read_text(encoding="utf-8"))
+            data = json.loads(self.settings.config_path.read_text(encoding="utf-8"))
         except OSError as exc:
             raise APIError(503, "config_unavailable",
                            "config.json could not be read", str(exc)) from exc
         except ValueError as exc:
             raise APIError(503, "config_invalid",
                            "config.json is not valid JSON", str(exc)) from exc
+        if not isinstance(data, dict):
+            raise APIError(503, "config_invalid",
+                           "config.json has an unknown shape",
+                           "expected a JSON object")
+        return data
 
     def public(self) -> dict:
         cfg = self.raw()

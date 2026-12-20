@@ -16,6 +16,16 @@ from typing import Any, Callable
 from api.errors import APIError
 
 
+def _finite(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _ema(values: list[float], period: int) -> float | None:
     if len(values) < period or period <= 0:
         return None
@@ -114,6 +124,8 @@ class MarketService:
             raise APIError(422, "validation_error",
                            f"unsupported timeframe {timeframe!r}")
         cfg = self.config_loader() or {}
+        if not isinstance(cfg, dict):
+            cfg = {}
         quote = self.quote(symbol)
         bars: list[dict] = []
         candle_error = None
@@ -128,10 +140,14 @@ class MarketService:
         }
         now = datetime.now(timezone.utc)
         risk = cfg.get("risk") or {}
+        if not isinstance(risk, dict):
+            risk = {}
         symbol_spreads = risk.get("max_spread_points_by_symbol") or {}
-        max_spread = float(symbol_spreads.get(symbol)
-                           or risk.get("max_spread_points") or 0.0)
-        spread = float(quote.get("spread_points") or 0.0)
+        if not isinstance(symbol_spreads, dict):
+            symbol_spreads = {}
+        max_spread = (_finite(symbol_spreads.get(symbol))
+                      or _finite(risk.get("max_spread_points")) or 0.0)
+        spread = _finite(quote.get("spread_points")) or 0.0
         kronos = self._kronos(symbol, cfg)
         news = self._news(cfg)
 
@@ -221,20 +237,38 @@ class MarketService:
             return {"available": False, "reason": f"Kronos cache unreadable: {exc}"}
         if not isinstance(cache, dict):
             return {"available": False, "reason": "Kronos cache has an unknown shape"}
-        matches = [(key, value) for key, value in cache.items()
-                   if str(key).upper().startswith(f"{symbol}|")]
+        matches: list[tuple[str, dict]] = []
+        malformed = 0
+        for key, value in cache.items():
+            if not str(key).upper().startswith(f"{symbol}|"):
+                continue
+            if isinstance(value, dict):
+                matches.append((str(key), value))
+            else:
+                malformed += 1
         if not matches:
+            if malformed:
+                return {
+                    "available": False,
+                    "reason": f"Kronos cache entries for {symbol} have an unknown shape",
+                }
             return {"available": False, "reason": f"no Kronos forecast cached for {symbol}"}
-        key, entry = max(matches, key=lambda item: float(
-            (item[1] or {}).get("last_ts") or 0.0))
-        last_ts = float((entry or {}).get("last_ts") or 0.0)
+        key, entry = max(matches, key=lambda item: _finite(
+            item[1].get("last_ts")) or 0.0)
+        last_ts = _finite(entry.get("last_ts")) or 0.0
         age = max(0.0, self.clock() - last_ts) if last_ts else None
-        timeframe = str(key).split("|", 1)[1] if "|" in str(key) else "?"
+        timeframe = key.split("|", 1)[1] if "|" in key else "?"
         seconds = {"M15": 900, "H1": 3600, "H4": 14400, "D1": 86400}.get(
             timeframe, 3600)
         stale = age is None or age > seconds * 4
-        payload = (entry or {}).get("payload") or {}
-        candles = payload.get("candles") or []
+        payload = entry.get("payload")
+        if payload is None:
+            payload = {}
+        if not isinstance(payload, dict):
+            return {"available": False, "reason": "Kronos cache entry has an unknown shape"}
+        candles = payload.get("candles")
+        if not isinstance(candles, list):
+            candles = []
         return {
             "available": True,
             "stale": stale,
@@ -258,6 +292,8 @@ class MarketService:
     # -------------------------------------------------------------------- news
     def _news(self, cfg: dict) -> dict:
         news_cfg = cfg.get("news") or {}
+        if not isinstance(news_cfg, dict):
+            news_cfg = {}
         if not news_cfg.get("enabled", True):
             return {"available": True, "enabled": False, "blocked": False,
                     "events": []}
@@ -270,17 +306,40 @@ class MarketService:
         except (OSError, ValueError) as exc:
             return {"available": False, "blocked": False, "events": [],
                     "reason": f"news calendar unreadable: {exc}"}
-        events = data.get("events") or []
+        if not isinstance(data, dict):
+            return {"available": False, "blocked": False, "events": [],
+                    "reason": "news calendar has an unknown shape"}
+        raw_events = data.get("events")
+        if raw_events is None:
+            raw_events = []
+        if not isinstance(raw_events, list):
+            return {"available": False, "blocked": False, "events": [],
+                    "reason": "news calendar has an unknown shape: events is not a list"}
+        events: list[dict] = []
+        malformed = 0
+        for event in raw_events:
+            if not isinstance(event, dict) or _finite(event.get("ts")) is None:
+                malformed += 1
+                continue
+            events.append(event)
+        if malformed:
+            return {
+                "available": False,
+                "blocked": False,
+                "events": [],
+                "reason": ("news calendar has an unknown shape: "
+                           f"{malformed} event(s) have invalid timestamps or rows"),
+            }
         now = self.clock()
-        before = float(news_cfg.get("window_before_min") or 10) * 60
-        after = float(news_cfg.get("window_after_min") or 10) * 60
+        before = (_finite(news_cfg.get("window_before_min")) or 10.0) * 60
+        after = (_finite(news_cfg.get("window_after_min")) or 10.0) * 60
         min_impact = str(news_cfg.get("min_impact") or "High").lower()
         rank = {"low": 0, "medium": 1, "high": 2, "holiday": 0}
         threshold = rank.get(min_impact, 1)
         window = []
         blocked = False
         for event in events:
-            event_ts = float(event.get("ts") or 0)
+            event_ts = _finite(event.get("ts")) or 0.0
             if not event_ts:
                 continue
             impact = str(event.get("impact") or "").lower()
@@ -290,8 +349,8 @@ class MarketService:
                 blocked = True
                 window.append({**event, "blocking": True})
         upcoming = [event for event in events
-                    if float(event.get("ts") or 0) > now][:10]
-        calendar_ts = float(data.get("ts") or 0)
+                    if (_finite(event.get("ts")) or 0.0) > now][:10]
+        calendar_ts = _finite(data.get("ts")) or 0.0
         stale = calendar_ts and now - calendar_ts > 86400
         return {
             "available": True,

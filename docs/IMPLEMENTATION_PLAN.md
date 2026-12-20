@@ -285,8 +285,11 @@ research overrides are surfaced on the Strategy Desk and block scans, replays
 and override writes rather than being silently treated as defaults. A corrupt
 runner pid file (`state/dashboard.json`) is reported as an unknown runner state
 and makes starts and settings saves fail closed, so the watchdog cannot spawn a
-duplicate runner. The full suite is **677 passed** (web 120 across 29 test
-files, typecheck and build pass).
+duplicate runner. Wrong-shaped `news_calendar.json` or `kronos_tf_cache.json`
+payloads render as unavailable with the reason instead of raising, and a
+`config.json` that is not a JSON object is rejected with `503 config_invalid`.
+The full suite is **681 passed** (web 120 across 29 test files, typecheck and
+build pass).
 
 ## Where the V2 pieces live
 

@@ -111,3 +111,51 @@ def test_high_impact_news_window_blocks_and_lists_upcoming_events(service):
     assert news["events"][0]["blocking"] is True
     assert [event["title"] for event in news["upcoming"]] == ["CPI"]
     assert "high-impact news window" in payload["reasons"]
+
+
+def test_malformed_news_calendar_is_unavailable_not_a_crash(service):
+    svc, _, tmp_path = service
+    state = tmp_path / "state"
+    state.mkdir()
+    path = state / "news_calendar.json"
+    for raw in ("[]", '{"events": "oops"}', '{"events": [1, 2]}',
+                '{"events": [{"ts": "soon", "impact": "High"}]}'):
+        path.write_text(raw, encoding="utf-8")
+        payload = svc.overview("XAUUSD")
+        news = payload["news"]
+        assert news["available"] is False, raw
+        assert news["blocked"] is False, raw
+        assert "unknown shape" in news["reason"], raw
+        assert news["events"] == [], raw
+        assert payload["tradable"] is True, raw
+
+
+def test_malformed_kronos_entries_are_unavailable_not_a_crash(service):
+    svc, _, tmp_path = service
+    state = tmp_path / "state"
+    state.mkdir()
+    path = state / "kronos_tf_cache.json"
+    for raw in ('{"XAUUSD|H1": ["bad"]}',
+                '{"XAUUSD|H1": {"last_ts": 1, "payload": ["bad"]}}'):
+        path.write_text(raw, encoding="utf-8")
+        payload = svc.overview("XAUUSD", timeframe="H1")
+        kronos = payload["kronos"]
+        assert kronos["available"] is False, raw
+        assert "unknown shape" in kronos["reason"], raw
+        assert payload["tradable"] is True, raw
+
+
+def test_non_finite_cache_timestamps_are_treated_as_stale(service):
+    svc, _, tmp_path = service
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "kronos_tf_cache.json").write_text(json.dumps({
+        "XAUUSD|H1": {"last_ts": "soon",
+                      "payload": {"dir": 1, "candles": "bad"}},
+    }), encoding="utf-8")
+    kronos = svc.overview("XAUUSD", timeframe="H1")["kronos"]
+    assert kronos["available"] is True
+    assert kronos["stale"] is True
+    assert kronos["age_seconds"] is None
+    assert kronos["forecast_candles"] == []
+    assert "forecast is stale" in svc.overview("XAUUSD", timeframe="H1")["reasons"]

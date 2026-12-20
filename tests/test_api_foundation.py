@@ -637,6 +637,21 @@ def test_corrupt_runner_pid_file_is_reported_and_blocks_starts_and_settings(
     assert pid_file.exists()
 
 
+def test_settings_reject_a_config_file_that_is_not_an_object(client, services):
+    services.settings.config_path.write_text("[]", encoding="utf-8")
+
+    response = client.get("/api/v1/settings", headers=AUTH)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "config_invalid"
+    assert "unknown shape" in response.json()["error"]["message"]
+
+    patch = client.patch("/api/v1/settings", headers=MUTATE,
+                         json={"trading.timeframe": "M15"})
+    assert patch.status_code == 503
+    assert patch.json()["error"]["code"] == "config_invalid"
+    assert services.settings.config_path.read_text(encoding="utf-8") == "[]"
+
+
 # -------------------------------------------------------------------- risk
 def test_risk_exposes_limits_and_guardian_state(client):
     payload = client.get("/api/v1/risk", headers=AUTH).json()

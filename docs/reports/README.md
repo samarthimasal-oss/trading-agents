@@ -39,12 +39,14 @@ distinguishes a missing journal from a corrupt/unreadable file or a file with no
 schema, and journal endpoints, Overview, Live Trading, Committee and Execution
 Quality surface per-source availability and reasons instead of empty-state
 claims. The same corrupt-vs-missing distinction covers the Kronos scorecard,
-committee board, AI live snapshot, governor state, research overrides and the
-runner pid file; a corrupt overrides file blocks scans, replays and writes
-instead of being silently replaced by defaults, and an unreadable pid file
-makes runner starts and settings saves fail closed so a duplicate runner cannot
-be spawned. Full suite: **677 passed**; web 120 passed across 29 test files,
-typecheck and build pass.
+committee board, AI live snapshot, governor state, research overrides, news
+calendar, Kronos timeframe cache and the runner pid file; a corrupt overrides
+file blocks scans, replays and writes instead of being silently replaced by
+defaults, and an unreadable pid file makes runner starts and settings saves fail
+closed so a duplicate runner cannot be spawned. Wrong-shaped state payloads are
+reported as unavailable with a reason, and a `config.json` that is not an object
+is rejected as `config_invalid` instead of crashing a page. Full suite: **681
+passed**; web 120 passed across 29 test files, typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 
