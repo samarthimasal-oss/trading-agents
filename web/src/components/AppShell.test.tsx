@@ -39,6 +39,7 @@ function renderShell(initial = "/system") {
 
 const NAV_LABELS = [
   "Overview",
+  "Edge & Adaptation",
   "Live Trading",
   "AI Committee",
   "Strategy Desk",

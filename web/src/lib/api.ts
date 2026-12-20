@@ -8,6 +8,7 @@ import type {
   Candle,
   Committee,
   Decision,
+  EdgeStatusPayload,
   EquityPoint,
   FillRecord,
   FunnelPayload,
@@ -285,6 +286,7 @@ export const api = {
     apiFetch<LearningPayload>(`/learning/trades?limit=${limit}`),
   kronosScorecard: () => apiFetch<KronosScorecardPayload>("/learning/kronos-scorecard"),
   trialStatus: () => apiFetch<TrialStatusPayload>("/trial/status"),
+  edgeStatus: () => apiFetch<EdgeStatusPayload>("/edge/status"),
 
   systemInfo: () => apiFetch<SystemInfo>("/system/info"),
   systemLogs: (lines = 100) =>

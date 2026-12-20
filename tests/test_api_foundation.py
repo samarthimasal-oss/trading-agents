@@ -908,6 +908,25 @@ def test_trial_status_is_read_only_and_auth_protected(client):
     assert "net_pnl" not in payload
 
 
+def test_edge_status_is_read_only_and_auth_protected(client):
+    unauthenticated = client.get("/api/v1/edge/status")
+    assert unauthenticated.status_code == 401
+    response = client.get("/api/v1/edge/status", headers=AUTH)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["available"] is True
+    assert payload["verdict"]["code"] == "unknown"
+    assert payload["evidence"]["available"] is False
+    assert payload["engines"]["available"] is False
+    assert payload["adaptation"]["available"] is True
+    assert payload["adaptation"]["risk"]["risk_per_trade_pct"] == 0.5
+    assert payload["trial"]["available"] is True
+    assert payload["trial"]["decision"] == "pending"
+    encoded = json.dumps(payload)
+    assert "super-secret" not in encoded
+    assert "gemini-secret" not in encoded
+
+
 def test_strategy_signals_and_replay_call_the_real_service(client, services):
     signals = client.post("/api/v1/strategies/signals", headers=MUTATE,
                           json={"symbol": "XAUUSD", "timeframe": "M15", "bars": 400})

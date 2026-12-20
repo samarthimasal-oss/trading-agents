@@ -59,7 +59,7 @@ describe("OverviewPage", () => {
     expect(await screen.findByText("No equity history yet")).toBeInTheDocument();
     expect(screen.getByText("Flat")).toBeInTheDocument();
     expect(screen.getByText("NO DATA")).toBeInTheDocument();
-    expect(screen.getByText(/walk-forward failed 7 of 9 gates/i)).toBeInTheDocument();
+    expect(screen.getByText(/five pre-registered trials failed after costs/i)).toBeInTheDocument();
     expect(screen.getAllByText(/\$100,149\.78/).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Execution quality" })).toBeInTheDocument();
     expect(screen.getByText("No broker-bound order requests recorded")).toBeInTheDocument();

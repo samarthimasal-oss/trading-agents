@@ -17,6 +17,7 @@ from api.services.ai_service import AIService
 from api.services.backtests_service import BacktestsService
 from api.services.bridge import bridge_check
 from api.services.committee_service import CommitteeService
+from api.services.edge_service import EdgeService
 from api.services.funnel_service import FunnelService
 from api.services.guardian_writer import GuardianWriter
 from api.services.journal_adapter import JournalAdapter
@@ -90,6 +91,8 @@ def build_services(settings: ApiSettings | None = None) -> Services:
     ai = AIService(settings.root, config_service.raw)
     kronos_score = KronosScoreService(settings.root)
     trial = TrialService(settings.root)
+    edge = EdgeService(settings.root, config_loader=config_service.raw,
+                       trial_provider=trial.status)
 
     return Services(
         settings=settings,
@@ -109,6 +112,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
         ai=ai,
         kronos_score=kronos_score,
         trial=trial,
+        edge=edge,
         closeables=[store.close, mt5.shutdown, journal.close, backtests.close],
     )
 

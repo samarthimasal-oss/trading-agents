@@ -7,6 +7,21 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Edge, adaptation and external-repo review (Python/console, 2026-12-20)
+
+[`edge-adaptation-and-external-repos-2026-12-20.md`](edge-adaptation-and-external-repos-2026-12-20.md)
+consolidates the current evidence (0 passed, 5 failed, 1 pending locked until
+2027-01-27 23:59 UTC; all five engines research-only; no validated edge),
+what adapts today versus what does not, and the patterns reviewed in public
+repositories (Freqtrade, TradingAgents, Qlib, FinRL, Jesse,
+NautilusTrader, LEAN, Hummingbot, ai-hedge-fund, machine-learning-for-trading,
+EA_SCALPER_XAUUSD, xaubot-ai, riskbound). No external code was adopted and
+no entry filters were added. The read-only `GET /api/v1/edge/status` endpoint
+and `/edge` console page now surface that verdict, latest-revision trial
+evidence, engine promotion state and allow-listed adaptation settings; the
+safety banner now links to `/edge`. Full suite after the change: **690
+passed**; web 124 passed across 30 test files, typecheck and build pass.
+
 ## Legacy filter/management study (Python research, 2026-12-16)
 
 [`legacy-filter-study-2026-12-16.md`](legacy-filter-study-2026-12-16.md)
@@ -45,8 +60,8 @@ file blocks scans, replays and writes instead of being silently replaced by
 defaults, and an unreadable pid file makes runner starts and settings saves fail
 closed so a duplicate runner cannot be spawned. Wrong-shaped state payloads are
 reported as unavailable with a reason, and a `config.json` that is not an object
-is rejected as `config_invalid` instead of crashing a page. Full suite: **681
-passed**; web 120 passed across 29 test files, typecheck and build pass.
+is rejected as `config_invalid` instead of crashing a page. Full suite: **690
+passed**; web 124 passed across 30 test files, typecheck and build pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 

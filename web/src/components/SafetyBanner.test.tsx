@@ -13,15 +13,15 @@ describe("SafetyBanner", () => {
     );
 
     expect(screen.getByText(/Paper supervision only/)).toHaveTextContent(
-      "Paper supervision only \u00b7 no engine promoted",
+      "Paper supervision only \u00b7 no validated edge",
     );
     expect(
       screen.getByText(
-        "Walk-forward failed 7 of 9 gates on 2026-11-12. The native EA stays in PAPER; live starts are refused.",
+        "Five pre-registered trials failed after costs; the one pending trial stays locked. The native EA stays in PAPER; live starts are refused.",
       ),
     ).toBeInTheDocument();
 
     const link = screen.getByRole("link", { name: "Read the evidence" });
-    expect(link).toHaveAttribute("href", "/backtests");
+    expect(link).toHaveAttribute("href", "/edge");
   });
 });

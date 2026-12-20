@@ -9,6 +9,7 @@ import { LiveProvider } from "./hooks/useLiveSocket";
 import { BacktestingPage } from "./pages/Backtesting";
 import { AiVetoPage } from "./pages/AiVeto";
 import { CommitteePage } from "./pages/Committee";
+import { EdgeAdaptationPage } from "./pages/EdgeAdaptation";
 import { FunnelPage } from "./pages/Funnel";
 import { JournalPage } from "./pages/Journal";
 import { LearningPage } from "./pages/Learning";
@@ -47,6 +48,7 @@ function AuthedApp({ token }: { token: string | null }) {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<OverviewPage />} />
+          <Route path="edge" element={<EdgeAdaptationPage />} />
           <Route path="risk" element={<RiskCentrePage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="system" element={<SystemPage />} />

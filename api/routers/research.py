@@ -110,6 +110,22 @@ def trial_status(request: Request) -> dict:
     return service.status()
 
 
+@router.get("/edge/status")
+def edge_status(request: Request) -> dict:
+    """Read-only edge verdict, trial registry summary and adaptation settings.
+
+    Never replays bars or exposes pending-trial trades, expectancy or P&L.
+    """
+    services = _services(request)
+    service = getattr(services, "edge", None)
+    if service is None:                 # tests / older wiring: build on demand
+        from api.services.edge_service import EdgeService
+        config_loader = getattr(services.config, "raw", None)
+        service = EdgeService(services.settings.root,
+                              config_loader=config_loader)
+    return service.status()
+
+
 @router.get("/backtests")
 def backtests(request: Request) -> dict:
     return _services(request).backtests.list()

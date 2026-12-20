@@ -726,6 +726,118 @@ export interface TrialStatusPayload {
   cache_period?: string[];
 }
 
+export interface EdgeTrialSummary {
+  trial_id: string;
+  family: string;
+  timeframe?: string | null;
+  symbols?: string[];
+  decision: string;
+  revision?: number | null;
+  period?: string[] | null;
+  created_at?: string | null;
+}
+
+export interface EdgeEvidence {
+  available: boolean;
+  source: string;
+  reason?: string;
+  unique_trials?: number;
+  failed?: number;
+  pending?: number;
+  passed?: number;
+  other?: number;
+  trials?: EdgeTrialSummary[];
+}
+
+export interface EdgeEngineRow {
+  name: string;
+  decision: string;
+  live: boolean;
+}
+
+export interface EdgeEngines {
+  available: boolean;
+  source: string;
+  reason?: string;
+  updated?: string | null;
+  total?: number;
+  live_promoted?: number;
+  research_only?: number;
+  engines?: EdgeEngineRow[];
+}
+
+export interface EdgeAdaptation {
+  available: boolean;
+  source: string;
+  reason?: string;
+  note?: string;
+  signal?: {
+    model?: string;
+    consensus_threshold?: number | null;
+    weights?: Record<string, number | null>;
+    ema_fast?: number | null;
+    ema_slow?: number | null;
+    atr_period?: number | null;
+    kronos_enabled?: boolean | null;
+    kronos_timeframes?: string[];
+    kronos_runs?: number | null;
+    kronos_min_agreement?: number | null;
+    news_filter_enabled?: boolean | null;
+    news_window_before_min?: number | null;
+    news_window_after_min?: number | null;
+    news_min_impact?: string | null;
+  };
+  risk?: {
+    risk_per_trade_pct?: number | null;
+    max_leverage?: number | null;
+    max_positions?: number | null;
+    max_same_symbol?: number | null;
+    daily_loss_limit_pct?: number | null;
+    max_drawdown_pct?: number | null;
+    max_spread_points?: number | null;
+    xauusd_max_spread_points?: number | null;
+    trading_hours_utc?: number[] | null;
+  };
+  management?: {
+    stop_atr?: number | null;
+    target_atr?: number | null;
+    breakeven_atr?: number | null;
+    trailing_atr?: number | null;
+    trailing_step_atr?: number | null;
+    partial_close_enabled?: boolean | null;
+    partial_close_at_r?: number | null;
+    partial_close_pct?: number | null;
+    time_stop_minutes?: number | null;
+    dead_market_atr_ratio?: number | null;
+    same_symbol_cooldown_seconds?: number | null;
+  };
+  guards?: {
+    ai_veto_enabled?: boolean;
+    ai_veto_role?: string;
+    v2_pipeline_enabled?: boolean;
+    ea_allow_live?: boolean;
+    require_llm_approval?: boolean;
+    funded_trial_id?: string | null;
+  };
+}
+
+export interface EdgeStatusPayload {
+  available: boolean;
+  reason?: string;
+  as_of_utc?: string;
+  verdict?: {
+    code: string;
+    label: string;
+    state: "live" | "validated" | "none" | "pending" | "unknown" | string;
+    live?: boolean | null;
+    detail: string;
+  };
+  evidence?: EdgeEvidence;
+  engines?: EdgeEngines;
+  adaptation?: EdgeAdaptation;
+  trial?: TrialStatusPayload;
+}
+
 export interface LearningTrade {
   position_id: number;
   symbol: string;
