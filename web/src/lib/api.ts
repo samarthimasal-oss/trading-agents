@@ -19,6 +19,7 @@ import type {
   LearningPayload,
   MarketOverview,
   MarketQuote,
+  MathDiagnosticsPayload,
   Order,
   Overview,
   Position,
@@ -287,6 +288,10 @@ export const api = {
   kronosScorecard: () => apiFetch<KronosScorecardPayload>("/learning/kronos-scorecard"),
   trialStatus: () => apiFetch<TrialStatusPayload>("/trial/status"),
   edgeStatus: () => apiFetch<EdgeStatusPayload>("/edge/status"),
+  mathDiagnostics: (dataset?: string) =>
+    apiFetch<MathDiagnosticsPayload>(
+      `/math/diagnostics${dataset ? `?dataset=${encodeURIComponent(dataset)}` : ""}`,
+    ),
 
   systemInfo: () => apiFetch<SystemInfo>("/system/info"),
   systemLogs: (lines = 100) =>

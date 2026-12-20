@@ -15,6 +15,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldQuestion,
+  Sigma,
   SlidersHorizontal,
   TerminalSquare,
   Users,
@@ -29,6 +30,7 @@ import { money, utcClock } from "../lib/format";
 const NAV = [
   { to: "/", label: "Overview", icon: LayoutDashboard, ready: true },
   { to: "/edge", label: "Edge & Adaptation", icon: Gauge, ready: true },
+  { to: "/math", label: "Math Diagnostics", icon: Sigma, ready: true },
   { to: "/live", label: "Live Trading", icon: Activity, ready: true },
   { to: "/committee", label: "AI Committee", icon: Users, ready: true },
   { to: "/strategies", label: "Strategy Desk", icon: SlidersHorizontal, ready: true },
@@ -46,6 +48,7 @@ const NAV = [
 const TITLES: Record<string, { title: string; eyebrow: string }> = {
   "/": { title: "Overview", eyebrow: "Supervision" },
   "/edge": { title: "Edge & Adaptation", eyebrow: "Evidence" },
+  "/math": { title: "Math Diagnostics", eyebrow: "Mathematics" },
   "/live": { title: "Live Trading", eyebrow: "Execution" },
   "/committee": { title: "AI Committee", eyebrow: "Reasoning" },
   "/strategies": { title: "Strategy Desk", eyebrow: "Research" },

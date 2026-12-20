@@ -1039,6 +1039,42 @@ def test_edge_status_is_read_only_and_auth_protected(client):
     assert "gemini-secret" not in encoded
 
 
+def test_math_diagnostics_is_read_only_allow_listed_and_rejects_trial(client,
+                                                                     tmp_path):
+    unauthenticated = client.get("/api/v1/math/diagnostics")
+    assert unauthenticated.status_code == 401
+
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    lines = ["time,open,high,low,close,spread,tick_volume"]
+    for index in range(300):
+        close = 100.0 + index * 0.002 + ((index % 7) - 3) * 0.05
+        lines.append(
+            f"2026-01-01 00:{index // 60:02d}:{index % 60:02d},"
+            f"{close},{close + 0.2},{close - 0.2},{close},20,100"
+        )
+    (state / "bt_XAUUSD.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (state / "bt_XAUUSD_trial1.csv").write_text("trial data\n", encoding="utf-8")
+
+    response = client.get("/api/v1/math/diagnostics", headers=AUTH)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["available"] is True
+    assert payload["source"] == "state/bt_XAUUSD.csv"
+    assert payload["spent_cache"] is True
+    assert payload["trial_data"] is False
+    assert payload["metrics"]["hurst"]["value"] is not None
+    assert payload["metrics"]["variance_ratio"]
+    keys = [item["key"] for item in payload["datasets"]]
+    assert "xauusd_m15_dev" in keys
+    assert not any("trial" in key for key in keys)
+
+    rejected = client.get("/api/v1/math/diagnostics?dataset=xauusd_trial1",
+                          headers=AUTH)
+    assert rejected.status_code == 422
+    assert rejected.json()["error"]["code"] == "validation_error"
+
+
 def test_strategy_signals_and_replay_call_the_real_service(client, services):
     signals = client.post("/api/v1/strategies/signals", headers=MUTATE,
                           json={"symbol": "XAUUSD", "timeframe": "M15", "bars": 400})

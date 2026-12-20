@@ -7,6 +7,20 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Mathematical diagnostics on spent caches (Python/console, 2026-12-20)
+
+[`math-diagnostics-spent-caches-2026-12-20.md`](math-diagnostics-spent-caches-2026-12-20.md)
+adds a read-only mathematical diagnostics layer over 12 allow-listed spent
+caches (never `trial1`): Hurst exponent, variance-ratio ladder,
+autocorrelation and Ljung-Box, AR(1)/Ornstein-Uhlenbeck half-life, efficiency
+ratio, permutation entropy, realized/Parkinson volatility and higher moments.
+On the three XAUUSD spent windows the shape is close to a random walk with a
+tiny mean-reverting tilt (H 0.495–0.527, VR(2) 0.969–0.983, AC(1) -0.016 to
+-0.031) and no edge claim; no strategy/config code changed. Exposed as the
+read-only `GET /api/v1/math/diagnostics` endpoint, `/math` console page and
+`python scripts/math_diagnostics.py`. Latest full suite after this addition:
+**704 passed**; web 127 passed across 31 test files, typecheck and build pass.
+
 ## Edge, adaptation and external-repo review (Python/console, 2026-12-20)
 
 [`edge-adaptation-and-external-repos-2026-12-20.md`](edge-adaptation-and-external-repos-2026-12-20.md)
@@ -22,8 +36,8 @@ evidence, engine promotion state and allow-listed adaptation settings; the
 safety banner now links to `/edge`. Follow-up hardening on the same day rejects
 wrong-shaped top-level config sections with `503 config_invalid`, reports them
 as config-unhealthy on `/health`, and keeps dashboard startup alive with
-loopback bridge defaults. Latest full suite: **695 passed**; web 124 passed
-across 30 test files, typecheck and build pass.
+loopback bridge defaults. After both changes the full suite is **704 passed**;
+web 127 passed across 31 test files, typecheck and build pass.
 
 ## Legacy filter/management study (Python research, 2026-12-16)
 
@@ -67,7 +81,7 @@ or has a wrong-shaped top-level section (for example `trading` as a list) is
 rejected as `503 config_invalid` with the offending section names instead of
 crashing a page; `/health` reports `config.ok=false` and degrades, while startup
 tolerates malformed sections with safe loopback bridge defaults. Latest full
-suite: **695 passed**; web 124 passed across 30 test files, typecheck and build
+suite: **704 passed**; web 127 passed across 31 test files, typecheck and build
 pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)

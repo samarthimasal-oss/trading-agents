@@ -126,6 +126,22 @@ def edge_status(request: Request) -> dict:
     return service.status()
 
 
+@router.get("/math/diagnostics")
+def math_diagnostics(request: Request,
+                     dataset: str | None = Query(None)) -> dict:
+    """Read-only descriptive statistics over allow-listed spent caches.
+
+    Never reads `trial1`, replays trades, or treats the result as edge
+    evidence.  Unsupported or trial datasets are rejected with 422.
+    """
+    services = _services(request)
+    service = getattr(services, "math", None)
+    if service is None:                 # tests / older wiring: build on demand
+        from api.services.math_service import MathDiagnosticsService
+        service = MathDiagnosticsService(services.settings.root)
+    return service.diagnostics(dataset)
+
+
 @router.get("/backtests")
 def backtests(request: Request) -> dict:
     return _services(request).backtests.list()

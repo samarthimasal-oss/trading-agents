@@ -838,6 +838,83 @@ export interface EdgeStatusPayload {
   trial?: TrialStatusPayload;
 }
 
+export interface MathDataset {
+  key: string;
+  label: string;
+  symbol: string;
+  timeframe: string;
+  window: string;
+  source: string;
+  available: boolean;
+  spent_cache: boolean;
+  trial_data: boolean;
+}
+
+export interface MathVarianceRatio {
+  q: number;
+  ratio: number;
+  z?: number | null;
+  p_value?: number | null;
+  se?: number | null;
+}
+
+export interface MathMetrics {
+  drift_per_bar_pct?: number | null;
+  volatility_per_bar_pct?: number | null;
+  parkinson_volatility_pct?: number | null;
+  skew?: number | null;
+  excess_kurtosis?: number | null;
+  autocorrelation?: Record<string, number | null>;
+  autocorrelation_ci95?: number | null;
+  ljung_box?: {
+    statistic?: number | null;
+    df?: number | null;
+    p_value?: number | null;
+  };
+  variance_ratio?: MathVarianceRatio[];
+  hurst?: {
+    value?: number | null;
+    r_squared?: number | null;
+    method?: string;
+    block_sizes?: number[];
+  } | null;
+  ou?: {
+    phi?: number | null;
+    half_life_bars?: number | null;
+    r_squared?: number | null;
+    speed?: number | null;
+  } | null;
+  efficiency_ratio?: number | null;
+  permutation_entropy?: number | null;
+}
+
+export interface MathDiagnosticsPayload {
+  available: boolean;
+  reason?: string;
+  dataset?: string;
+  label?: string;
+  symbol?: string;
+  timeframe?: string;
+  window?: string;
+  source?: string;
+  spent_cache?: boolean;
+  trial_data?: boolean;
+  note?: string;
+  default_dataset?: string;
+  datasets?: MathDataset[];
+  as_of_utc?: string;
+  observations?: number;
+  returns?: number;
+  period?: string[] | null;
+  last_close?: number | null;
+  metrics?: MathMetrics;
+  structure?: {
+    code: string;
+    label: string;
+    detail?: string;
+  };
+}
+
 export interface LearningTrade {
   position_id: number;
   symbol: string;

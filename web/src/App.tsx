@@ -15,6 +15,7 @@ import { JournalPage } from "./pages/Journal";
 import { LearningPage } from "./pages/Learning";
 import { LiveTradingPage } from "./pages/LiveTrading";
 import { MarketIntelligencePage } from "./pages/MarketIntelligence";
+import { MathDiagnosticsPage } from "./pages/MathDiagnostics";
 import { OverviewPage } from "./pages/Overview";
 import { RiskCentrePage } from "./pages/RiskCentre";
 import { SettingsPage } from "./pages/Settings";
@@ -49,6 +50,7 @@ function AuthedApp({ token }: { token: string | null }) {
         <Route element={<AppShell />}>
           <Route index element={<OverviewPage />} />
           <Route path="edge" element={<EdgeAdaptationPage />} />
+          <Route path="math" element={<MathDiagnosticsPage />} />
           <Route path="risk" element={<RiskCentrePage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="system" element={<SystemPage />} />

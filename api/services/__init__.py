@@ -177,6 +177,7 @@ class Services:
     kronos_score: Any = None
     trial: Any = None
     edge: Any = None
+    math: Any = None
     clock: Callable[[], float] = time.time
     started_at: float = field(default_factory=time.time)
     closeables: list[Callable[[], None]] = field(default_factory=list)

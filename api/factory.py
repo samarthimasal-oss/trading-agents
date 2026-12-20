@@ -24,6 +24,7 @@ from api.services.journal_adapter import JournalAdapter
 from api.services.kronos_score_service import KronosScoreService
 from api.services.learning_service import LearningService
 from api.services.market_service import MarketService
+from api.services.math_service import MathDiagnosticsService
 from api.services.mt5_adapter import MT5Adapter, UnavailableMT5
 from api.services.risk_service import RiskService
 from api.services.runner_service import RunnerService
@@ -96,6 +97,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
     trial = TrialService(settings.root)
     edge = EdgeService(settings.root, config_loader=config_service.raw,
                        trial_provider=trial.status)
+    math = MathDiagnosticsService(settings.root)
 
     return Services(
         settings=settings,
@@ -116,6 +118,7 @@ def build_services(settings: ApiSettings | None = None) -> Services:
         kronos_score=kronos_score,
         trial=trial,
         edge=edge,
+        math=math,
         closeables=[store.close, mt5.shutdown, journal.close, backtests.close],
     )
 
