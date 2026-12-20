@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import math
 import os
 import subprocess
 import sys
@@ -53,6 +54,20 @@ def pid_alive(pid: int) -> bool:
         return False
 
 
+def _parse_pid(value: object) -> int | None:
+    """Accept only a positive integral pid written by the runner protocol."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, float):
+        return int(value) if value.is_integer() and value > 0 else None
+    if isinstance(value, str) and value.strip().isdigit():
+        number = int(value.strip())
+        return number if number > 0 else None
+    return None
+
+
 class RunnerService:
     def __init__(self, root: str | Path, pid_file: str | Path,
                  log_file: str | Path, python: str | None = None):
@@ -63,19 +78,56 @@ class RunnerService:
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ status
+    def _unreadable(self, reason: str) -> dict:
+        return {
+            "available": False,
+            "mode": "unknown",
+            "pid": None,
+            "started": None,
+            "stale": True,
+            "state_file": str(self.pid_file),
+            "reason": reason,
+        }
+
     def status(self) -> dict:
         with self._lock:
-            state: dict = {"mode": "stopped", "pid": None, "started": None,
-                           "stale": False}
-            if self.pid_file.exists():
-                try:
-                    loaded = json.loads(self.pid_file.read_text(encoding="utf-8"))
-                    if isinstance(loaded, dict):
-                        state.update(loaded)
-                except (OSError, ValueError):
-                    state["stale"] = True
-            pid = state.get("pid")
-            if pid and not pid_alive(int(pid)):
+            try:
+                raw = self.pid_file.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                return {"mode": "stopped", "pid": None, "started": None,
+                        "stale": False}
+            except OSError as exc:
+                return self._unreadable(f"runner pid file unreadable: {exc}")
+            try:
+                loaded = json.loads(raw)
+            except ValueError as exc:
+                return self._unreadable(
+                    f"runner pid file unreadable: invalid JSON: {exc}")
+            if not isinstance(loaded, dict):
+                return self._unreadable("runner pid file has an unknown shape")
+            pid = _parse_pid(loaded.get("pid"))
+            if pid is None:
+                return self._unreadable(
+                    "runner pid file has an unknown shape: pid is missing or "
+                    "not a positive integer")
+            raw_mode = loaded.get("mode")
+            raw_started = loaded.get("started")
+            started = None
+            if (isinstance(raw_started, (int, float))
+                    and not isinstance(raw_started, bool)
+                    and math.isfinite(float(raw_started))):
+                started = float(raw_started)
+            state: dict = {
+                "mode": (raw_mode if isinstance(raw_mode, str) and raw_mode.strip()
+                         else "unknown"),
+                "pid": pid,
+                "started": started,
+                "stale": False,
+            }
+            config = loaded.get("config")
+            if isinstance(config, str) and config.strip():
+                state["config"] = config
+            if not pid_alive(pid):
                 state.update({"mode": "stopped", "pid": None, "started": None,
                               "stale": True})
                 try:
@@ -107,6 +159,13 @@ class RunnerService:
                            "gate passes and an engine is promoted")
         with self._lock:
             current = self.status()
+            if current.get("available") is False:
+                raise APIError(
+                    409, "runner_state_unreadable",
+                    "the runner pid file is unreadable; refusing to start a "
+                    "second runner",
+                    {"reason": current.get("reason"),
+                     "state_file": current.get("state_file")})
             if current.get("mode") not in (None, "stopped") or current.get("pid"):
                 raise APIError(409, "runner_already_running",
                                "a runner is already active",

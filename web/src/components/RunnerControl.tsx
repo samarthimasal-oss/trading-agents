@@ -4,7 +4,7 @@ import { Play, Square } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import type { RunnerStatus } from "../lib/types";
 import { localTime } from "../lib/format";
-import { Badge, KeyValue, Panel, PanelHeader, StatusDot } from "./Panel";
+import { Badge, ErrorNote, KeyValue, Panel, PanelHeader, StatusDot } from "./Panel";
 import { useToast } from "./Toast";
 
 export function RunnerControl({ runner }: { runner?: RunnerStatus }) {
@@ -18,8 +18,10 @@ export function RunnerControl({ runner }: { runner?: RunnerStatus }) {
   });
 
   const current = statusQuery.data?.runner ?? runner;
+  const unreadable = current?.available === false;
   const running = Boolean(current?.pid) && current?.mode !== "stopped";
   const mode = current?.mode ?? "stopped";
+  const repaired = Boolean(current?.stale) && !unreadable && !running;
 
   const start = useMutation({
     mutationFn: api.startRunner,
@@ -56,13 +58,21 @@ export function RunnerControl({ runner }: { runner?: RunnerStatus }) {
       <PanelHeader
         title="Runner"
         eyebrow="DRY-RUN only"
-        action={<Badge tone={running ? "gold" : "idle"}>{mode}</Badge>}
+        action={
+          <Badge tone={unreadable ? "bad" : running ? "gold" : "idle"}>
+            {unreadable ? "unavailable" : mode}
+          </Badge>
+        }
       />
       <div className="space-y-3 p-4">
         <div className="flex items-center gap-2">
-          <StatusDot tone={running ? "ok" : "idle"} />
+          <StatusDot tone={unreadable ? "bad" : running ? "ok" : "idle"} />
           <p className="text-[11px] text-mist-500">
-            {running ? "A runner owns the pid file." : "No runner process is registered."}
+            {unreadable
+              ? "Runner state is unknown because the pid file is unreadable."
+              : running
+                ? "A runner owns the pid file."
+                : "No runner process is registered."}
           </p>
         </div>
 
@@ -80,7 +90,7 @@ export function RunnerControl({ runner }: { runner?: RunnerStatus }) {
           <button
             type="button"
             className="btn btn-primary flex-1"
-            disabled={running || start.isPending}
+            disabled={running || unreadable || start.isPending}
             onClick={() => start.mutate()}
           >
             <Play className="h-3.5 w-3.5" aria-hidden />
@@ -97,7 +107,17 @@ export function RunnerControl({ runner }: { runner?: RunnerStatus }) {
           </button>
         </div>
 
-        {current?.stale ? (
+        {unreadable ? (
+          <ErrorNote
+            title="Runner state unavailable"
+            detail={
+              current?.reason ??
+              "state/dashboard.json could not be read; fix or remove it before starting a runner."
+            }
+          />
+        ) : null}
+
+        {repaired ? (
           <p className="text-[10px] text-signal-warn">A stale pid file was found and cleaned up.</p>
         ) : null}
       </div>

@@ -159,6 +159,11 @@ def get_settings(request: Request) -> dict:
 def patch_settings(payload: dict[str, Any], request: Request) -> dict:
     services = _services(request)
     current = services.runner.status()
+    if current.get("available") is False:
+        raise APIError(
+            409, "runner_state_unreadable",
+            "settings cannot be changed while the runner pid file is unreadable",
+            {"reason": current.get("reason")})
     if current.get("mode") not in (None, "stopped"):
         raise APIError(
             409, "runner_active",

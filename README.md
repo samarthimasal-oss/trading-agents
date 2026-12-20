@@ -217,10 +217,13 @@ journal that does not exist yet from a corrupt/unreadable file or a file with
 no schema, and journal API payloads expose availability and the reason so a
 corrupt database never masquerades as an empty healthy journal. The same rule
 covers the other dashboard state files: a corrupt `kronos_score.json`,
-`live.json`, `governor_state.json` or `strategy_overrides.json` is reported as
-unreadable instead of rendering as an empty scorecard, an absent runner, a
-clear governor or default strategy settings; corrupt research overrides also
-block scans, replays and override writes until the file is fixed or removed.
+`live.json`, `governor_state.json`, `strategy_overrides.json` or runner
+`dashboard.json` pid file is reported as unreadable instead of rendering as an
+empty scorecard, an absent runner, a clear governor or default strategy
+settings; corrupt research overrides also block scans, replays and override
+writes, and an unreadable pid file makes runner starts and settings saves fail
+closed (409) rather than spawning a duplicate runner, until the file is fixed
+or removed.
 
 For unattended paper operation, `scripts/ensure_services.ps1` restarts a dead
 dashboard or dry-run runner and never starts live trading. Windows tasks

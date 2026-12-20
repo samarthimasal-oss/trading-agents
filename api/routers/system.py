@@ -50,7 +50,8 @@ def health(request: Request) -> dict:
         checks["bridge"] = {"listening": False, "detail": str(exc)}
 
     try:
-        checks["runner"] = {"ok": True, **services.runner.status()}
+        runner = services.runner.status()
+        checks["runner"] = {"ok": runner.get("available") is not False, **runner}
     except Exception as exc:                            # noqa: BLE001
         checks["runner"] = {"ok": False, "detail": str(exc)}
 
@@ -69,6 +70,7 @@ def health(request: Request) -> dict:
         or not checks["mt5"].get("ok")
         or not checks["bridge"].get("listening")
         or not checks["token"].get("ok")
+        or not checks["runner"].get("ok")
     )
     return {
         "status": "degraded" if degraded else "ok",

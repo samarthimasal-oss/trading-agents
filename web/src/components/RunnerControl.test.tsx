@@ -6,11 +6,14 @@ import { RunnerControl } from "./RunnerControl";
 import { jsonResponse, renderWithProviders } from "../test/helpers";
 
 interface RunnerFixture {
+  available?: boolean;
   mode: string;
   pid: number | null;
   started: number | null;
   stale?: boolean;
   stopped_pid?: number;
+  state_file?: string;
+  reason?: string;
 }
 
 function mockRunner(
@@ -136,5 +139,30 @@ describe("RunnerControl", () => {
     expect(await screen.findByText("Stop failed")).toBeInTheDocument();
     expect(screen.getByText("live mode is disabled")).toBeInTheDocument();
     expect(screen.queryByText("Runner stopped")).not.toBeInTheDocument();
+  });
+
+  it("reports an unreadable pid file instead of claiming it was cleaned up", async () => {
+    mockRunner({
+      available: false,
+      mode: "unknown",
+      pid: null,
+      started: null,
+      stale: true,
+      state_file: "state/dashboard.json",
+      reason: "runner pid file unreadable: invalid JSON",
+    });
+
+    renderWithProviders(<RunnerControl />);
+
+    expect(await screen.findByText("Runner state unavailable")).toBeInTheDocument();
+    expect(screen.getByText("runner pid file unreadable: invalid JSON")).toBeInTheDocument();
+    expect(screen.getByText("unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText("Runner state is unknown because the pid file is unreadable."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No runner process is registered.")).not.toBeInTheDocument();
+    expect(screen.queryByText("A stale pid file was found and cleaned up.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start dry-run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeDisabled();
   });
 });

@@ -118,3 +118,74 @@ def test_start_rejects_config_paths_outside_the_project_root(tmp_path: Path):
             service.start(config_path=bad)
         assert excinfo.value.code == "validation_error"
     assert not (tmp_path / "state" / "dashboard.json").exists()
+
+
+def test_corrupt_pid_file_reads_as_unknown_not_stopped(tmp_path: Path):
+    pid_file = tmp_path / "state" / "dashboard.json"
+    pid_file.parent.mkdir(parents=True)
+    pid_file.write_text("{broken", encoding="utf-8")
+    service = RunnerService(root=tmp_path, pid_file=pid_file,
+                            log_file=tmp_path / "run.log")
+
+    status = service.status()
+    assert status["available"] is False
+    assert status["mode"] == "unknown"
+    assert status["pid"] is None
+    assert status["stale"] is True
+    assert "unreadable" in status["reason"]
+    assert status["state_file"] == str(pid_file)
+    assert pid_file.exists()
+
+
+def test_pid_file_with_unknown_shape_is_never_treated_as_empty(tmp_path: Path):
+    pid_file = tmp_path / "state" / "dashboard.json"
+    pid_file.parent.mkdir(parents=True)
+    service = RunnerService(root=tmp_path, pid_file=pid_file,
+                            log_file=tmp_path / "run.log")
+    for raw in ("[]", "null", "{}", '{"pid": "abc"}', '{"pid": -1}',
+                '{"pid": true}', '{"pid": 12.5}'):
+        pid_file.write_text(raw, encoding="utf-8")
+        status = service.status()
+        assert status["available"] is False, raw
+        assert status["mode"] == "unknown", raw
+        assert "unknown shape" in status["reason"], raw
+        assert pid_file.exists(), raw
+
+
+def test_live_pid_file_keeps_config_and_tolerates_malformed_metadata(tmp_path: Path):
+    pid_file = tmp_path / "state" / "dashboard.json"
+    pid_file.parent.mkdir(parents=True)
+    pid_file.write_text(json.dumps({
+        "pid": os.getpid(), "mode": "dry-run", "started": "soon",
+        "config": "config.paper-candidate.json",
+    }), encoding="utf-8")
+    service = RunnerService(root=tmp_path, pid_file=pid_file,
+                            log_file=tmp_path / "run.log")
+    status = service.status()
+    assert status["mode"] == "dry-run"
+    assert status["pid"] == os.getpid()
+    assert status["started"] is None
+    assert status["config"] == "config.paper-candidate.json"
+    assert status["stale"] is False
+
+
+def test_start_refuses_a_corrupt_pid_file_without_spawning(tmp_path: Path,
+                                                            monkeypatch):
+    pid_file = tmp_path / "state" / "dashboard.json"
+    pid_file.parent.mkdir(parents=True)
+    pid_file.write_text("{broken", encoding="utf-8")
+    before = pid_file.read_bytes()
+    service = RunnerService(root=tmp_path, pid_file=pid_file,
+                            log_file=tmp_path / "run.log")
+
+    def forbidden_popen(*args, **kwargs):
+        raise AssertionError("must not spawn while the pid file is unreadable")
+
+    monkeypatch.setattr("api.services.runner_service.subprocess.Popen",
+                        forbidden_popen)
+    with pytest.raises(APIError) as excinfo:
+        service.start()
+    assert excinfo.value.status_code == 409
+    assert excinfo.value.code == "runner_state_unreadable"
+    assert pid_file.read_bytes() == before
+    assert not (tmp_path / "run.log").exists()

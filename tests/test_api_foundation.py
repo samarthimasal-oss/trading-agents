@@ -603,6 +603,40 @@ def test_runner_refuses_live_mode(client, services):
     assert services.runner.started == 0
 
 
+def test_corrupt_runner_pid_file_is_reported_and_blocks_starts_and_settings(
+        client, services, tmp_path):
+    from api.services.runner_service import RunnerService
+
+    pid_file = tmp_path / "state" / "dashboard.json"
+    pid_file.parent.mkdir(parents=True, exist_ok=True)
+    pid_file.write_text("{broken", encoding="utf-8")
+    services.runner = RunnerService(
+        root=tmp_path, pid_file=pid_file,
+        log_file=tmp_path / "state" / "run.log")
+
+    runner = client.get("/api/v1/runner", headers=AUTH).json()["runner"]
+    assert runner["available"] is False
+    assert runner["mode"] == "unknown"
+    assert "unreadable" in runner["reason"]
+
+    health = client.get("/api/v1/health").json()
+    assert health["status"] == "degraded"
+    assert health["checks"]["runner"]["ok"] is False
+    assert health["checks"]["runner"]["mode"] == "unknown"
+
+    start = client.post("/api/v1/runner/start",
+                        headers={**MUTATE, "Idempotency-Key": "start-corrupt"},
+                        json={})
+    assert start.status_code == 409
+    assert start.json()["error"]["code"] == "runner_state_unreadable"
+
+    patch = client.patch("/api/v1/settings", headers=MUTATE,
+                         json={"trading.timeframe": "M15"})
+    assert patch.status_code == 409
+    assert patch.json()["error"]["code"] == "runner_state_unreadable"
+    assert pid_file.exists()
+
+
 # -------------------------------------------------------------------- risk
 def test_risk_exposes_limits_and_guardian_state(client):
     payload = client.get("/api/v1/risk", headers=AUTH).json()

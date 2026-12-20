@@ -42,11 +42,15 @@ export interface Order {
 }
 
 export interface RunnerStatus {
+  available?: boolean;
   mode: string;
   pid: number | null;
   started: number | null;
   stale?: boolean;
   stopped_pid?: number;
+  state_file?: string;
+  reason?: string | null;
+  config?: string;
 }
 
 export interface AILiveSnapshot {

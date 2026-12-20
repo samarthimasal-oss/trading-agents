@@ -282,9 +282,11 @@ read-only Kronos scorecard, committee board, AI-veto live snapshot and risk
 governor also report an unreadable/corrupt state file with a reason instead of
 pretending it is empty, a fresh governor state or a clear board; corrupt
 research overrides are surfaced on the Strategy Desk and block scans, replays
-and override writes rather than being silently treated as defaults. The full
-suite is **672 passed** (web 119 across 29 test files, typecheck and build
-pass).
+and override writes rather than being silently treated as defaults. A corrupt
+runner pid file (`state/dashboard.json`) is reported as an unknown runner state
+and makes starts and settings saves fail closed, so the watchdog cannot spawn a
+duplicate runner. The full suite is **677 passed** (web 120 across 29 test
+files, typecheck and build pass).
 
 ## Where the V2 pieces live
 
