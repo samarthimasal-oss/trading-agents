@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from api.repository import DashboardStore
-from api.services import ApiSettings, Services
+from api.services import ApiSettings, Services, config_section
 from api.services.ai_service import AIService
 from api.services.backtests_service import BacktestsService
 from api.services.bridge import bridge_check
@@ -48,9 +48,14 @@ def build_services(settings: ApiSettings | None = None) -> Services:
     store = DashboardStore(settings.db_path)
     config_service = SettingsService(settings, store)
 
-    trading = config.get("trading") or {}
-    logging_cfg = config.get("logging") or {}
-    journal_path = Path(logging_cfg.get("db_file") or "state/agents.sqlite")
+    trading = config_section(config, "trading")
+    logging_cfg = config_section(config, "logging")
+    raw_magic = trading.get("magic")
+    magic = (raw_magic if isinstance(raw_magic, int)
+             and not isinstance(raw_magic, bool) else 0)
+    raw_db_file = logging_cfg.get("db_file")
+    journal_path = Path(raw_db_file if isinstance(raw_db_file, str)
+                        and raw_db_file.strip() else "state/agents.sqlite")
     if not journal_path.is_absolute():
         journal_path = settings.root / journal_path
     journal = JournalAdapter(journal_path)
@@ -63,9 +68,9 @@ def build_services(settings: ApiSettings | None = None) -> Services:
         if not MT5_AVAILABLE:
             raise RuntimeError("the MetaTrader5 Python package is not installed")
         mt5 = MT5Adapter(
-            MT5Client(config.get("mt5") or {}),
-            magic=int(trading.get("magic") or 0),
-            risk_cfg=config.get("risk") or {},
+            MT5Client(config_section(config, "mt5")),
+            magic=magic,
+            risk_cfg=config_section(config, "risk"),
             comment=str(trading.get("comment") or "TradingAgents"),
         )
     except Exception as exc:                            # noqa: BLE001
@@ -82,12 +87,10 @@ def build_services(settings: ApiSettings | None = None) -> Services:
     market = MarketService(mt5, settings.root, config_loader=config_service.raw)
     committee = CommitteeService(settings.root, config_loader=config_service.raw)
     strategies = StrategiesService(settings.root, config_service, store, mt5=mt5)
-    learning = LearningService(settings.root, journal, mt5=mt5,
-                               magic=int(trading.get("magic") or 0))
+    learning = LearningService(settings.root, journal, mt5=mt5, magic=magic)
     backtests = BacktestsService(settings.root, store,
                                  config_getter=config_service.raw)
-    funnel = FunnelService(journal, mt5,
-                           magic=int(trading.get("magic") or 0))
+    funnel = FunnelService(journal, mt5, magic=magic)
     ai = AIService(settings.root, config_service.raw)
     kronos_score = KronosScoreService(settings.root)
     trial = TrialService(settings.root)

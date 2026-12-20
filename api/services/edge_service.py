@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from api.services import config_shape_errors
 from api.services.trial_service import TrialService
 
 TRIALS_SOURCE = "research/trials/trials.jsonl"
@@ -78,6 +79,10 @@ class EdgeService:
                 raise ValueError(f"{CONFIG_SOURCE} is not valid JSON: {exc}") from exc
         if not isinstance(config, dict):
             raise ValueError(f"{CONFIG_SOURCE} has an unexpected shape")
+        shape_errors = config_shape_errors(config)
+        if shape_errors:
+            raise ValueError(f"{CONFIG_SOURCE} has an invalid section shape: "
+                             + "; ".join(shape_errors))
         return config
 
     def _load_evidence(self) -> dict:

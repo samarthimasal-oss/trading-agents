@@ -15,6 +15,32 @@ from typing import Any, Callable, Optional
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# Sections every consumer treats as a JSON object.  A wrong-shaped section
+# (for example ``"trading": []``) must not escape as an AttributeError/500.
+CONFIG_OBJECT_SECTIONS = (
+    "agents", "ai", "backtest", "ea", "kronos", "llm", "logging",
+    "market", "mt5", "news", "risk", "strategies", "telegram", "trading",
+)
+
+
+def config_section(config: Any, name: str) -> dict:
+    """Return ``config[name]`` only when the config and section are objects."""
+    if not isinstance(config, dict):
+        return {}
+    value = config.get(name)
+    return value if isinstance(value, dict) else {}
+
+
+def config_shape_errors(config: Any) -> list[str]:
+    """List top-level sections whose JSON type is not an object."""
+    if not isinstance(config, dict):
+        return ["top level: config must be a JSON object"]
+    errors = []
+    for name in CONFIG_OBJECT_SECTIONS:
+        if name in config and config[name] is not None and not isinstance(config[name], dict):
+            errors.append(f"{name}: must be an object")
+    return errors
+
 
 def ensure_dashboard_token(path: Path) -> str:
     """Read the local dashboard token, creating it on first run."""
@@ -87,11 +113,21 @@ class ApiSettings:
         config_path = Path(config_path or root / "config.json")
         config: dict = {}
         try:
-            config = json.loads(config_path.read_text(encoding="utf-8"))
+            loaded = json.loads(config_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                config = loaded
         except (OSError, ValueError):
             config = {}
-        logging_cfg = config.get("logging") or {}
-        ea = config.get("ea") or {}
+        logging_cfg = config_section(config, "logging")
+        ea = config_section(config, "ea")
+        host = ea.get("host")
+        bridge_host = (host if isinstance(host, str)
+                       and host in ("127.0.0.1", "localhost", "::1")
+                       else "127.0.0.1")
+        raw_port = ea.get("port")
+        bridge_port = (raw_port if isinstance(raw_port, int)
+                       and not isinstance(raw_port, bool)
+                       and 1 <= raw_port <= 65535 else 8765)
         state = root / "state"
         token_file = state / "dashboard_token.txt"
         auth_enabled = resolve_dashboard_auth(state, auth_enabled)
@@ -102,8 +138,9 @@ class ApiSettings:
             state / "dashboard.log",
             state / "watchdog.log",
         ]
-        if logging_cfg.get("log_file"):
-            logs.insert(0, root / str(logging_cfg["log_file"]))
+        log_file = logging_cfg.get("log_file")
+        if isinstance(log_file, str) and log_file.strip():
+            logs.insert(0, root / log_file)
         static_dir = root / "web" / "dist"
         return cls(
             root=root,
@@ -112,8 +149,8 @@ class ApiSettings:
             token_file=token_file,
             dashboard_token=(ensure_dashboard_token(token_file)
                              if auth_enabled else ""),
-            bridge_host=str(ea.get("host") or "127.0.0.1"),
-            bridge_port=int(ea.get("port") or 8765),
+            bridge_host=bridge_host,
+            bridge_port=bridge_port,
             log_paths=tuple(dict.fromkeys(Path(p) for p in logs)),
             static_dir=static_dir if static_dir.exists() else None,
             auth_enabled=auth_enabled,
@@ -145,5 +182,6 @@ class Services:
     closeables: list[Callable[[], None]] = field(default_factory=list)
 
 
-__all__ = ["ApiSettings", "Services", "ensure_dashboard_token",
-           "resolve_dashboard_auth"]
+__all__ = ["ApiSettings", "CONFIG_OBJECT_SECTIONS", "Services",
+           "config_section", "config_shape_errors",
+           "ensure_dashboard_token", "resolve_dashboard_auth"]

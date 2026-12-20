@@ -652,6 +652,118 @@ def test_settings_reject_a_config_file_that_is_not_an_object(client, services):
     assert services.settings.config_path.read_text(encoding="utf-8") == "[]"
 
 
+def test_settings_reject_wrong_shaped_config_sections(client, services,
+                                                       config_dict):
+    broken = {**config_dict, "risk": "not-an-object",
+              "trading": ["XAUUSD"]}
+    before = json.dumps(broken)
+    services.settings.config_path.write_text(before, encoding="utf-8")
+
+    response = client.get("/api/v1/settings", headers=AUTH)
+    assert response.status_code == 503
+    error = response.json()["error"]
+    assert error["code"] == "config_invalid"
+    assert "section shape" in error["message"]
+    assert "risk: must be an object" in error["detail"]["errors"]
+    assert "trading: must be an object" in error["detail"]["errors"]
+
+    patch = client.patch("/api/v1/settings", headers=MUTATE,
+                         json={"trading.timeframe": "M15"})
+    assert patch.status_code == 503
+    assert patch.json()["error"]["code"] == "config_invalid"
+    assert services.settings.config_path.read_text(encoding="utf-8") == before
+
+    risk = client.get("/api/v1/risk", headers=AUTH)
+    assert risk.status_code == 503
+    assert risk.json()["error"]["code"] == "config_invalid"
+
+    health = client.get("/api/v1/health").json()
+    assert health["status"] == "degraded"
+    config_check = health["checks"]["config"]
+    assert config_check["ok"] is False
+    assert "invalid shape" in config_check["detail"]
+    assert "risk: must be an object" in config_check["detail"]
+
+
+def test_health_reports_missing_or_corrupt_config(client, services):
+    config_path = services.settings.config_path
+
+    config_path.write_text("{broken", encoding="utf-8")
+    health = client.get("/api/v1/health").json()
+    assert health["status"] == "degraded"
+    assert health["checks"]["config"]["ok"] is False
+    assert "invalid JSON" in health["checks"]["config"]["detail"]
+
+    config_path.write_text("[]", encoding="utf-8")
+    health = client.get("/api/v1/health").json()
+    assert health["checks"]["config"]["ok"] is False
+    assert "invalid shape" in health["checks"]["config"]["detail"]
+
+    config_path.unlink()
+    health = client.get("/api/v1/health").json()
+    assert health["checks"]["config"]["ok"] is False
+    assert health["checks"]["config"]["detail"] == "missing"
+
+
+def test_api_settings_load_tolerates_wrong_shaped_sections(tmp_path,
+                                                            monkeypatch):
+    monkeypatch.delenv("TRADING_AGENTS_DASHBOARD_AUTH", raising=False)
+    (tmp_path / "state").mkdir()
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({
+        "logging": ["not", "an", "object"],
+        "trading": ["XAUUSD"],
+        "ea": {"host": "10.0.0.5", "port": "not-a-port"},
+    }), encoding="utf-8")
+
+    settings = ApiSettings.load(root=tmp_path, auth_enabled=False)
+    assert settings.bridge_host == "127.0.0.1"
+    assert settings.bridge_port == 8765
+    assert {path.name for path in settings.log_paths} >= {
+        "run.log", "dashboard.err.log",
+    }
+
+    config_path.write_text(json.dumps({
+        "logging": {"log_file": "state/custom.log"},
+        "ea": {"host": "localhost", "port": 99999},
+    }), encoding="utf-8")
+    settings = ApiSettings.load(root=tmp_path, auth_enabled=False)
+    assert settings.bridge_host == "localhost"
+    assert settings.bridge_port == 8765
+    assert settings.log_paths[0] == tmp_path / "state" / "custom.log"
+
+
+def test_factory_builds_with_wrong_shaped_config_sections(tmp_path,
+                                                           monkeypatch):
+    import api.factory as factory
+    import core.mt5_client as mt5_client
+
+    monkeypatch.delenv("TRADING_AGENTS_DASHBOARD_AUTH", raising=False)
+    monkeypatch.setattr(mt5_client, "MT5_AVAILABLE", False)
+    (tmp_path / "state").mkdir()
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({
+        "logging": "oops",
+        "trading": ["XAUUSD"],
+        "risk": ["bad"],
+        "mt5": "bad",
+        "ea": [],
+    }), encoding="utf-8")
+    settings = ApiSettings.load(root=tmp_path, auth_enabled=False)
+    services = factory.build_services(settings)
+    try:
+        with pytest.raises(APIError) as excinfo:
+            services.config.raw()
+        assert excinfo.value.status_code == 503
+        assert excinfo.value.code == "config_invalid"
+        with pytest.raises(APIError) as mt5_error:
+            services.mt5.health()
+        assert mt5_error.value.code == "mt5_unavailable"
+    finally:
+        for closer in reversed(services.closeables):
+            closer()
+
+
 # -------------------------------------------------------------------- risk
 def test_risk_exposes_limits_and_guardian_state(client):
     payload = client.get("/api/v1/risk", headers=AUTH).json()

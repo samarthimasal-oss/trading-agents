@@ -132,9 +132,12 @@ One small, simple, read-only improvement:
   locked pending trial, no validated edge) and links to `/edge`.
 
 No entry filters were added, no strategy parameters were changed, live
-trading remains disabled and the frozen source digest is unchanged. Verified
-suite after the change: **690 Python tests passed**; web **124 tests passed
-across 30 files**, typecheck and build pass.
+trading remains disabled and the frozen source digest is unchanged. Follow-up
+hardening now rejects wrong-shaped top-level config sections with
+`503 config_invalid`, reports config health on `/health`, and keeps startup
+alive with safe loopback bridge defaults. Latest verified suite: **695 Python
+tests passed**; web **124 tests passed across 30 files**, typecheck and build
+pass.
 
 ## 6. Next honest steps
 

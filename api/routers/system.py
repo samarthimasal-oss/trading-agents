@@ -1,6 +1,7 @@
 """Public system routes plus authenticated overview and logs."""
 from __future__ import annotations
 
+import json
 import platform
 import sys
 import time
@@ -12,7 +13,7 @@ from pydantic import BaseModel
 
 from api.auth import auth_enabled, require_auth, token_matches
 from api.errors import APIError
-from api.services import Services
+from api.services import Services, config_shape_errors
 from api.services.overview import build_overview
 
 router = APIRouter()
@@ -24,6 +25,24 @@ class LoginRequest(BaseModel):
 
 def _services(request: Request) -> Services:
     return request.app.state.services
+
+
+def _config_health(path: Path) -> dict:
+    if not path.exists():
+        return {"ok": False, "path": str(path), "detail": "missing"}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return {"ok": False, "path": str(path), "detail": f"unreadable: {exc}"}
+    try:
+        config = json.loads(raw)
+    except ValueError as exc:
+        return {"ok": False, "path": str(path), "detail": f"invalid JSON: {exc}"}
+    errors = config_shape_errors(config)
+    if errors:
+        return {"ok": False, "path": str(path),
+                "detail": "invalid shape: " + "; ".join(errors)}
+    return {"ok": True, "path": str(path)}
 
 
 @router.get("/health")
@@ -60,10 +79,7 @@ def health(request: Request) -> dict:
         "ok": bool(services.settings.dashboard_token) if auth_required else True,
         "required": auth_required,
     }
-    checks["config"] = {
-        "ok": services.settings.config_path.exists(),
-        "path": str(services.settings.config_path),
-    }
+    checks["config"] = _config_health(services.settings.config_path)
 
     degraded = (
         not checks["database"].get("ok")
@@ -71,6 +87,7 @@ def health(request: Request) -> dict:
         or not checks["bridge"].get("listening")
         or not checks["token"].get("ok")
         or not checks["runner"].get("ok")
+        or not checks["config"].get("ok")
     )
     return {
         "status": "degraded" if degraded else "ok",

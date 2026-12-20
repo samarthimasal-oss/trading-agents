@@ -19,8 +19,11 @@ EA_SCALPER_XAUUSD, xaubot-ai, riskbound). No external code was adopted and
 no entry filters were added. The read-only `GET /api/v1/edge/status` endpoint
 and `/edge` console page now surface that verdict, latest-revision trial
 evidence, engine promotion state and allow-listed adaptation settings; the
-safety banner now links to `/edge`. Full suite after the change: **690
-passed**; web 124 passed across 30 test files, typecheck and build pass.
+safety banner now links to `/edge`. Follow-up hardening on the same day rejects
+wrong-shaped top-level config sections with `503 config_invalid`, reports them
+as config-unhealthy on `/health`, and keeps dashboard startup alive with
+loopback bridge defaults. Latest full suite: **695 passed**; web 124 passed
+across 30 test files, typecheck and build pass.
 
 ## Legacy filter/management study (Python research, 2026-12-16)
 
@@ -60,8 +63,12 @@ file blocks scans, replays and writes instead of being silently replaced by
 defaults, and an unreadable pid file makes runner starts and settings saves fail
 closed so a duplicate runner cannot be spawned. Wrong-shaped state payloads are
 reported as unavailable with a reason, and a `config.json` that is not an object
-is rejected as `config_invalid` instead of crashing a page. Full suite: **690
-passed**; web 124 passed across 30 test files, typecheck and build pass.
+or has a wrong-shaped top-level section (for example `trading` as a list) is
+rejected as `503 config_invalid` with the offending section names instead of
+crashing a page; `/health` reports `config.ok=false` and degrades, while startup
+tolerates malformed sections with safe loopback bridge defaults. Latest full
+suite: **695 passed**; web 124 passed across 30 test files, typecheck and build
+pass.
 
 ## V2 upgrade and risk governor (Python, 2026-12-13)
 

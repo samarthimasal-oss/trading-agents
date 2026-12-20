@@ -225,8 +225,12 @@ calendar or default strategy settings; corrupt research overrides also block
 scans, replays and override writes, and an unreadable pid file makes runner
 starts and settings saves fail closed (409) rather than spawning a duplicate
 runner, until the file is fixed or removed. A `config.json` that is valid JSON
-but not an object is rejected with `503 config_invalid` rather than crashing
-the settings and strategy pages.
+but not an object, or that has a wrong-shaped top-level section (for example
+`trading` or `risk` as a list/string), is rejected with `503 config_invalid`
+naming the offending sections rather than crashing the settings, strategy or
+risk pages; `/health` marks `config.ok=false` and the dashboard degraded, and
+startup tolerates malformed sections by falling back to loopback bridge
+defaults (`127.0.0.1:8765`) instead of failing to boot.
 
 For unattended paper operation, `scripts/ensure_services.ps1` restarts a dead
 dashboard or dry-run runner and never starts live trading. Windows tasks

@@ -287,8 +287,11 @@ runner pid file (`state/dashboard.json`) is reported as an unknown runner state
 and makes starts and settings saves fail closed, so the watchdog cannot spawn a
 duplicate runner. Wrong-shaped `news_calendar.json` or `kronos_tf_cache.json`
 payloads render as unavailable with the reason instead of raising, and a
-`config.json` that is not a JSON object is rejected with `503 config_invalid`.
-The full suite is **681 passed** (web 120 across 29 test files, typecheck and
+`config.json` that is not a JSON object or has a wrong-shaped top-level
+section (for example `trading` as a list) is rejected with `503 config_invalid`
+naming the sections; `/health` reports `config.ok=false` and degrades, while
+startup tolerates malformed sections and uses safe loopback bridge defaults.
+The full suite is **695 passed** (web 124 across 30 test files, typecheck and
 build pass).
 
 ## Where the V2 pieces live

@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from api.errors import APIError
-from api.services import ApiSettings
+from api.services import (ApiSettings, config_section,
+                          config_shape_errors)
 from core.config_schema import ConfigError, TIMEFRAMES, validate_config
 
 # path -> ("number" | "integer" | "boolean" | "string" | "string_list")
@@ -85,20 +86,28 @@ class SettingsService:
             raise APIError(503, "config_invalid",
                            "config.json has an unknown shape",
                            "expected a JSON object")
+        shape_errors = config_shape_errors(data)
+        if shape_errors:
+            raise APIError(503, "config_invalid",
+                           "config.json has an invalid section shape",
+                           {"errors": shape_errors})
         return data
 
     def public(self) -> dict:
         cfg = self.raw()
-        risk = dict(cfg.get("risk") or {})
-        mt5 = dict(cfg.get("mt5") or {})
-        telegram = dict(cfg.get("telegram") or {})
-        trading = dict(cfg.get("trading") or {})
-        kronos = dict(cfg.get("kronos") or {})
-        news = dict(cfg.get("news") or {})
-        ea = dict(cfg.get("ea") or {})
-        strategies = dict(cfg.get("strategies") or {})
+        risk = config_section(cfg, "risk")
+        mt5 = config_section(cfg, "mt5")
+        telegram = config_section(cfg, "telegram")
+        trading = config_section(cfg, "trading")
+        kronos = config_section(cfg, "kronos")
+        news = config_section(cfg, "news")
+        ea = config_section(cfg, "ea")
+        strategies = config_section(cfg, "strategies")
 
-        token_path = self.settings.root / str(ea.get("token_file") or "state/ea_token.txt")
+        raw_token_file = ea.get("token_file")
+        token_file = (raw_token_file if isinstance(raw_token_file, str)
+                      and raw_token_file.strip() else "state/ea_token.txt")
+        token_path = self.settings.root / token_file
         settings = {
             "trading": {
                 key: trading.get(key) for key in (

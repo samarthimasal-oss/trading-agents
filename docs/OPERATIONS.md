@@ -94,6 +94,13 @@ fresh bars and cache period). Do **not** run `evaluate`, `replay` or
 `backtest` on `trial1` bars before `2027-01-27 23:59 UTC`; interim R-multiple
 and P&L are intentionally hidden.
 
+`/api/v1/health` includes a `config` check: `ok: true` only when `config.json`
+is a readable JSON object whose top-level sections have object shapes. A
+corrupt, missing or wrong-shaped config makes the overall status `degraded`
+and the settings/risk/strategy endpoints return `503 config_invalid` with the
+offending section names. Fix `config.json` (or restore a backup) before
+restarting services; the dashboard itself stays reachable for inspection.
+
 ## Recovery
 
 If the dashboard is unhealthy but a process is still present, inspect

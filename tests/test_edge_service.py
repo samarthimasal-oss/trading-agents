@@ -297,3 +297,17 @@ def test_missing_or_broken_config_only_disables_adaptation(tmp_path):
     assert payload["adaptation"]["available"] is False
     assert "config exploded" in payload["adaptation"]["reason"]
     assert payload["evidence"]["available"] is True
+
+
+def test_wrong_shaped_config_section_disables_only_adaptation(tmp_path):
+    write_config(tmp_path, risk=["not", "an", "object"])
+    write_status(tmp_path)
+    write_trials(tmp_path, TRIAL_ROWS)
+
+    payload = service(tmp_path).status()
+
+    assert payload["adaptation"]["available"] is False
+    assert "section shape" in payload["adaptation"]["reason"]
+    assert payload["evidence"]["available"] is True
+    assert payload["engines"]["available"] is True
+    assert payload["verdict"]["code"] == "no_validated_edge"
