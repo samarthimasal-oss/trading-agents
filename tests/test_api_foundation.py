@@ -1070,6 +1070,12 @@ def test_math_diagnostics_is_read_only_allow_listed_and_rejects_trial(client,
     assert payload["metrics"]["variance_ratio"][0]["p_value_robust"] is not None
     assert payload["metrics"]["bootstrap"]["resamples"] == 200
     assert payload["metrics"]["split_half"]["first"]["returns"] > 0
+    assert payload["metrics"]["garman_klass_volatility_pct"] > 0
+    assert payload["metrics"]["rogers_satchell_volatility_pct"] > 0
+    assert payload["metrics"]["jarque_bera"]["df"] == 2
+    assert payload["metrics"]["volatility_dynamics"]["arch_lm"][0]["lags"] == 5
+    assert payload["metrics"]["volatility_dynamics"]["squared_autocorrelation"]["lag1"] is not None
+    assert payload["metrics"]["tail_risk"]["var_95_pct"] is not None
     keys = [item["key"] for item in payload["datasets"]]
     assert "xauusd_m15_dev" in keys
     assert not any("trial" in key for key in keys)

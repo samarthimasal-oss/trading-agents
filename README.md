@@ -195,10 +195,13 @@ Centre, Signal Funnel, Trade Journal, Math Diagnostics and System & Logs:
   heteroskedasticity-robust z/p, autocorrelation and Ljung-Box,
   AR(1)/Ornstein-Uhlenbeck half-life, efficiency ratio, permutation entropy,
   circular block-bootstrap 95% intervals, split-half stability,
-  realized/Parkinson volatility, skew and excess kurtosis). The pending
-  `trial1` cache is not allow-listed and cannot be selected; values are
-  descriptive only, carry no edge claim, and never change config or trading
-  permissions. Also available as `python scripts/math_diagnostics.py`.
+  realized/Parkinson/Garman-Klass/Rogers-Satchell volatility, skew, excess
+  kurtosis, Jarque-Bera, ARCH-LM lags 5/10, squared-return autocorrelation and
+  Ljung-Box, leverage-style next-bar proxies, and empirical one-bar 95%/99%
+  historical VaR/expected shortfall). The pending `trial1` cache is not
+  allow-listed and cannot be selected; values are descriptive only, carry no
+  edge claim, and never change config or trading permissions. Also available as
+  `python scripts/math_diagnostics.py`.
 - System & Logs: read-only health checks (database, MT5, bridge, runner, token,
   config), runtime paths and a selectable log tail over the runner, bridge,
   dashboard and watchdog logs with line-count selection, size/modified

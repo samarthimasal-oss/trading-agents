@@ -177,6 +177,166 @@ def _normal_two_sided_p(z: float | None) -> float | None:
     return math.erfc(abs(z) / math.sqrt(2.0))
 
 
+def _pearson(x: list[float], y: list[float]) -> float | None:
+    n = len(x)
+    if n < 3 or len(y) != n:
+        return None
+    mean_x = _mean(x)
+    mean_y = _mean(y)
+    sxx = sum((value - mean_x) ** 2 for value in x)
+    syy = sum((value - mean_y) ** 2 for value in y)
+    if sxx <= 0 or syy <= 0:
+        return None
+    sxy = sum((x[i] - mean_x) * (y[i] - mean_y) for i in range(n))
+    return sxy / math.sqrt(sxx * syy)
+
+
+def _solve_linear(matrix: list[list[float]], vector: list[float]) -> list[float] | None:
+    """Solve a small dense linear system with partial pivoting."""
+    size = len(vector)
+    if size == 0 or len(matrix) != size or any(len(row) != size for row in matrix):
+        return None
+    augmented = [list(matrix[i]) + [vector[i]] for i in range(size)]
+    scale = max(abs(augmented[r][c]) for r in range(size) for c in range(size))
+    tiny = max(1e-300, scale * 1e-12)
+    for col in range(size):
+        pivot = max(range(col, size), key=lambda row: abs(augmented[row][col]))
+        if abs(augmented[pivot][col]) <= tiny:
+            return None
+        if pivot != col:
+            augmented[col], augmented[pivot] = augmented[pivot], augmented[col]
+        pivot_value = augmented[col][col]
+        for row in range(col + 1, size):
+            factor = augmented[row][col] / pivot_value
+            if factor == 0.0:
+                continue
+            for k in range(col, size + 1):
+                augmented[row][k] -= factor * augmented[col][k]
+    solution = [0.0] * size
+    for row in range(size - 1, -1, -1):
+        pivot_value = augmented[row][row]
+        if abs(pivot_value) <= tiny:
+            return None
+        total = augmented[row][size] - sum(augmented[row][k] * solution[k]
+                                          for k in range(row + 1, size))
+        solution[row] = total / pivot_value
+    return solution
+
+
+def _ols_multiple_r2(columns: list[list[float]], y: list[float]) -> float | None:
+    """R-squared of OLS y on an intercept plus the supplied columns."""
+    nobs = len(y)
+    k = len(columns) + 1
+    if nobs <= k or any(len(column) != nobs for column in columns):
+        return None
+    mean_y = _mean(y)
+    sst = sum((value - mean_y) ** 2 for value in y)
+    if sst <= 0:
+        return None
+    standardized: list[list[float]] = []
+    for column in columns:
+        mean_column = _mean(column)
+        centered = [value - mean_column for value in column]
+        norm = math.sqrt(sum(value * value for value in centered))
+        if norm <= 0:
+            return None
+        standardized.append([value / norm for value in centered])
+    k = len(standardized) + 1
+    sx = [[0.0] * k for _ in range(k)]
+    sy = [0.0] * k
+    for t in range(nobs):
+        row = [1.0] + [column[t] for column in standardized]
+        yv = y[t]
+        for i in range(k):
+            sy[i] += row[i] * yv
+            for j in range(i, k):
+                sx[i][j] += row[i] * row[j]
+    for i in range(k):
+        for j in range(i):
+            sx[i][j] = sx[j][i]
+    beta = _solve_linear(sx, sy)
+    if beta is None:
+        return None
+    sse = 0.0
+    for t in range(nobs):
+        fitted = beta[0] + sum(beta[i + 1] * standardized[i][t]
+                               for i in range(k - 1))
+        residual = y[t] - fitted
+        sse += residual * residual
+    return max(0.0, min(1.0, 1.0 - sse / sst))
+
+
+def _arch_lm(returns: list[float], lags: int) -> dict | None:
+    """Engle ARCH-LM test: n*R-squared from squared demeaned returns on lags."""
+    n = len(returns)
+    if lags < 1 or n <= lags + 10:
+        return None
+    mean = _mean(returns)
+    squared = [(value - mean) ** 2 for value in returns]
+    y = squared[lags:]
+    nobs = len(y)
+    columns = [[squared[t - lag] for t in range(lags, n)] for lag in range(1, lags + 1)]
+    r2 = _ols_multiple_r2(columns, y)
+    if r2 is None:
+        return None
+    statistic = nobs * r2
+    return {
+        "lags": lags,
+        "observations": nobs,
+        "r_squared": r2,
+        "statistic": statistic,
+        "p_value": _chi2_sf(statistic, lags),
+    }
+
+
+def _squared_memory(returns: list[float]) -> dict:
+    """Autocorrelation and Ljung-Box portmanteau on squared demeaned returns."""
+    n = len(returns)
+    mean = _mean(returns)
+    squared = [(value - mean) ** 2 for value in returns]
+    ac = {f"lag{lag}": _autocorr(squared, lag) for lag in (1, 2, 3, 4, 5)}
+    lb_lags = min(10, n // 5)
+    statistic = None
+    p_value = None
+    if n > 1 and lb_lags >= 1:
+        rho_sum = 0.0
+        for lag in range(1, lb_lags + 1):
+            rho = _autocorr(squared, lag)
+            if rho is not None:
+                rho_sum += rho * rho / (n - lag)
+        statistic = n * (n + 2) * rho_sum
+        p_value = _chi2_sf(statistic, lb_lags)
+    return {
+        "autocorrelation": ac,
+        "ljung_box": {
+            "statistic": statistic,
+            "df": lb_lags,
+            "p_value": p_value,
+        },
+    }
+
+
+def _leverage(returns: list[float]) -> dict | None:
+    """Next-bar volatility response to the sign of the previous return."""
+    n = len(returns)
+    if n < 10:
+        return None
+    correlation = _pearson(returns[:-1], [value * value for value in returns[1:]])
+    down = [abs(returns[i + 1]) for i in range(n - 1) if returns[i] < 0]
+    up = [abs(returns[i + 1]) for i in range(n - 1) if returns[i] > 0]
+    ratio = None
+    if down and up:
+        mean_up = _mean(up)
+        if mean_up > 0:
+            ratio = _mean(down) / mean_up
+    return {
+        "return_next_squared_correlation": correlation,
+        "down_vs_up_next_abs_ratio": ratio,
+        "down_observations": len(down),
+        "up_observations": len(up),
+    }
+
+
 def _autocorr(returns: list[float], lag: int) -> float | None:
     n = len(returns)
     if n <= lag + 1:
@@ -321,17 +481,112 @@ def _hurst_dfa(returns: list[float]) -> dict | None:
     }
 
 
-def _percentile(values: list[float], probability: float) -> float | None:
+def _percentile_sorted(values: list[float], probability: float) -> float | None:
     if not values:
         return None
-    ordered = sorted(values)
-    position = (len(ordered) - 1) * probability
+    position = (len(values) - 1) * probability
     lower = int(math.floor(position))
     upper = int(math.ceil(position))
     if lower == upper:
-        return ordered[lower]
+        return values[lower]
     fraction = position - lower
-    return ordered[lower] + (ordered[upper] - ordered[lower]) * fraction
+    return values[lower] + (values[upper] - values[lower]) * fraction
+
+
+def _percentile(values: list[float], probability: float) -> float | None:
+    if not values:
+        return None
+    return _percentile_sorted(sorted(values), probability)
+
+
+def _tail_risk(returns: list[float]) -> dict | None:
+    """Empirical one-bar value-at-risk, expected shortfall and range."""
+    n = len(returns)
+    if n < 20:
+        return None
+    ordered = sorted(returns)
+    q01 = _percentile_sorted(ordered, 0.01)
+    q05 = _percentile_sorted(ordered, 0.05)
+    q50 = _percentile_sorted(ordered, 0.50)
+    q95 = _percentile_sorted(ordered, 0.95)
+    q99 = _percentile_sorted(ordered, 0.99)
+    if None in (q01, q05, q50, q95, q99):
+        return None
+    tail95 = [value for value in ordered if value <= q05]
+    tail99 = [value for value in ordered if value <= q01]
+    downside = math.sqrt(sum(min(value, 0.0) ** 2 for value in returns) / n)
+
+    def pct(value: float | None) -> float | None:
+        return None if value is None else value * 100.0
+
+    return {
+        "var_95_pct": pct(-q05),
+        "expected_shortfall_95_pct": pct(-_mean(tail95)) if tail95 else None,
+        "var_99_pct": pct(-q01),
+        "expected_shortfall_99_pct": pct(-_mean(tail99)) if tail99 else None,
+        "worst_bar_pct": pct(ordered[0]),
+        "best_bar_pct": pct(ordered[-1]),
+        "downside_semideviation_pct": pct(downside),
+        "quantiles_pct": {
+            "p01": pct(q01),
+            "p05": pct(q05),
+            "p50": pct(q50),
+            "p95": pct(q95),
+            "p99": pct(q99),
+        },
+    }
+
+
+def _jarque_bera(skew: float | None, excess_kurtosis: float | None,
+                 observations: int) -> dict | None:
+    if skew is None or excess_kurtosis is None or observations < 8:
+        return None
+    statistic = observations / 6.0 * (skew * skew + 0.25 * excess_kurtosis * excess_kurtosis)
+    return {
+        "statistic": statistic,
+        "df": 2,
+        "p_value": _chi2_sf(statistic, 2),
+    }
+
+
+def _range_volatilities(bars: list[dict]) -> dict:
+    """Parkinson, Garman-Klass and Rogers-Satchell range volatility per bar."""
+    ranges = [math.log(bar["high"] / bar["low"]) for bar in bars
+              if bar["high"] > 0 and bar["low"] > 0 and bar["high"] >= bar["low"]]
+    parkinson = None
+    if ranges:
+        mean_sq = sum(value * value for value in ranges) / len(ranges)
+        parkinson = math.sqrt(max(0.0, mean_sq) / (4.0 * math.log(2.0)))
+
+    gk_terms: list[float] = []
+    rs_terms: list[float] = []
+    for bar in bars:
+        open_price = bar.get("open")
+        high, low, close = bar["high"], bar["low"], bar["close"]
+        if open_price is None or open_price <= 0:
+            continue
+        if high < low or high <= 0 or low <= 0 or close <= 0:
+            continue
+        hl = math.log(high / low)
+        co = math.log(close / open_price)
+        hc = math.log(high / close)
+        ho = math.log(high / open_price)
+        lc = math.log(low / close)
+        lo = math.log(low / open_price)
+        gk_terms.append(0.5 * hl * hl - (2.0 * math.log(2.0) - 1.0) * co * co)
+        rs_terms.append(hc * ho + lc * lo)
+
+    def root_mean(terms: list[float]) -> float | None:
+        if not terms:
+            return None
+        mean_value = sum(terms) / len(terms)
+        return math.sqrt(mean_value) if mean_value > 0 else None
+
+    return {
+        "parkinson": parkinson,
+        "garman_klass": root_mean(gk_terms),
+        "rogers_satchell": root_mean(rs_terms),
+    }
 
 
 def _block_bootstrap(returns: list[float],
@@ -482,6 +737,9 @@ def _clean_bars(rows: list[dict] | tuple[dict, ...]) -> list[dict]:
     for row in rows:
         if not isinstance(row, dict):
             continue
+        open_price = _finite(row.get("open"))
+        if open_price is not None and open_price <= 0:
+            open_price = None
         high = _finite(row.get("high"))
         low = _finite(row.get("low"))
         close = _finite(row.get("close"))
@@ -491,6 +749,7 @@ def _clean_bars(rows: list[dict] | tuple[dict, ...]) -> list[dict]:
             continue
         cleaned.append({
             "time": str(row.get("time") if row.get("time") is not None else ""),
+            "open": open_price,
             "high": high,
             "low": low,
             "close": close,
@@ -565,12 +824,9 @@ def analyze_bars(rows: list[dict] | tuple[dict, ...],
             kurtosis = ((sum((value - mean) ** 4 for value in returns) / len(returns))
                         / (m2 ** 2) - 3.0)
 
-    ranges = [math.log(bar["high"] / bar["low"]) for bar in bars
-              if bar["high"] > 0 and bar["low"] > 0 and bar["high"] >= bar["low"]]
-    parkinson = None
-    if ranges:
-        mean_sq = sum(value * value for value in ranges) / len(ranges)
-        parkinson = math.sqrt(max(0.0, mean_sq) / (4.0 * math.log(2.0)))
+    range_vols = _range_volatilities(bars)
+    parkinson = range_vols["parkinson"]
+    jarque_bera = _jarque_bera(skew, kurtosis, len(returns))
 
     ac_lags = {f"lag{lag}": _autocorr(returns, lag) for lag in (1, 2, 3, 4, 5)}
     ci95 = 1.96 / math.sqrt(len(returns))
@@ -596,13 +852,23 @@ def analyze_bars(rows: list[dict] | tuple[dict, ...],
     entropy = _permutation_entropy(returns)
     bootstrap = _block_bootstrap(returns, bootstrap_resamples, bootstrap_seed)
     split_half = _split_half(returns)
+    arch_lm = [item for item in (_arch_lm(returns, 5), _arch_lm(returns, 10))
+               if item is not None]
+    squared_memory = _squared_memory(returns)
+    leverage = _leverage(returns)
+    tail_risk = _tail_risk(returns)
 
     metrics = {
         "drift_per_bar_pct": mean * 100.0,
         "volatility_per_bar_pct": std * 100.0 if std is not None else None,
         "parkinson_volatility_pct": parkinson * 100.0 if parkinson is not None else None,
+        "garman_klass_volatility_pct": (range_vols["garman_klass"] * 100.0
+                                        if range_vols["garman_klass"] is not None else None),
+        "rogers_satchell_volatility_pct": (range_vols["rogers_satchell"] * 100.0
+                                           if range_vols["rogers_satchell"] is not None else None),
         "skew": skew,
         "excess_kurtosis": kurtosis,
+        "jarque_bera": jarque_bera,
         "autocorrelation": ac_lags,
         "autocorrelation_ci95": ci95,
         "ljung_box": {
@@ -618,6 +884,13 @@ def analyze_bars(rows: list[dict] | tuple[dict, ...],
         "permutation_entropy": entropy,
         "bootstrap": bootstrap,
         "split_half": split_half,
+        "volatility_dynamics": {
+            "arch_lm": arch_lm,
+            "squared_autocorrelation": squared_memory["autocorrelation"],
+            "squared_ljung_box": squared_memory["ljung_box"],
+            "leverage": leverage,
+        },
+        "tail_risk": tail_risk,
     }
     payload = {
         "available": True,
@@ -666,8 +939,17 @@ def _read_candles(path: Path) -> list[dict]:
                 continue
             if high < low:
                 continue
+            open_price = None
+            if row.get("open") not in (None, ""):
+                try:
+                    candidate = float(row["open"])
+                except (TypeError, ValueError):
+                    candidate = None
+                if candidate is not None and math.isfinite(candidate) and candidate > 0:
+                    open_price = candidate
             rows.append({
                 "time": str(row.get("time") or "").strip(),
+                "open": open_price,
                 "high": high,
                 "low": low,
                 "close": close,

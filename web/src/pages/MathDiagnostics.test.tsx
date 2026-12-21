@@ -60,8 +60,11 @@ function payload(overrides: Record<string, unknown> = {}) {
       drift_per_bar_pct: 0.0012,
       volatility_per_bar_pct: 0.1449,
       parkinson_volatility_pct: 0.1488,
+      garman_klass_volatility_pct: 0.148863,
+      rogers_satchell_volatility_pct: 0.152006,
       skew: 0.1783,
       excess_kurtosis: 13.284,
+      jarque_bera: { statistic: 58709.084088, df: 2, p_value: 0 },
       autocorrelation: { lag1: -0.0224, lag2: -0.0026, lag3: -0.0239 },
       autocorrelation_ci95: 0.0219,
       ljung_box: { statistic: 14.543, df: 10, p_value: 0.1496 },
@@ -121,6 +124,41 @@ function payload(overrides: Record<string, unknown> = {}) {
           autocorrelation_lag1: true,
         },
       },
+      volatility_dynamics: {
+        arch_lm: [
+          {
+            lags: 5,
+            observations: 7974,
+            r_squared: 0.013186,
+            statistic: 105.14749,
+            p_value: 0,
+          },
+          {
+            lags: 10,
+            observations: 7969,
+            r_squared: 0.01427,
+            statistic: 113.721182,
+            p_value: 0,
+          },
+        ],
+        squared_autocorrelation: { lag1: 0.086214, lag2: 0.049073 },
+        squared_ljung_box: { statistic: 147.033353, df: 10, p_value: 0 },
+        leverage: {
+          return_next_squared_correlation: 0.019741,
+          down_vs_up_next_abs_ratio: 0.960506,
+          down_observations: 4004,
+          up_observations: 3966,
+        },
+      },
+      tail_risk: {
+        var_95_pct: 0.211681,
+        expected_shortfall_95_pct: 0.320462,
+        var_99_pct: 0.377932,
+        expected_shortfall_99_pct: 0.544233,
+        worst_bar_pct: -1.74127,
+        best_bar_pct: 1.643473,
+        downside_semideviation_pct: 0.101313,
+      },
     },
     ...overrides,
   };
@@ -154,6 +192,21 @@ describe("MathDiagnosticsPage", () => {
     expect(screen.getByText("Hurst vs 0.5: same side")).toBeInTheDocument();
     expect(screen.getByText("VR(2) vs 1: same side")).toBeInTheDocument();
     expect(screen.getByText("AC(1) vs 0: same side")).toBeInTheDocument();
+    expect(screen.getByText("Volatility dynamics and tails")).toBeInTheDocument();
+    expect(screen.getByText("Tail risk and normality")).toBeInTheDocument();
+    expect(screen.getByText("Garman-Klass range vol")).toBeInTheDocument();
+    expect(screen.getByText("Rogers-Satchell range vol")).toBeInTheDocument();
+    expect(screen.getByText("ARCH-LM Q(5)")).toBeInTheDocument();
+    expect(screen.getByText("105.15")).toBeInTheDocument();
+    expect(screen.getByText("Squared-return AC(1)")).toBeInTheDocument();
+    expect(screen.getAllByText("+0.0862").length).toBeGreaterThan(0);
+    expect(screen.getByText("Jarque-Bera p")).toBeInTheDocument();
+    expect(screen.getByText("Historical VaR 95% (1 bar)")).toBeInTheDocument();
+    expect(screen.getByText("Expected shortfall 95%")).toBeInTheDocument();
+    expect(screen.getByText("0.212%")).toBeInTheDocument();
+    expect(screen.getByText("-1.741%")).toBeInTheDocument();
+    expect(screen.getByText("Downside deviation (below 0)")).toBeInTheDocument();
+    expect(screen.getAllByText("<0.0001").length).toBeGreaterThanOrEqual(4);
     expect(screen.getByText("How to read this")).toBeInTheDocument();
     expect(screen.getByText(/not evidence of a tradable edge/i)).toBeInTheDocument();
     expect(screen.getByText(/live\/funded trading remains disabled/i)).toBeInTheDocument();
@@ -209,5 +262,7 @@ describe("MathDiagnosticsPage", () => {
     expect(screen.queryByText("Sample structure")).not.toBeInTheDocument();
     expect(screen.queryByText("Variance-ratio ladder")).not.toBeInTheDocument();
     expect(screen.queryByText("Robustness checks")).not.toBeInTheDocument();
+    expect(screen.queryByText("Volatility dynamics and tails")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tail risk and normality")).not.toBeInTheDocument();
   });
 });

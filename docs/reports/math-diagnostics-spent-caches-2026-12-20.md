@@ -27,6 +27,17 @@ tradable edge**.
     seed, block length scaled to `2 * n^(1/3)`) for AC(1), VR(2) and VR(4);
   - split-half repeats of Hurst, VR(2) and AC(1) with a same-side-of-null
     consistency flag;
+  - volatility dynamics: Engle ARCH-LM test at 5 and 10 lags (n x R-squared
+    from squared demeaned returns on their own lags), squared-return
+    autocorrelation lags 1-5 with a 10-lag Ljung-Box test, and leverage-style
+    next-bar proxies (`corr(r_t, r_(t+1)^2)` and the down/up ratio of mean
+    `|r_(t+1)|` after negative versus positive bars);
+  - range-volatility cross-checks per bar: Parkinson, Garman-Klass and
+    Rogers-Satchell (the latter two when `open` is present in the cache);
+  - Jarque-Bera normality test from sample skewness and excess kurtosis;
+  - empirical one-bar tail risk: 95%/99% historical VaR and expected
+    shortfall, worst/best bar, downside deviation below zero and a quantile
+    summary;
   - AR(1) calibration on demeaned log closes interpreted as an
     Ornstein-Uhlenbeck process (`phi`, `speed = 1 - phi`, half-life
     `-ln(2) / ln(phi)` when `0 < phi < 1`);
@@ -40,18 +51,23 @@ tradable edge**.
   including `xauusd_trial1`, is rejected with `422 validation_error`.
 - `/math` console page (`Math Diagnostics`): dataset selector, structure
   summary, variance-ratio ladder (homoskedastic and robust), distribution/memory
-  cards, OU calibration, block-bootstrap/split-half robustness panel and a
-  methodology panel with explicit "no edge claim / spent cache" notes and
-  unavailable/error states.
+  cards, volatility dynamics/tail panel (ARCH-LM, squared-return memory,
+  leverage proxies, range volatility estimators, Jarque-Bera, historical
+  VaR/expected shortfall), tail risk panel, OU calibration,
+  block-bootstrap/split-half robustness panel and a methodology panel with
+  explicit "no edge claim / spent cache" notes and unavailable/error states.
 - `scripts/math_diagnostics.py`: reproducible CLI (`--dataset`, `--all`,
-  `--json`).
+  `--json`) with ARCH-LM and Jarque-Bera p columns and 95% expected shortfall.
 - Tests: `tests/test_math_service.py` covers chi-square survival, i.i.d.
   near-random-walk behaviour, negative- and positive-autocorrelation regimes,
   OU parameter recovery, robust-variance behaviour under volatility clustering,
   DFA ordering, deterministic block-bootstrap intervals, split-half
-  consistency, minimum-length handling, malformed/short bars, allow-listed
-  reads and rejection of trial-like keys; `tests/test_api_foundation.py` covers
-  auth, the live endpoint, robust/DFA/bootstrap payload fields, allow-list
+  consistency, ARCH-LM sensitivity to clustered versus i.i.d. variance,
+  leverage-ratio asymmetry, Jarque-Bera fat-tail rejection, range-volatility
+  identities and missing-open fallback, tail-risk ordering, cache reuse and
+  refresh, minimum-length handling, malformed/short bars, allow-listed reads
+  and rejection of trial-like keys; `tests/test_api_foundation.py` covers auth,
+  the live endpoint, robust/DFA/bootstrap/ARCH/tail payload fields, allow-list
   metadata and 422 on unsupported datasets; web tests cover rendering, dataset
   switching and unreadable-cache states.
 
@@ -114,6 +130,60 @@ The robust check therefore **weakens, rather than strengthens**, the tiny
 mean-reverting tilt: the nominal homoskedastic p-values were mostly an artefact
 of assuming constant variance and ignoring multiplicity.
 
+### Volatility dynamics and tails follow-up (2026-12-21)
+
+The next layer tested whether the constant-variance Gaussian assumption holds
+at all, and measured tail risk and range-volatility cross-checks.
+
+| Dataset | Realized vol/bar | Parkinson | Garman-Klass | Rogers-Satchell | ARCH-LM Q(5) (p) | ARCH-LM Q(10) (p) | Squared AC(1) | Squared LB Q(10) (p) | Jarque-Bera (p) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `xauusd_m15_dev` | 0.1449% | 0.1488% | 0.1489% | 0.1520% | 105.15 (<0.0001) | 113.72 (<0.0001) | +0.0862 | 147.03 (<0.0001) | 58,709.1 (<0.0001) |
+| `xauusd_m15_later` | 0.1594% | 0.1643% | 0.1655% | 0.1741% | 132.99 (<0.0001) | 194.98 (<0.0001) | +0.0982 | 288.29 (<0.0001) | 28,342.8 (<0.0001) |
+| `xauusd_h1_year` | 0.3790% | 0.3859% | 0.3907% | 0.4009% | 243.80 (<0.0001) | 350.50 (<0.0001) | +0.1340 | 661.59 (<0.0001) | 83,311.1 (<0.0001) |
+
+`p` values are reported as `<0.0001` when the six-decimal payload rounds to
+zero; on the underlying samples they are far smaller.
+
+| Dataset | VaR 95% (1 bar) | ES 95% | VaR 99% | ES 99% | Worst bar | Downside dev. (below 0) | Down/up next \|r\| ratio | corr(r_t, r_(t+1)^2) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `xauusd_m15_dev` | 0.2117% | 0.3205% | 0.3779% | 0.5442% | -1.7413% | 0.1013% | 0.9605 | +0.0197 |
+| `xauusd_m15_later` | 0.2306% | 0.3507% | 0.4158% | 0.5932% | -1.3982% | 0.1098% | 0.9936 | +0.0164 |
+| `xauusd_h1_year` | 0.5186% | 0.9284% | 1.1822% | 1.7699% | -5.8846% | 0.2799% | 0.9948 | -0.0408 |
+
+Across all 12 allow-listed spent caches:
+
+- **Heteroskedasticity is universal.** ARCH-LM Q(5) ranged 66.22–558.56 and
+  Q(10) 72.50–562.42; every p-value is below the six-decimal floor. Squared
+  return autocorrelation at lag 1 was positive everywhere (+0.0615 to +0.2487),
+  and squared-return Ljung-Box Q(10) ranged 86.54–697.18 with every p-value
+  below the floor. The i.i.d. constant-variance null is rejected in every
+  spent cache.
+- **Fat tails are universal.** Jarque-Bera statistics ranged 10,682.7–2,632,734
+  with every p-value below the floor. Across all 12 caches excess kurtosis
+  ranged 6.69–88.48 and skew -4.745 to +0.705 (the three XAUUSD windows had
+  excess kurtosis 10.98–18.42 and skew -1.054 to +0.563).
+- **Range estimators agree closely.** Garman-Klass 0.0311–0.3907%, Rogers-
+  Satchell 0.0311–0.4009%, Parkinson 0.0316–0.3859% and close-to-close realized
+  vol 0.0335–0.3790% across the 12 caches, so the volatility level is not an
+  artefact of one estimator. They require `open`, which all caches carry; if a
+  cache omits it, those two fields fail closed as unavailable.
+- **Leverage is mixed across symbols.** The down/up next-|return| ratio ranged
+  0.9492–1.1424 and `corr(r_t, r_(t+1)^2)` ranged -0.1632 to +0.0339. USDJPY
+  showed the clearest leverage-like pattern (ratios 1.12, corr -0.163 to
+  -0.052), while XAUUSD showed no consistent effect (ratios 0.961, 0.994,
+  0.995; corr +0.020, +0.016, -0.041).
+- **One-bar tail risk is large relative to microstructure costs.** Across the
+  12 caches, 95% historical VaR ranged 0.0463–0.5186%, 95% expected shortfall
+  0.0744–0.9284%, downside deviation 0.0231–0.2799%, and the worst single bar
+  ranged -5.885% to -0.383%. These are in-sample one-bar descriptions, not
+  forecasts or risk limits.
+
+This reinforces the earlier verdict from a second direction: the data are
+strongly conditionally heteroskedastic and fat-tailed, so normal-theory
+variance-ratio z-scores and AR(1)/OU Gaussian reading overstate precision. Any
+future hypothesis must pre-specify volatility scaling, tail-robust inference and
+costs. It still does **not** change any strategy, configuration or permission.
+
 ## 3. How to read these numbers honestly
 
 - **Shape is close to a random walk, with a very small mean-reverting tilt.**
@@ -140,9 +210,14 @@ of assuming constant variance and ignoring multiplicity.
   been used in earlier studies and overlap each other. Any pattern here is
   in-sample description; no parameter was tuned and no candidate was
   registered.
-- **Fat tails are visible.** Excess kurtosis 10.98–18.42 and non-zero skew
-  confirm rare large moves, another reason a Gaussian/AR(1) reading would
-  overstate the small linear dependence.
+- **Fat tails and conditional heteroskedasticity are strong.** Across all 12
+  caches excess kurtosis ranged 6.69–88.48 (10.98–18.42 on XAUUSD) and skew
+  -4.745 to +0.705; universal ARCH-LM rejection, universal Jarque-Bera
+  rejection and positive squared-return autocorrelation (+0.0615 to +0.2487)
+  show returns are neither Gaussian nor constant variance. Three range
+  estimators agree with realized volatility, so the clustering is not an
+  artefact of one measure. Another reason Gaussian/AR(1) standard errors
+  overstate the tiny linear dependence.
 
 ## 4. Verdict and next steps
 
@@ -151,13 +226,13 @@ entry rule on these windows. The existing locked forward trial remains the
 only path to promotion: keep collecting fresh `trial1` bars, do not peek at
 them, and evaluate at or after **2027-01-27 23:59 UTC** with at least 100
 candidate trades. If it fails, this diagnostics layer can help specify and
-pre-register a genuinely new hypothesis (with costs and multiple-testing
-allowances) before a new untouched window is allocated. Live and funded
-trading stay disabled.
+pre-register a genuinely new hypothesis (with costs, volatility scaling,
+tail-robust inference and multiple-testing allowances) before a new untouched
+window is allocated. Live and funded trading stay disabled.
 
 ## 5. Verification
 
-- Python: `junit` 709 tests, 0 failures, 0 errors, 0 skipped.
+- Python: `junit` 715 tests, 0 failures, 0 errors, 0 skipped.
 - Web: 127 tests passed across 31 test files; `npm run typecheck` and
   `npm run build` pass.
 - Frozen source digest unchanged:

@@ -63,6 +63,18 @@ function pText(value: number | null | undefined): string {
   return value.toFixed(4);
 }
 
+function pctText(value: number | null | undefined, digits = 3): string {
+  return typeof value === "number" && Number.isFinite(value)
+    ? `${num(value, digits)}%`
+    : EM_DASH;
+}
+
+function signedPctOrDash(value: number | null | undefined, digits = 3): string {
+  return typeof value === "number" && Number.isFinite(value)
+    ? `${signed(value, digits)}%`
+    : EM_DASH;
+}
+
 function vrFor(metrics: MathMetrics | undefined, q: number): MathVarianceRatio | undefined {
   return (metrics?.variance_ratio ?? []).find((item) => item.q === q);
 }
@@ -560,6 +572,108 @@ function RobustnessPanel({ metrics }: { metrics: MathMetrics | undefined }) {
   );
 }
 
+function VolatilityDynamicsPanel({ metrics }: { metrics: MathMetrics | undefined }) {
+  const dynamics = metrics?.volatility_dynamics;
+  const arch = dynamics?.arch_lm ?? [];
+  const arch5 = arch.find((item) => item.lags === 5);
+  const arch10 = arch.find((item) => item.lags === 10);
+  const squaredAc = dynamics?.squared_autocorrelation ?? {};
+  const squaredLb = dynamics?.squared_ljung_box ?? {};
+  const leverage = dynamics?.leverage;
+  const jb = metrics?.jarque_bera;
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Volatility dynamics and tails"
+        eyebrow="ARCH effects, range volatility and fat tails - descriptive"
+      />
+      <div className="p-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <KeyValue
+            label="Realized vol (close-close)"
+            value={pctText(metrics?.volatility_per_bar_pct)}
+          />
+          <KeyValue label="Parkinson range vol" value={pctText(metrics?.parkinson_volatility_pct)} />
+          <KeyValue
+            label="Garman-Klass range vol"
+            value={pctText(metrics?.garman_klass_volatility_pct)}
+          />
+          <KeyValue
+            label="Rogers-Satchell range vol"
+            value={pctText(metrics?.rogers_satchell_volatility_pct)}
+          />
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-4 border-t border-ink-700/70 pt-4 sm:grid-cols-3">
+          <KeyValue label="ARCH-LM Q(5)" value={numberOrDash(arch5?.statistic, 2)} />
+          <KeyValue label="ARCH-LM p (5)" value={pText(arch5?.p_value)} />
+          <KeyValue label="ARCH-LM p (10)" value={pText(arch10?.p_value)} />
+          <KeyValue label="Squared-return AC(1)" value={signedOrDash(squaredAc.lag1, 4)} />
+          <KeyValue label="Squared Ljung-Box p" value={pText(squaredLb.p_value)} />
+          <KeyValue label="Jarque-Bera p" value={pText(jb?.p_value)} />
+          <KeyValue
+            label="Return vs next squared corr."
+            value={signedOrDash(leverage?.return_next_squared_correlation, 4)}
+          />
+          <KeyValue
+            label="Down/up next |return| ratio"
+            value={numberOrDash(leverage?.down_vs_up_next_abs_ratio, 3)}
+          />
+          <KeyValue label="Jarque-Bera statistic" value={numberOrDash(jb?.statistic, 1)} />
+        </div>
+      </div>
+      <p className="border-t border-ink-700/70 px-4 py-2.5 text-[10px] leading-relaxed text-mist-600">
+        ARCH-LM is observations x R-squared from regressing squared demeaned returns on 5 or 10
+        of its own lags; a small p rejects constant variance. The Garman-Klass and
+        Rogers-Satchell estimators combine each bar's open, high, low and close and are
+        unavailable when open is missing. A down/up next-|return| ratio above 1 means larger
+        absolute moves followed down bars. These describe dependence in variance, not a
+        direction or timing rule.
+      </p>
+    </Panel>
+  );
+}
+
+function TailRiskPanel({ metrics }: { metrics: MathMetrics | undefined }) {
+  const tail = metrics?.tail_risk;
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Tail risk and normality"
+        eyebrow="Empirical one-bar losses and fat tails - inspected window only"
+      />
+      <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+        <KeyValue label="Historical VaR 95% (1 bar)" value={pctText(tail?.var_95_pct)} />
+        <KeyValue
+          label="Expected shortfall 95%"
+          value={pctText(tail?.expected_shortfall_95_pct)}
+        />
+        <KeyValue label="Historical VaR 99% (1 bar)" value={pctText(tail?.var_99_pct)} />
+        <KeyValue
+          label="Expected shortfall 99%"
+          value={pctText(tail?.expected_shortfall_99_pct)}
+        />
+        <KeyValue label="Worst bar" value={signedPctOrDash(tail?.worst_bar_pct)} />
+        <KeyValue label="Best bar" value={signedPctOrDash(tail?.best_bar_pct)} />
+        <KeyValue
+          label="Downside deviation (below 0)"
+          value={pctText(tail?.downside_semideviation_pct)}
+        />
+        <KeyValue label="Jarque-Bera p (normality)" value={pText(metrics?.jarque_bera?.p_value)} />
+      </div>
+      <p className="border-t border-ink-700/70 px-4 py-2.5 text-[10px] leading-relaxed text-mist-600">
+        VaR and expected shortfall are historical one-bar loss magnitudes from the empirical
+        return quantiles (positive = loss, negative if the lower tail is still a gain). They
+        describe this spent window only, ignore multi-bar moves, positions, spread, commission
+        and slippage, and are not a risk limit or forecast. Jarque-Bera tests Gaussian skewness
+        and kurtosis (df 2); a tiny p rejects normality, which is why normal-theory z-scores
+        overstate evidence on these windows.
+      </p>
+    </Panel>
+  );
+}
+
 function MethodPanel() {
   return (
     <Panel>
@@ -599,6 +713,16 @@ function MethodPanel() {
             whole blocks to preserve local dependence, and split-half repeats H, VR(2) and AC(1) on
             each half to expose instability. A sign flip between halves or an unadjusted interval
             excluding the null is a warning sign, not a signal.
+          </p>
+        </div>
+        <div className="flex items-start gap-2">
+          <Activity className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" aria-hidden />
+          <p>
+            <span className="text-mist-200">Volatility and tails:</span> ARCH-LM and
+            squared-return Ljung-Box check whether variance is constant; the range estimators
+            cross-check realized volatility, and historical VaR/ES plus Jarque-Bera summarise
+            tail risk. Small p-values here mean the i.i.d. Gaussian assumptions behind simple
+            z-tests are unreliable, not that direction can be forecast.
           </p>
         </div>
         <p className="border-t border-ink-700/70 pt-3 text-mist-500">
@@ -688,6 +812,10 @@ export function MathDiagnosticsPage() {
           <div className="grid gap-4 xl:grid-cols-2">
             <VarianceRatioPanel metrics={payload.metrics} />
             <DistributionPanel metrics={payload.metrics} />
+          </div>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <VolatilityDynamicsPanel metrics={payload.metrics} />
+            <TailRiskPanel metrics={payload.metrics} />
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
             <OuPanel metrics={payload.metrics} />

@@ -895,12 +895,56 @@ export interface MathSplitHalf {
   } | null;
 }
 
+export interface MathArchLm {
+  lags?: number;
+  observations?: number;
+  r_squared?: number | null;
+  statistic?: number | null;
+  p_value?: number | null;
+}
+
+export interface MathVolatilityDynamics {
+  arch_lm?: MathArchLm[];
+  squared_autocorrelation?: Record<string, number | null>;
+  squared_ljung_box?: {
+    statistic?: number | null;
+    df?: number | null;
+    p_value?: number | null;
+  } | null;
+  leverage?: {
+    return_next_squared_correlation?: number | null;
+    down_vs_up_next_abs_ratio?: number | null;
+    down_observations?: number;
+    up_observations?: number;
+  } | null;
+}
+
+export interface MathTailRisk {
+  var_95_pct?: number | null;
+  expected_shortfall_95_pct?: number | null;
+  var_99_pct?: number | null;
+  expected_shortfall_99_pct?: number | null;
+  worst_bar_pct?: number | null;
+  best_bar_pct?: number | null;
+  downside_semideviation_pct?: number | null;
+  quantiles_pct?: Record<string, number | null> | null;
+}
+
+export interface MathJarqueBera {
+  statistic?: number | null;
+  df?: number | null;
+  p_value?: number | null;
+}
+
 export interface MathMetrics {
   drift_per_bar_pct?: number | null;
   volatility_per_bar_pct?: number | null;
   parkinson_volatility_pct?: number | null;
+  garman_klass_volatility_pct?: number | null;
+  rogers_satchell_volatility_pct?: number | null;
   skew?: number | null;
   excess_kurtosis?: number | null;
+  jarque_bera?: MathJarqueBera | null;
   autocorrelation?: Record<string, number | null>;
   autocorrelation_ci95?: number | null;
   ljung_box?: {
@@ -931,6 +975,8 @@ export interface MathMetrics {
   permutation_entropy?: number | null;
   bootstrap?: MathBootstrapInterval | null;
   split_half?: MathSplitHalf | null;
+  volatility_dynamics?: MathVolatilityDynamics | null;
+  tail_risk?: MathTailRisk | null;
 }
 
 export interface MathDiagnosticsPayload {

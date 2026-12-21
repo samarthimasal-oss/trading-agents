@@ -33,6 +33,12 @@ def _fmt(value, digits=3):
     return f"{value:.{digits}f}"
 
 
+def _fmt_p(value):
+    if value is None:
+        return "-"
+    return "<0.0001" if value < 0.0001 else f"{value:.4f}"
+
+
 def primary_datasets() -> list[str]:
     return [key for key in DATASETS_BY_KEY
             if key.startswith("xauusd_")]
@@ -58,6 +64,10 @@ def row(payload: dict) -> dict:
     vr2_ci = (bootstrap.get("ci95") or {}).get("variance_ratio_q2")
     split = metrics.get("split_half") or {}
     same = split.get("same_side_of_null") or {}
+    dynamics = metrics.get("volatility_dynamics") or {}
+    arch = {item["lags"]: item for item in dynamics.get("arch_lm") or []}
+    jarque_bera = metrics.get("jarque_bera") or {}
+    tail = metrics.get("tail_risk") or {}
 
     def flag(value):
         return "?" if value is None else ("Y" if value else "N")
@@ -84,6 +94,13 @@ def row(payload: dict) -> dict:
         "efficiency_ratio": metrics.get("efficiency_ratio"),
         "permutation_entropy": metrics.get("permutation_entropy"),
         "volatility_per_bar_pct": metrics.get("volatility_per_bar_pct"),
+        "garman_klass_volatility_pct": metrics.get("garman_klass_volatility_pct"),
+        "arch_lm_p5": (arch.get(5) or {}).get("p_value"),
+        "arch_lm_p10": (arch.get(10) or {}).get("p_value"),
+        "squared_autocorr_lag1": (dynamics.get("squared_autocorrelation") or {}).get("lag1"),
+        "jarque_bera_p": jarque_bera.get("p_value"),
+        "var_95_pct": tail.get("var_95_pct"),
+        "expected_shortfall_95_pct": tail.get("expected_shortfall_95_pct"),
         "structure": payload["structure"]["code"],
     }
 
@@ -114,7 +131,8 @@ def main(argv: list[str] | None = None) -> int:
 
     header = (f"{'dataset':<20} {'bars':>5} {'H':>6} {'DFA':>6} {'VR2':>6} "
               f"{'VR2 p_rob':>9} {'VR2 95% CI':>17} {'split':>7} "
-              f"{'OU HL':>8} {'ER':>6} {'PE':>6} {'structure':<12}")
+              f"{'OU HL':>8} {'ER':>6} {'PE':>6} {'ARCHp5':>7} {'JBp':>7} "
+              f"{'ES95%':>6} {'structure':<12}")
     print(header)
     print("-" * len(header))
     for payload in payloads:
@@ -127,11 +145,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{item['dataset']:<20} {item['observations']:>5} "
               f"{_fmt(item['hurst']):>6} {_fmt(item['hurst_dfa']):>6} "
               f"{_fmt(item['vr2']):>6} "
-              f"{_fmt(item['vr2_p_robust'], 4):>9} {ci_text:>17} "
+              f"{_fmt_p(item['vr2_p_robust']):>9} {ci_text:>17} "
               f"{item['split_same'] or '-':>7} "
               f"{_fmt(item['ou_half_life_bars'], 1):>8} "
               f"{_fmt(item['efficiency_ratio']):>6} "
               f"{_fmt(item['permutation_entropy']):>6} "
+              f"{_fmt_p(item['arch_lm_p5']):>7} "
+              f"{_fmt_p(item['jarque_bera_p']):>7} "
+              f"{_fmt(item['expected_shortfall_95_pct']):>6} "
               f"{item['structure']:<12}")
     return 0
 

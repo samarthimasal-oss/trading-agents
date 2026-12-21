@@ -291,8 +291,14 @@ payloads render as unavailable with the reason instead of raising, and a
 section (for example `trading` as a list) is rejected with `503 config_invalid`
 naming the sections; `/health` reports `config.ok=false` and degrades, while
 startup tolerates malformed sections and uses safe loopback bridge defaults.
-The full suite is **709 passed** (web 127 across 31 test files, typecheck and
-build pass).
+The read-only Math Diagnostics service, `/math` page and CLI
+(`scripts/math_diagnostics.py`) expose descriptive statistics over 12
+allow-listed spent caches (never `trial1`): Hurst/DFA, robust variance ratios,
+block-bootstrap and split-half checks, realized/Parkinson/Garman-Klass/
+Rogers-Satchell volatility, Jarque-Bera, ARCH-LM and squared-return memory,
+leverage proxies and one-bar historical VaR/expected shortfall; they change no
+strategy or permission. The full suite is **715 passed** (web 127 across 31
+test files, typecheck and build pass).
 
 ## Where the V2 pieces live
 

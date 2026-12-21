@@ -142,9 +142,13 @@ it changes no strategy/config and never reads `trial1`. A robustness follow-up
 added Lo-MacKinlay heteroskedasticity-robust variance-ratio z/p, circular
 block-bootstrap intervals, order-1 DFA and split-half stability; the robust
 check weakens rather than strengthens the nominal tilt (no robust VR(2) p below
-0.0567 across the 12 caches). Latest verified suite after that addition: **709
-Python tests passed**; web **127 tests passed across 31 files**, typecheck and
-build pass.
+0.0567 across the 12 caches). The volatility/tail follow-up shows universal
+conditional heteroskedasticity (ARCH-LM and squared-return memory), fat tails
+(Jarque-Bera), mixed leverage-style proxies and range volatility agreeing with
+close-to-close realized volatility; this again argues for volatility-scaled,
+tail-robust inference rather than a tradable edge. Latest verified suite after
+that addition: **715 Python tests passed**; web **127 tests passed across 31
+files**, typecheck and build pass.
 
 ## 6. Next honest steps
 
