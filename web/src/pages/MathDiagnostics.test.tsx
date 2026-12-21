@@ -159,6 +159,51 @@ function payload(overrides: Record<string, unknown> = {}) {
         best_bar_pct: 1.643473,
         downside_semideviation_pct: 0.101313,
       },
+      volatility_scaling: {
+        ewma_decay: 0.94,
+        warmup_observations: 30,
+        observations: 7949,
+        latest_ewma_volatility_pct: 0.098558,
+        skew: -0.018605,
+        excess_kurtosis: 30.775286,
+        jarque_bera: { statistic: 313693.905718, df: 2, p_value: 0 },
+        autocorrelation_lag1: -0.019449,
+        variance_ratio_q2: 0.980662,
+        variance_ratio_q2_p_robust: 0.128366,
+        squared_autocorrelation_lag1: 0.008714,
+        squared_ljung_box_p: 0.989869,
+        arch_lm: [
+          {
+            lags: 5,
+            observations: 7944,
+            r_squared: 0.000111,
+            statistic: 0.878057,
+            p_value: 0.97179,
+          },
+          {
+            lags: 10,
+            observations: 7939,
+            r_squared: 0.000314,
+            statistic: 2.491845,
+            p_value: 0.990994,
+          },
+        ],
+      },
+      extreme_tail_risk: {
+        tail_fraction: 0.1,
+        evt_probability: 0.01,
+        observations: 7979,
+        loss_observations: 4004,
+        loss_exceedances: 400,
+        loss_threshold_pct: 0.211659,
+        loss_hill_tail_index: 2.897986,
+        evt_var_99_pct: 0.369167,
+        evt_expected_shortfall_99_pct: 0.563672,
+        gain_observations: 3967,
+        gain_exceedances: 396,
+        gain_threshold_pct: 0.213414,
+        gain_hill_tail_index: 2.616188,
+      },
     },
     ...overrides,
   };
@@ -194,6 +239,27 @@ describe("MathDiagnosticsPage", () => {
     expect(screen.getByText("AC(1) vs 0: same side")).toBeInTheDocument();
     expect(screen.getByText("Volatility dynamics and tails")).toBeInTheDocument();
     expect(screen.getByText("Tail risk and normality")).toBeInTheDocument();
+    expect(screen.getByText("EWMA volatility scaling")).toBeInTheDocument();
+    expect(screen.getByText("Extreme-value tails")).toBeInTheDocument();
+    expect(screen.getByText("EWMA decay (lambda)")).toBeInTheDocument();
+    expect(screen.getByText("Standardized observations")).toBeInTheDocument();
+    expect(screen.getByText("7,949")).toBeInTheDocument();
+    expect(screen.getByText("Latest EWMA vol / bar")).toBeInTheDocument();
+    expect(screen.getByText("0.099%")).toBeInTheDocument();
+    expect(screen.getByText("ARCH-LM Q(5) scaled")).toBeInTheDocument();
+    expect(screen.getByText("0.88")).toBeInTheDocument();
+    expect(screen.getByText("Squared-return AC(1) scaled")).toBeInTheDocument();
+    expect(screen.getByText("+0.0087")).toBeInTheDocument();
+    expect(screen.getByText("Standardized excess kurtosis")).toBeInTheDocument();
+    expect(screen.getByText("30.78")).toBeInTheDocument();
+    expect(screen.getByText("Loss Hill tail index")).toBeInTheDocument();
+    expect(screen.getByText("2.898")).toBeInTheDocument();
+    expect(screen.getByText("Gain Hill tail index")).toBeInTheDocument();
+    expect(screen.getByText("EVT VaR 99% (Pareto)")).toBeInTheDocument();
+    expect(screen.getByText("0.369%")).toBeInTheDocument();
+    expect(screen.getByText("EVT ES 99% (Pareto)")).toBeInTheDocument();
+    expect(screen.getByText("0.564%")).toBeInTheDocument();
+    expect(screen.getByText("400 / 4,004")).toBeInTheDocument();
     expect(screen.getByText("Garman-Klass range vol")).toBeInTheDocument();
     expect(screen.getByText("Rogers-Satchell range vol")).toBeInTheDocument();
     expect(screen.getByText("ARCH-LM Q(5)")).toBeInTheDocument();
@@ -203,7 +269,7 @@ describe("MathDiagnosticsPage", () => {
     expect(screen.getByText("Jarque-Bera p")).toBeInTheDocument();
     expect(screen.getByText("Historical VaR 95% (1 bar)")).toBeInTheDocument();
     expect(screen.getByText("Expected shortfall 95%")).toBeInTheDocument();
-    expect(screen.getByText("0.212%")).toBeInTheDocument();
+    expect(screen.getAllByText("0.212%")).toHaveLength(2);
     expect(screen.getByText("-1.741%")).toBeInTheDocument();
     expect(screen.getByText("Downside deviation (below 0)")).toBeInTheDocument();
     expect(screen.getAllByText("<0.0001").length).toBeGreaterThanOrEqual(4);
@@ -264,5 +330,7 @@ describe("MathDiagnosticsPage", () => {
     expect(screen.queryByText("Robustness checks")).not.toBeInTheDocument();
     expect(screen.queryByText("Volatility dynamics and tails")).not.toBeInTheDocument();
     expect(screen.queryByText("Tail risk and normality")).not.toBeInTheDocument();
+    expect(screen.queryByText("EWMA volatility scaling")).not.toBeInTheDocument();
+    expect(screen.queryByText("Extreme-value tails")).not.toBeInTheDocument();
   });
 });

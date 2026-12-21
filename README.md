@@ -197,8 +197,10 @@ Centre, Signal Funnel, Trade Journal, Math Diagnostics and System & Logs:
   circular block-bootstrap 95% intervals, split-half stability,
   realized/Parkinson/Garman-Klass/Rogers-Satchell volatility, skew, excess
   kurtosis, Jarque-Bera, ARCH-LM lags 5/10, squared-return autocorrelation and
-  Ljung-Box, leverage-style next-bar proxies, and empirical one-bar 95%/99%
-  historical VaR/expected shortfall). The pending `trial1` cache is not
+  Ljung-Box, leverage-style next-bar proxies, empirical one-bar 95%/99%
+  historical VaR/expected shortfall, causal EWMA volatility scaling (lambda
+  0.94) that re-tests clustering on standardized returns, Hill tail indices and
+  a Pareto EVT 99% loss estimate). The pending `trial1` cache is not
   allow-listed and cannot be selected; values are descriptive only, carry no
   edge claim, and never change config or trading permissions. Also available as
   `python scripts/math_diagnostics.py`.

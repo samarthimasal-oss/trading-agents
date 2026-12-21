@@ -930,6 +930,38 @@ export interface MathTailRisk {
   quantiles_pct?: Record<string, number | null> | null;
 }
 
+export interface MathVolatilityScaling {
+  ewma_decay?: number;
+  warmup_observations?: number;
+  observations?: number;
+  latest_ewma_volatility_pct?: number | null;
+  skew?: number | null;
+  excess_kurtosis?: number | null;
+  jarque_bera?: MathJarqueBera | null;
+  autocorrelation_lag1?: number | null;
+  variance_ratio_q2?: number | null;
+  variance_ratio_q2_p_robust?: number | null;
+  squared_autocorrelation_lag1?: number | null;
+  squared_ljung_box_p?: number | null;
+  arch_lm?: MathArchLm[];
+}
+
+export interface MathExtremeTailRisk {
+  tail_fraction?: number | null;
+  evt_probability?: number | null;
+  observations?: number | null;
+  loss_observations?: number | null;
+  loss_exceedances?: number | null;
+  loss_threshold_pct?: number | null;
+  loss_hill_tail_index?: number | null;
+  evt_var_99_pct?: number | null;
+  evt_expected_shortfall_99_pct?: number | null;
+  gain_observations?: number | null;
+  gain_exceedances?: number | null;
+  gain_threshold_pct?: number | null;
+  gain_hill_tail_index?: number | null;
+}
+
 export interface MathJarqueBera {
   statistic?: number | null;
   df?: number | null;
@@ -977,6 +1009,8 @@ export interface MathMetrics {
   split_half?: MathSplitHalf | null;
   volatility_dynamics?: MathVolatilityDynamics | null;
   tail_risk?: MathTailRisk | null;
+  volatility_scaling?: MathVolatilityScaling | null;
+  extreme_tail_risk?: MathExtremeTailRisk | null;
 }
 
 export interface MathDiagnosticsPayload {

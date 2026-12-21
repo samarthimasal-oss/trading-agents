@@ -674,6 +674,140 @@ function TailRiskPanel({ metrics }: { metrics: MathMetrics | undefined }) {
   );
 }
 
+function VolatilityScalingPanel({ metrics }: { metrics: MathMetrics | undefined }) {
+  const scaling = metrics?.volatility_scaling;
+  const arch = scaling?.arch_lm ?? [];
+  const arch5 = arch.find((item) => item.lags === 5);
+  const arch10 = arch.find((item) => item.lags === 10);
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="EWMA volatility scaling"
+        eyebrow="Causal z-scores and re-tested volatility clustering"
+      />
+      <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+        <KeyValue label="EWMA decay (lambda)" value={numberOrDash(scaling?.ewma_decay, 2)} />
+        <KeyValue
+          label="Warmup bars (seed)"
+          value={numberOrDash(scaling?.warmup_observations, 0)}
+        />
+        <KeyValue
+          label="Standardized observations"
+          value={numberOrDash(scaling?.observations, 0)}
+        />
+        <KeyValue
+          label="Latest EWMA vol / bar"
+          value={pctText(scaling?.latest_ewma_volatility_pct)}
+        />
+        <KeyValue label="ARCH-LM Q(5) scaled" value={numberOrDash(arch5?.statistic, 2)} />
+        <KeyValue label="ARCH-LM p (5) scaled" value={pText(arch5?.p_value)} />
+        <KeyValue label="ARCH-LM p (10) scaled" value={pText(arch10?.p_value)} />
+        <KeyValue
+          label="Squared-return AC(1) scaled"
+          value={signedOrDash(scaling?.squared_autocorrelation_lag1, 4)}
+        />
+        <KeyValue
+          label="Squared Ljung-Box p scaled"
+          value={pText(scaling?.squared_ljung_box_p)}
+        />
+        <KeyValue
+          label="Standardized AC(1)"
+          value={signedOrDash(scaling?.autocorrelation_lag1, 4)}
+        />
+        <KeyValue
+          label="VR(2) scaled"
+          value={numberOrDash(scaling?.variance_ratio_q2, 3)}
+        />
+        <KeyValue
+          label="VR(2) robust p scaled"
+          value={pText(scaling?.variance_ratio_q2_p_robust)}
+        />
+        <KeyValue
+          label="Standardized excess kurtosis"
+          value={numberOrDash(scaling?.excess_kurtosis, 2)}
+        />
+        <KeyValue
+          label="Jarque-Bera p (scaled)"
+          value={pText(scaling?.jarque_bera?.p_value)}
+        />
+      </div>
+      <p className="border-t border-ink-700/70 px-4 py-2.5 text-[10px] leading-relaxed text-mist-600">
+        Each return is divided by the square root of a causal EWMA variance seeded on the
+        first 30 squared returns (lambda 0.94), then the clustering checks are repeated.
+        Where clustering was purely volatility scaling the ARCH-LM and squared-return
+        portmanteau p-values rise sharply; remaining fat tails or dependence mean
+        i.i.d. normal-theory z-scores are still unreliable. The latest EWMA volatility is
+        the last estimated per-bar sigma in this window, not a forecast or limit.
+      </p>
+    </Panel>
+  );
+}
+
+function tailCounts(
+  exceedances: number | null | undefined,
+  observations: number | null | undefined,
+): string {
+  if (
+    typeof exceedances !== "number" ||
+    !Number.isFinite(exceedances) ||
+    typeof observations !== "number" ||
+    !Number.isFinite(observations)
+  ) {
+    return EM_DASH;
+  }
+  return `${num(exceedances, 0)} / ${num(observations, 0)}`;
+}
+
+function ExtremeTailRiskPanel({ metrics }: { metrics: MathMetrics | undefined }) {
+  const extreme = metrics?.extreme_tail_risk;
+  const lossCounts = tailCounts(extreme?.loss_exceedances, extreme?.loss_observations);
+  const gainCounts = tailCounts(extreme?.gain_exceedances, extreme?.gain_observations);
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Extreme-value tails"
+        eyebrow="Hill tail indices and Pareto EVT 99% loss - descriptive"
+      />
+      <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+        <KeyValue
+          label="Loss Hill tail index"
+          value={numberOrDash(extreme?.loss_hill_tail_index, 3)}
+        />
+        <KeyValue
+          label="Gain Hill tail index"
+          value={numberOrDash(extreme?.gain_hill_tail_index, 3)}
+        />
+        <KeyValue
+          label="Loss 90th-pct threshold"
+          value={pctText(extreme?.loss_threshold_pct)}
+        />
+        <KeyValue
+          label="Gain 90th-pct threshold"
+          value={pctText(extreme?.gain_threshold_pct)}
+        />
+        <KeyValue label="EVT VaR 99% (Pareto)" value={pctText(extreme?.evt_var_99_pct)} />
+        <KeyValue
+          label="EVT ES 99% (Pareto)"
+          value={pctText(extreme?.evt_expected_shortfall_99_pct)}
+        />
+        <KeyValue label="Loss exceedances / obs" value={lossCounts} />
+        <KeyValue label="Gain exceedances / obs" value={gainCounts} />
+      </div>
+      <p className="border-t border-ink-700/70 px-4 py-2.5 text-[10px] leading-relaxed text-mist-600">
+        Hill indices fit the top 10% of each side&apos;s observations; a lower index means a
+        heavier tail, and indices above 2 imply finite variance under the Pareto model. The
+        EVT 99% loss extrapolates the fitted loss tail from its threshold to a 1% per-bar
+        probability using the total bar count, with expected shortfall alpha / (alpha - 1)
+        times VaR. Fits need at least 50 observations per side; compare with the historical
+        VaR and ES above. These are uncalibrated descriptive tail fits on a spent window,
+        not a forecast, risk limit or signal.
+      </p>
+    </Panel>
+  );
+}
+
 function MethodPanel() {
   return (
     <Panel>
@@ -723,6 +857,17 @@ function MethodPanel() {
             cross-check realized volatility, and historical VaR/ES plus Jarque-Bera summarise
             tail risk. Small p-values here mean the i.i.d. Gaussian assumptions behind simple
             z-tests are unreliable, not that direction can be forecast.
+          </p>
+        </div>
+        <div className="flex items-start gap-2">
+          <Activity className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" aria-hidden />
+          <p>
+            <span className="text-mist-200">EWMA scaling and EVT tails:</span> returns are
+            standardised by a causal EWMA variance (lambda 0.94) and the clustering checks
+            repeated, showing how much dependence is volatility scaling alone. Hill indices
+            fit the top 10% of losses and gains; a Pareto EVT estimate extrapolates the loss
+            tail to a 1% per-bar quantile. Both are uncalibrated descriptive fits on spent
+            windows, not risk limits or signals.
           </p>
         </div>
         <p className="border-t border-ink-700/70 pt-3 text-mist-500">
@@ -816,6 +961,10 @@ export function MathDiagnosticsPage() {
           <div className="grid gap-4 xl:grid-cols-2">
             <VolatilityDynamicsPanel metrics={payload.metrics} />
             <TailRiskPanel metrics={payload.metrics} />
+          </div>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <VolatilityScalingPanel metrics={payload.metrics} />
+            <ExtremeTailRiskPanel metrics={payload.metrics} />
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
             <OuPanel metrics={payload.metrics} />

@@ -17,20 +17,26 @@ robust z/p, autocorrelation and Ljung-Box, circular block-bootstrap 95%
 intervals, split-half stability, AR(1)/Ornstein-Uhlenbeck half-life, efficiency
 ratio, permutation entropy, realized/Parkinson/Garman-Klass/Rogers-Satchell
 volatility, higher moments, Jarque-Bera, ARCH-LM lags 5/10, squared-return
-autocorrelation/Ljung-Box, leverage-style next-bar proxies and empirical
-one-bar 95%/99% historical VaR/expected shortfall. On the three XAUUSD spent
-windows the shape is close to a random walk with a tiny mean-reverting tilt
-(H 0.495–0.527, VR(2) 0.969–0.983, AC(1) -0.016 to -0.031) and no edge claim;
-after the robust follow-up no spent cache has a significant robust VR(2) at 5%
-(p 0.0567–0.8258) and 6 of 36 unadjusted bootstrap intervals exclude their
-null. The volatility/tail follow-up finds universal conditional
+autocorrelation/Ljung-Box, leverage-style next-bar proxies, empirical
+one-bar 95%/99% historical VaR/expected shortfall, causal EWMA volatility
+scaling (lambda 0.94) that re-tests clustering on standardized returns, and
+Hill tail indices with a Pareto EVT 99% loss estimate. On the three XAUUSD
+spent windows the shape is close to a random walk with a tiny mean-reverting
+tilt (H 0.495–0.527, VR(2) 0.969–0.983, AC(1) -0.016 to -0.031) and no edge
+claim; after the robust follow-up no spent cache has a significant robust VR(2)
+at 5% (p 0.0567–0.8258) and 6 of 36 unadjusted bootstrap intervals exclude
+their null. The volatility/tail follow-up finds universal conditional
 heteroskedasticity and fat tails across the 12 caches, mixed leverage proxies
-and range volatility that agrees with close-to-close realized volatility —
-again warning that Gaussian/AR(1) standard errors overstate precision rather
-than supporting a strategy. No strategy/config code changed. Exposed as the
-read-only `GET /api/v1/math/diagnostics` endpoint, `/math` console page and
+and range volatility that agrees with close-to-close realized volatility. EWMA
+scaling removes most linear variance clustering (ARCH-LM still rejects in only
+1 of 12 caches) while standardized excess kurtosis stays 10.0–75.3 and
+Jarque-Bera still rejects everywhere; Hill tail indices are 2.11–2.92 and the
+Pareto EVT 99% VaR is 0.94–1.03x the historical 99% VaR with ES 0.4–19.2%
+higher — again warning that Gaussian/AR(1) standard errors overstate precision
+rather than supporting a strategy. No strategy/config code changed. Exposed as
+the read-only `GET /api/v1/math/diagnostics` endpoint, `/math` console page and
 `python scripts/math_diagnostics.py`. Latest full suite after this addition:
-**715 passed**; web 127 passed across 31 test files, typecheck and build pass.
+**719 passed**; web 127 passed across 31 test files, typecheck and build pass.
 
 ## Edge, adaptation and external-repo review (Python/console, 2026-12-20)
 

@@ -14,10 +14,15 @@ from api.services.math_service import (
     _arch_lm,
     _block_bootstrap,
     _chi2_sf,
+    _ewma_standardized,
+    _extreme_tail_risk,
+    _hill_tail,
     _hurst_dfa,
     _jarque_bera,
     _leverage,
+    _squared_memory,
     _variance_ratio,
+    _volatility_scaling,
     analyze_bars,
 )
 
@@ -300,6 +305,145 @@ def test_analysis_reports_arch_tail_and_normality_metrics_for_clustered_returns(
     quantiles = tail["quantiles_pct"]
     assert (quantiles["p01"] <= quantiles["p05"] <= quantiles["p50"]
             <= quantiles["p95"] <= quantiles["p99"])
+
+
+def test_ewma_standardization_is_causal_and_absorbs_volatility_clustering():
+    raw = raw_ar_returns(2000, 0.0, seed=5, clustered=True)
+    fitted = _ewma_standardized(raw, decay=0.94, warmup=30)
+
+    assert fitted is not None
+    standardized, latest_variance = fitted
+    assert len(standardized) == len(raw) - 30
+    assert latest_variance > 0
+    seed_variance = sum(value * value for value in raw[:30]) / 30
+    first_variance = 0.94 * seed_variance + 0.06 * raw[29] ** 2
+    assert standardized[0] == pytest.approx(raw[30] / math.sqrt(first_variance))
+
+    changed = raw[:-1] + [raw[-1] * 5.0]
+    changed_standardized, _ = _ewma_standardized(changed, decay=0.94, warmup=30)
+    assert changed_standardized[:-1] == standardized[:-1]
+    assert changed_standardized[-1] != standardized[-1]
+
+    raw_arch = _arch_lm(raw, 5)
+    scaled = _volatility_scaling(raw)
+    assert scaled["ewma_decay"] == 0.94
+    assert scaled["warmup_observations"] == 30
+    assert scaled["observations"] == 1970
+    assert scaled["latest_ewma_volatility_pct"] > 0
+    assert [item["lags"] for item in scaled["arch_lm"]] == [5, 10]
+    assert scaled["arch_lm"][0]["statistic"] < raw_arch["statistic"]
+    raw_memory = _squared_memory(raw)
+    assert (scaled["squared_autocorrelation_lag1"]
+            < raw_memory["autocorrelation"]["lag1"])
+    assert scaled["squared_ljung_box_p"] > raw_memory["ljung_box"]["p_value"]
+    assert scaled["jarque_bera"]["df"] == 2
+    assert scaled["variance_ratio_q2"] is not None
+    assert scaled["variance_ratio_q2_p_robust"] is not None
+
+    custom = _volatility_scaling(raw, decay=0.90, warmup=40)
+    assert custom["ewma_decay"] == 0.90
+    assert custom["warmup_observations"] == 40
+    assert custom["observations"] == 1960
+
+    assert _ewma_standardized(raw[:50]) is None
+    assert _ewma_standardized([0.0] * 100) is None
+    assert _ewma_standardized(raw, decay=1.0) is None
+    assert _volatility_scaling(raw[:50]) is None
+
+
+def test_hill_tail_recovers_pareto_index_and_rejects_invalid_inputs():
+    rng = random.Random(17)
+    alpha = 2.5
+    values = [(1.0 - rng.random()) ** (-1.0 / alpha) for _ in range(4000)]
+    fit = _hill_tail(values, 0.10)
+
+    assert fit["observations"] == 4000
+    assert fit["exceedances"] == 400
+    assert fit["threshold"] == sorted(values, reverse=True)[400]
+    assert fit["tail_index"] == pytest.approx(alpha, rel=0.12)
+    assert _hill_tail([1.0] * 49, 0.10) is None
+    assert _hill_tail([1.0] * 60, 0.05) is None
+    assert _hill_tail([0.0] * 100, 0.10) is None
+    assert _hill_tail(values, 0.0) is None
+    assert _hill_tail(values, 1.0) is None
+
+
+def test_extreme_tail_risk_estimates_both_tails_and_pareto_quantile():
+    rng = random.Random(23)
+    loss_alpha, gain_alpha = 2.5, 2.2
+    losses = [(1.0 - rng.random()) ** (-1.0 / loss_alpha) for _ in range(1500)]
+    gains = [(1.0 - rng.random()) ** (-1.0 / gain_alpha) for _ in range(1500)]
+    returns = []
+    for loss, gain in zip(losses, gains):
+        returns.extend([-0.01 * loss, 0.01 * gain])
+    risk = _extreme_tail_risk(returns)
+
+    assert risk["tail_fraction"] == 0.10
+    assert risk["evt_probability"] == 0.01
+    assert risk["observations"] == 3000
+    assert risk["loss_observations"] == 1500
+    assert risk["gain_observations"] == 1500
+    assert risk["loss_exceedances"] == 150
+    assert risk["gain_exceedances"] == 150
+    assert risk["loss_threshold_pct"] > 0
+    assert risk["gain_threshold_pct"] > 0
+    assert risk["loss_hill_tail_index"] == pytest.approx(loss_alpha, rel=0.15)
+    assert risk["gain_hill_tail_index"] == pytest.approx(gain_alpha, rel=0.15)
+    assert risk["evt_var_99_pct"] == pytest.approx(
+        risk["loss_threshold_pct"]
+        * (risk["loss_exceedances"] / (risk["observations"] * 0.01))
+        ** (1.0 / risk["loss_hill_tail_index"]),
+        rel=1e-6,
+    )
+    assert risk["evt_expected_shortfall_99_pct"] > risk["evt_var_99_pct"]
+    # Pareto(alpha, xm=1%) with half the bars losing: exact 1% loss quantile.
+    exact_var_pct = 1.0 * (0.5 / 0.01) ** (1.0 / loss_alpha)
+    assert risk["evt_var_99_pct"] == pytest.approx(exact_var_pct, rel=0.20)
+
+    assert _extreme_tail_risk([0.0] * 199) is None
+    assert _extreme_tail_risk([0.0] * 300) is None
+    all_positive = _extreme_tail_risk([0.001 * (1 + index % 17) for index in range(300)])
+    assert all_positive["loss_observations"] == 0
+    assert all_positive["loss_hill_tail_index"] is None
+    assert all_positive["gain_observations"] == 300
+    assert all_positive["gain_hill_tail_index"] is not None
+    assert all_positive["evt_var_99_pct"] is None
+    sparse = [-0.01 * (1 + index) for index in range(100)] + [0.001] * 1900
+    sparse_risk = _extreme_tail_risk(sparse)
+    assert sparse_risk["loss_observations"] == 100
+    assert sparse_risk["gain_observations"] == 1900
+    assert sparse_risk["loss_hill_tail_index"] is not None
+    assert sparse_risk["evt_var_99_pct"] is None
+    assert sparse_risk["evt_expected_shortfall_99_pct"] is None
+
+
+def test_analysis_reports_volatility_scaling_and_extreme_tails():
+    raw = raw_ar_returns(2000, 0.0, seed=5, clustered=True)
+    payload = analyze_bars(bars_from_returns(raw), bootstrap_resamples=20)
+    metrics = payload["metrics"]
+
+    scaling = metrics["volatility_scaling"]
+    dynamics = metrics["volatility_dynamics"]
+    assert scaling["ewma_decay"] == 0.94
+    assert scaling["warmup_observations"] == 30
+    assert scaling["observations"] == 1970
+    assert scaling["latest_ewma_volatility_pct"] > 0
+    assert [item["lags"] for item in scaling["arch_lm"]] == [5, 10]
+    assert scaling["arch_lm"][0]["statistic"] < dynamics["arch_lm"][0]["statistic"]
+    assert scaling["squared_autocorrelation_lag1"] < dynamics["squared_autocorrelation"]["lag1"]
+    assert scaling["variance_ratio_q2"] is not None
+
+    extreme = metrics["extreme_tail_risk"]
+    assert extreme["observations"] == 2000
+    assert extreme["loss_hill_tail_index"] > 0
+    assert extreme["gain_hill_tail_index"] > 0
+    assert extreme["loss_threshold_pct"] > 0
+    assert extreme["evt_var_99_pct"] > extreme["loss_threshold_pct"]
+    assert extreme["evt_expected_shortfall_99_pct"] > extreme["evt_var_99_pct"]
+
+    short = analyze_bars(bars_from_returns(raw[:128]), bootstrap_resamples=20)["metrics"]
+    assert short["volatility_scaling"]["observations"] == 98
+    assert short["extreme_tail_risk"] is None
 
 
 def test_analysis_cache_reuses_file_stat_and_refreshes_on_change(tmp_path):

@@ -146,9 +146,14 @@ check weakens rather than strengthens the nominal tilt (no robust VR(2) p below
 conditional heteroskedasticity (ARCH-LM and squared-return memory), fat tails
 (Jarque-Bera), mixed leverage-style proxies and range volatility agreeing with
 close-to-close realized volatility; this again argues for volatility-scaled,
-tail-robust inference rather than a tradable edge. Latest verified suite after
-that addition: **715 Python tests passed**; web **127 tests passed across 31
-files**, typecheck and build pass.
+tail-robust inference rather than a tradable edge. The EWMA-scaling/EVT
+follow-up then shows causal EWMA standardization (lambda 0.94) removes most
+linear ARCH/squared-return clustering (only 1 of 12 caches still rejects at 5%)
+while standardized excess kurtosis stays 10.0–75.3 and Jarque-Bera still
+rejects everywhere; Hill loss/gain tail indices are 2.11–2.92 and the Pareto
+EVT 99% VaR is 0.94–1.03x the historical 99% VaR with ES 0.4–19.2% higher.
+Latest verified suite after that addition: **719 Python tests passed**; web
+**127 tests passed across 31 files**, typecheck and build pass.
 
 ## 6. Next honest steps
 

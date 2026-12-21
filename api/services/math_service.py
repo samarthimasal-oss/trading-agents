@@ -26,6 +26,10 @@ MIN_BARS = 128
 DEFAULT_DATASET = "xauusd_m15_dev"
 BOOTSTRAP_RESAMPLES = 200
 BOOTSTRAP_SEED = 20261220
+EWMA_DECAY = 0.94
+EWMA_WARMUP_BARS = 30
+EVT_TAIL_FRACTION = 0.10
+EVT_PROBABILITY = 0.01
 
 NO_EDGE_NOTE = (
     "Descriptive statistics on an allow-listed spent research cache. "
@@ -337,6 +341,68 @@ def _leverage(returns: list[float]) -> dict | None:
     }
 
 
+def _ewma_standardized(returns: list[float], decay: float = EWMA_DECAY,
+                       warmup: int = EWMA_WARMUP_BARS
+                       ) -> tuple[list[float], float] | None:
+    """Causal RiskMetrics-style EWMA standardisation and final variance."""
+    n = len(returns)
+    if n <= warmup + 20 or warmup < 2 or not 0.0 < decay < 1.0:
+        return None
+    seed = returns[:warmup]
+    variance = sum(value * value for value in seed) / warmup
+    if variance <= 0 or not math.isfinite(variance):
+        return None
+    standardized: list[float] = []
+    for index in range(warmup, n):
+        variance = decay * variance + (1.0 - decay) * returns[index - 1] ** 2
+        if variance <= 0 or not math.isfinite(variance):
+            return None
+        standardized.append(returns[index] / math.sqrt(variance))
+    return standardized, variance
+
+
+def _volatility_scaling(returns: list[float], decay: float = EWMA_DECAY,
+                        warmup: int = EWMA_WARMUP_BARS) -> dict | None:
+    """Re-run dependence and clustering checks on causal EWMA-z returns."""
+    fitted = _ewma_standardized(returns, decay=decay, warmup=warmup)
+    if fitted is None:
+        return None
+    standardized, latest_variance = fitted
+    n = len(standardized)
+    mean = _mean(standardized)
+    m2 = sum((value - mean) ** 2 for value in standardized) / n
+    skew = None
+    kurtosis = None
+    if m2 > 0:
+        skew = (sum((value - mean) ** 3 for value in standardized) / n) / (m2 ** 1.5)
+        kurtosis = ((sum((value - mean) ** 4 for value in standardized) / n)
+                    / (m2 ** 2) - 3.0)
+    variance_ratio = _variance_ratio(standardized, 2)
+    squared_memory = _squared_memory(standardized)
+    arch_lm = [item for item in (_arch_lm(standardized, 5),
+                                 _arch_lm(standardized, 10))
+               if item is not None]
+    return {
+        "ewma_decay": decay,
+        "warmup_observations": warmup,
+        "observations": n,
+        "latest_ewma_volatility_pct": math.sqrt(latest_variance) * 100.0,
+        "skew": skew,
+        "excess_kurtosis": kurtosis,
+        "jarque_bera": _jarque_bera(skew, kurtosis, n),
+        "autocorrelation_lag1": _autocorr(standardized, 1),
+        "variance_ratio_q2": (variance_ratio["ratio"]
+                              if variance_ratio is not None else None),
+        "variance_ratio_q2_p_robust": (
+            variance_ratio.get("p_value_robust")
+            if variance_ratio is not None else None
+        ),
+        "squared_autocorrelation_lag1": squared_memory["autocorrelation"]["lag1"],
+        "squared_ljung_box_p": squared_memory["ljung_box"]["p_value"],
+        "arch_lm": arch_lm,
+    }
+
+
 def _autocorr(returns: list[float], lag: int) -> float | None:
     n = len(returns)
     if n <= lag + 1:
@@ -534,6 +600,80 @@ def _tail_risk(returns: list[float]) -> dict | None:
             "p95": pct(q95),
             "p99": pct(q99),
         },
+    }
+
+
+def _hill_tail(values: list[float],
+               fraction: float = EVT_TAIL_FRACTION) -> dict | None:
+    """Hill tail index for positive values above their top-tail threshold."""
+    n = len(values)
+    if n < 50 or not 0.0 < fraction < 1.0:
+        return None
+    exceedances = int(n * fraction)
+    if exceedances < 5 or exceedances >= n:
+        return None
+    ordered = sorted(values, reverse=True)
+    threshold = ordered[exceedances]
+    if threshold <= 0:
+        return None
+    logs = [math.log(value / threshold) for value in ordered[:exceedances]
+            if value > 0]
+    if len(logs) != exceedances:
+        return None
+    total = sum(logs)
+    if total <= 0:
+        return None
+    tail_index = exceedances / total
+    if not math.isfinite(tail_index) or tail_index <= 0:
+        return None
+    return {
+        "observations": n,
+        "exceedances": exceedances,
+        "threshold": threshold,
+        "tail_index": tail_index,
+    }
+
+
+def _extreme_tail_risk(returns: list[float],
+                       fraction: float = EVT_TAIL_FRACTION,
+                       probability: float = EVT_PROBABILITY) -> dict | None:
+    """Hill tail indices on both sides and a Pareto EVT 99% loss estimate."""
+    if len(returns) < 200 or not 0.0 < probability < 1.0:
+        return None
+    losses = [-value for value in returns if value < 0]
+    gains = [value for value in returns if value > 0]
+    loss_fit = _hill_tail(losses, fraction)
+    gain_fit = _hill_tail(gains, fraction)
+    if loss_fit is None and gain_fit is None:
+        return None
+    var99 = None
+    es99 = None
+    if loss_fit is not None:
+        ratio = (loss_fit["exceedances"]
+                 / (len(returns) * probability))
+        if ratio >= 1.0:
+            alpha = loss_fit["tail_index"]
+            var99 = loss_fit["threshold"] * ratio ** (1.0 / alpha)
+            if alpha > 1.0:
+                es99 = var99 * alpha / (alpha - 1.0)
+
+    def pct(value: float | None) -> float | None:
+        return None if value is None else value * 100.0
+
+    return {
+        "tail_fraction": fraction,
+        "evt_probability": probability,
+        "observations": len(returns),
+        "loss_observations": len(losses),
+        "loss_exceedances": loss_fit["exceedances"] if loss_fit else None,
+        "loss_threshold_pct": pct(loss_fit["threshold"]) if loss_fit else None,
+        "loss_hill_tail_index": loss_fit["tail_index"] if loss_fit else None,
+        "evt_var_99_pct": pct(var99),
+        "evt_expected_shortfall_99_pct": pct(es99),
+        "gain_observations": len(gains),
+        "gain_exceedances": gain_fit["exceedances"] if gain_fit else None,
+        "gain_threshold_pct": pct(gain_fit["threshold"]) if gain_fit else None,
+        "gain_hill_tail_index": gain_fit["tail_index"] if gain_fit else None,
     }
 
 
@@ -857,6 +997,8 @@ def analyze_bars(rows: list[dict] | tuple[dict, ...],
     squared_memory = _squared_memory(returns)
     leverage = _leverage(returns)
     tail_risk = _tail_risk(returns)
+    volatility_scaling = _volatility_scaling(returns)
+    extreme_tail_risk = _extreme_tail_risk(returns)
 
     metrics = {
         "drift_per_bar_pct": mean * 100.0,
@@ -891,6 +1033,8 @@ def analyze_bars(rows: list[dict] | tuple[dict, ...],
             "leverage": leverage,
         },
         "tail_risk": tail_risk,
+        "volatility_scaling": volatility_scaling,
+        "extreme_tail_risk": extreme_tail_risk,
     }
     payload = {
         "available": True,

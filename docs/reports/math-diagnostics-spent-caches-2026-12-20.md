@@ -35,6 +35,18 @@ tradable edge**.
   - range-volatility cross-checks per bar: Parkinson, Garman-Klass and
     Rogers-Satchell (the latter two when `open` is present in the cache);
   - Jarque-Bera normality test from sample skewness and excess kurtosis;
+  - causal RiskMetrics-style EWMA volatility scaling (`lambda = 0.94`,
+    30-bar squared-return seed) followed by a full re-test of ARCH-LM,
+    squared-return memory, skew/kurtosis, Jarque-Bera, autocorrelation and
+    variance ratio on the standardized returns, plus the latest EWMA
+    per-bar volatility;
+  - Hill tail indices on the top 10% of negative returns (losses) and
+    positive returns (gains), and a Pareto EVT 99% one-bar loss estimate
+    (`VaR = u * (k / (N * 0.01))^(1/alpha)`, `ES = VaR * alpha / (alpha - 1)`),
+    using total return observations `N`, the threshold `u`, the `k`
+    exceedances and the fitted tail index `alpha`; each side needs at least
+    50 observations and the EVT extrapolation is reported only when the
+    target probability lies beyond the threshold;
   - empirical one-bar tail risk: 95%/99% historical VaR and expected
     shortfall, worst/best bar, downside deviation below zero and a quantile
     summary;
@@ -53,21 +65,26 @@ tradable edge**.
   summary, variance-ratio ladder (homoskedastic and robust), distribution/memory
   cards, volatility dynamics/tail panel (ARCH-LM, squared-return memory,
   leverage proxies, range volatility estimators, Jarque-Bera, historical
-  VaR/expected shortfall), tail risk panel, OU calibration,
+  VaR/expected shortfall), tail risk panel, EWMA volatility-scaling panel,
+  extreme-value Hill/Pareto panel, OU calibration,
   block-bootstrap/split-half robustness panel and a methodology panel with
   explicit "no edge claim / spent cache" notes and unavailable/error states.
 - `scripts/math_diagnostics.py`: reproducible CLI (`--dataset`, `--all`,
-  `--json`) with ARCH-LM and Jarque-Bera p columns and 95% expected shortfall.
+  `--json`) with ARCH-LM and Jarque-Bera p columns, 95% expected shortfall,
+  scaled ARCH-LM p, loss Hill tail index and EVT 99% VaR.
 - Tests: `tests/test_math_service.py` covers chi-square survival, i.i.d.
   near-random-walk behaviour, negative- and positive-autocorrelation regimes,
   OU parameter recovery, robust-variance behaviour under volatility clustering,
   DFA ordering, deterministic block-bootstrap intervals, split-half
   consistency, ARCH-LM sensitivity to clustered versus i.i.d. variance,
   leverage-ratio asymmetry, Jarque-Bera fat-tail rejection, range-volatility
-  identities and missing-open fallback, tail-risk ordering, cache reuse and
-  refresh, minimum-length handling, malformed/short bars, allow-listed reads
-  and rejection of trial-like keys; `tests/test_api_foundation.py` covers auth,
-  the live endpoint, robust/DFA/bootstrap/ARCH/tail payload fields, allow-list
+  identities and missing-open fallback, tail-risk ordering, causal EWMA
+  standardization and its re-tests, Hill Pareto-index recovery and bounds,
+  EVT loss/gain tail estimation, cache reuse and refresh, minimum-length
+  handling, malformed/short bars, allow-listed reads and rejection of
+  trial-like keys; `tests/test_api_foundation.py` covers auth,
+  the live endpoint, robust/DFA/bootstrap/ARCH/tail/scaling/EVT payload fields,
+  fail-closed small-tail handling, allow-list
   metadata and 422 on unsupported datasets; web tests cover rendering, dataset
   switching and unreadable-cache states.
 
@@ -184,6 +201,64 @@ variance-ratio z-scores and AR(1)/OU Gaussian reading overstate precision. Any
 future hypothesis must pre-specify volatility scaling, tail-robust inference and
 costs. It still does **not** change any strategy, configuration or permission.
 
+### EWMA volatility scaling and extreme-value tails follow-up (2026-12-21)
+
+To check how much of the clustering is captured by a simple causal volatility
+model, returns were divided by the square root of an EWMA variance
+(`lambda = 0.94`, seeded on the first 30 squared returns), then the clustering
+and dependence checks were re-run on the standardized observations.
+
+| Dataset | Std. obs | Latest EWMA vol/bar | ARCH-LM Q(5) (p) | ARCH-LM Q(10) (p) | Squared AC(1) | Squared LB p | Excess kurtosis | JB p | AC(1) | VR(2) robust p |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `xauusd_m15_dev` | 7,949 | 0.0986% | 0.88 (0.9718) | 2.49 (0.9910) | +0.0087 | 0.9899 | 30.78 | <0.0001 | -0.0194 | 0.1284 |
+| `xauusd_m15_later` | 5,549 | 0.1892% | 16.40 (0.0058) | 19.88 (0.0304) | +0.0331 | 0.0193 | 13.28 | <0.0001 | -0.0273 | 0.0932 |
+| `xauusd_h1_year` | 5,789 | 0.3104% | 7.93 (0.1600) | 12.45 (0.2563) | +0.0230 | 0.2518 | 10.01 | <0.0001 | -0.0042 | 0.7664 |
+
+Across all 12 caches:
+
+- **EWMA scaling absorbs most linear variance clustering.** Standardized
+  squared-return AC(1) fell from +0.0615–+0.2487 to +0.0045–+0.0331, and the
+  scaled ARCH-LM rejected at 5% in only 1 of 12 caches (`xauusd_m15_later`,
+  p = 0.0058 at 5 lags and 0.0304 at 10); squared Ljung-Box rejected in that
+  same cache only (p = 0.0193). The earlier ARCH and squared-memory rejections
+  therefore mostly reflect a slowly moving volatility scale that a simple
+  causal EWMA captures.
+- **Fat tails survive volatility scaling.** Standardized excess kurtosis
+  remained 10.01–75.27 (raw 6.69–88.48) and Jarque-Bera still rejected in all
+  12 caches (p < 0.0001). EWMA-z returns remain far from Gaussian, so
+  normal-theory standard errors stay unreliable even after variance scaling.
+- **Dependence after scaling is tiny and inconsistent.** Standardized AC(1)
+  was -0.0406 to +0.0059 and VR(2) 0.9595–1.0059. The robust VR(2) p-value fell
+  below 5% in 2 of 12 caches (`gbpusd_m15_dev` 0.0009, `eurusd_m15_dev` 0.0120),
+  with effect sizes near -4% and no multiple-testing adjustment; that is not a
+  tradable edge and no rule was changed.
+
+Hill tail indices (top 10% of each side's observations) and a Pareto
+extrapolation to a 1% per-bar loss probability:
+
+| Dataset | Loss obs / exceedances | Loss Hill alpha | Loss threshold | Gain Hill alpha | EVT VaR 99% | Historical VaR 99% | EVT ES 99% | Historical ES 99% |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `xauusd_m15_dev` | 4,004 / 400 | 2.898 | 0.2117% | 2.616 | 0.3692% | 0.3779% | 0.5637% | 0.5442% |
+| `xauusd_m15_later` | 2,893 / 289 | 2.741 | 0.2254% | 2.442 | 0.4107% | 0.4158% | 0.6467% | 0.5932% |
+| `xauusd_h1_year` | 2,919 / 291 | 2.112 | 0.5185% | 2.238 | 1.1111% | 1.1822% | 2.1104% | 1.7699% |
+
+Across all 12 caches:
+
+- **Heavy but finite-variance tails.** Loss Hill alpha ranged 2.112–2.909 and
+  gain Hill alpha 2.238–2.915. All exceed 2 (finite variance under a Pareto
+  tail) and all are below 4 (infinite fourth moment), matching the persistent
+  excess kurtosis; gain and loss tails are of similar thickness.
+- **EVT VaR agrees with the historical 99% quantile; EVT ES is larger.** The
+  Pareto EVT 99% loss estimate was 0.940–1.032x the historical 99% VaR, while
+  EVT 99% expected shortfall exceeded the historical ES in all 12 caches
+  (+0.4% to +19.2%). The Pareto tail formula
+  `ES = VaR * alpha / (alpha - 1)` adds tail mass beyond the empirical
+  threshold; these are model-based descriptive tail fits on spent windows, not
+  forecasts or risk limits. Each side needs at least 50 observations to fit;
+  the threshold is the 90th percentile of that side's observations and the 1%
+  per-bar probability is applied to the total return count `N`, not just the
+  losing subset.
+
 ## 3. How to read these numbers honestly
 
 - **Shape is close to a random walk, with a very small mean-reverting tilt.**
@@ -218,6 +293,14 @@ costs. It still does **not** change any strategy, configuration or permission.
   estimators agree with realized volatility, so the clustering is not an
   artefact of one measure. Another reason Gaussian/AR(1) standard errors
   overstate the tiny linear dependence.
+- **EWMA scaling and EVT tails narrow the claim.** Causal EWMA scaling removes
+  most ARCH and squared-return significance (only `xauusd_m15_later` still
+  rejects), so the data are well described as conditionally heteroskedastic
+  with a slowly moving scale; standardized excess kurtosis remains 10.0–75.3
+  and Jarque-Bera still rejects, so fat tails are real beyond EWMA scaling.
+  Hill indices 2.11–2.92 put both tails in the finite-variance,
+  infinite-fourth-moment regime; Pareto EVT VaR99 agrees with historical VaR99
+  (0.94–1.03x) while EVT ES99 is 0.4–19.2% higher.
 
 ## 4. Verdict and next steps
 
@@ -232,7 +315,7 @@ window is allocated. Live and funded trading stay disabled.
 
 ## 5. Verification
 
-- Python: `junit` 715 tests, 0 failures, 0 errors, 0 skipped.
+- Python: `junit` 719 tests, 0 failures, 0 errors, 0 skipped.
 - Web: 127 tests passed across 31 test files; `npm run typecheck` and
   `npm run build` pass.
 - Frozen source digest unchanged:

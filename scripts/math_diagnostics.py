@@ -68,6 +68,9 @@ def row(payload: dict) -> dict:
     arch = {item["lags"]: item for item in dynamics.get("arch_lm") or []}
     jarque_bera = metrics.get("jarque_bera") or {}
     tail = metrics.get("tail_risk") or {}
+    scaling = metrics.get("volatility_scaling") or {}
+    scaled_arch = {item["lags"]: item for item in scaling.get("arch_lm") or []}
+    extreme = metrics.get("extreme_tail_risk") or {}
 
     def flag(value):
         return "?" if value is None else ("Y" if value else "N")
@@ -101,6 +104,14 @@ def row(payload: dict) -> dict:
         "jarque_bera_p": jarque_bera.get("p_value"),
         "var_95_pct": tail.get("var_95_pct"),
         "expected_shortfall_95_pct": tail.get("expected_shortfall_95_pct"),
+        "latest_ewma_volatility_pct": scaling.get("latest_ewma_volatility_pct"),
+        "scaled_arch_lm_p5": (scaled_arch.get(5) or {}).get("p_value"),
+        "scaled_squared_autocorr_lag1": scaling.get("squared_autocorrelation_lag1"),
+        "scaled_excess_kurtosis": scaling.get("excess_kurtosis"),
+        "loss_hill_tail_index": extreme.get("loss_hill_tail_index"),
+        "gain_hill_tail_index": extreme.get("gain_hill_tail_index"),
+        "evt_var_99_pct": extreme.get("evt_var_99_pct"),
+        "evt_expected_shortfall_99_pct": extreme.get("evt_expected_shortfall_99_pct"),
         "structure": payload["structure"]["code"],
     }
 
@@ -132,7 +143,8 @@ def main(argv: list[str] | None = None) -> int:
     header = (f"{'dataset':<20} {'bars':>5} {'H':>6} {'DFA':>6} {'VR2':>6} "
               f"{'VR2 p_rob':>9} {'VR2 95% CI':>17} {'split':>7} "
               f"{'OU HL':>8} {'ER':>6} {'PE':>6} {'ARCHp5':>7} {'JBp':>7} "
-              f"{'ES95%':>6} {'structure':<12}")
+              f"{'ES95%':>6} {'zARCHp5':>8} {'HillL':>6} {'EVT99%':>7} "
+              f"{'structure':<12}")
     print(header)
     print("-" * len(header))
     for payload in payloads:
@@ -153,6 +165,9 @@ def main(argv: list[str] | None = None) -> int:
               f"{_fmt_p(item['arch_lm_p5']):>7} "
               f"{_fmt_p(item['jarque_bera_p']):>7} "
               f"{_fmt(item['expected_shortfall_95_pct']):>6} "
+              f"{_fmt_p(item['scaled_arch_lm_p5']):>8} "
+              f"{_fmt(item['loss_hill_tail_index']):>6} "
+              f"{_fmt(item['evt_var_99_pct']):>7} "
               f"{item['structure']:<12}")
     return 0
 
