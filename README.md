@@ -1,10 +1,11 @@
 # TradingAgents for MetaTrader 5
 
-A multi-agent autonomous trading system for your MetaTrader 5 account.
-Quant agents propose trades, a **Kronos foundation model** forecasts price
-paths, a risk agent sizes and filters them, an executor places and manages
-them, and a guardian watches over the whole account. A local web dashboard
-gives you the live picture.
+A multi-agent autonomous trading system for your MetaTrader 5 account. Five
+quant agents propose trades, a risk agent sizes and filters them, and an
+executor places market orders with broker-side SL/TP and closes on opposite
+consensus. **Kronos forecasts are display/scorecard telemetry only** (they do
+not vote or trigger exits), and a guardian watches over the whole account. A
+local web dashboard gives you the live picture.
 
 **Current focus: XAUUSD (gold), intraday.** XAUUSD is the default primary
 symbol; FX pairs remain available as secondary instruments. The project is
@@ -16,6 +17,14 @@ running anything:
 - [`EXISTING_ARCHITECTURE.md`](EXISTING_ARCHITECTURE.md) — how the current system works
 - [`UPGRADE_ROADMAP.md`](UPGRADE_ROADMAP.md) — phased plan and acceptance tests
 - [`REPOSITORY_EVALUATION.md`](REPOSITORY_EVALUATION.md) — reference-repo reuse decisions and licenses
+
+**Lean legacy path (2026-12-22):** the active legacy cycle now runs the five
+quant agents only. The dead-market ATR veto, trading-hours/cooldown gates,
+legacy news blackout, Kronos voting/confluence/exit-watch and live
+partial/breakeven/trailing/time-stop management are removed; broker SL/TP,
+opposite-consensus closes and all risk/safety checks remain. Old config keys
+are still accepted. See
+[`docs/reports/lean-legacy-agent-2026-12-22.md`](docs/reports/lean-legacy-agent-2026-12-22.md).
 
 **Phase 1 is complete on branch `upgrade/phase-1-foundation`:** the backtest
 import collision is fixed, guardian lockouts survive restarts, sizing and
@@ -73,24 +82,21 @@ data/config/code manifests for reproducibility. Full numbers and caveats:
                        +----------+------------+
                                   v  consensus (strength + confidence)
                        +-----------------------+
-  H1/H4/D1 Kronos ---> |  Kronos agent         |  neural forecast (direction,
-  M15  forecast  --->  |                       |  move-in-ATR, path sanity)
-                       +----------+------------+
-                                  v
-                       +-----------------------+
-                       |  Risk agent           |  sizing, spread, hours, news
-                       +----------+------------+  gates, dead-market guard
+                       |  Risk agent           |  sizing, quote/spread,
+                       +----------+------------+  position caps, margin/equity
                        +-----------------------+
                        |  Executor             |  --> MT5 terminal API
-                       |  (orders, SL/TP,      |
-                       |   breakeven, trailing,|
-                       |   Kronos exit-timing) |
+                       |  (market orders with  |      broker SL/TP
+                       |   SL/TP, opposite-    |
+                       |   consensus close)    |
                        +----------+------------+
                                   ^  override
                        +-----------------------+
                        |  Guardian             |  daily-loss + max-drawdown
                        |  (account supervisor) |  -> flatten + lockout
                        +-----------------------+
+
+  H1/H4/D1 + M15 Kronos forecasts -> dashboard / scorecard only (no vote, no exits)
 ```
 
 ## Run the dashboard
@@ -106,9 +112,9 @@ Dashboard highlights:
 
 - **LIVE / DRY-RUN / STOPPED** badge, MT5 connection state, auto-refresh
   countdown + wall-clock pills
-- **LIVE FEED ticker** — real broker events (fills, closes, SL moves,
-  partial closes, rejects) streamed from the execution journal, with flash
-  animation on new events
+- **LIVE FEED ticker** — real broker events (fills, closes, rejects, plus
+  any historical SL/partial events in the journal) streamed from the
+  execution journal, with flash animation on new events
 - Equity / balance / today P&L / floating P&L cards
 - **Risk guard gauges** — day-loss budget and peak-drawdown bars
 - **Market analysis chart** with timeframe tabs (M15/H1/H4/D1), EMA overlays,
@@ -288,24 +294,27 @@ checked before use: a zero, crossed, stale or too-wide feed is labelled
   reports fills / closes / flatten-all automatically. It auto-discovers
   your `chat_id` via `getUpdates` after you send the bot any message.
 
-## 4. News filter & dead-market guard
+## 4. Legacy news & dead-market gates (removed from live entries)
 
-- `news.enabled` — blocks new entries around high-impact calendar events
-  (ForexFactory JSON) for the affected currency ±`window_before_min` /
-  `window_after_min` minutes; the dashboard shows a 📰 chip when active.
-- `risk.dead_market_atr_ratio` — if ATR goes dead vs that symbol's average
-  range, entries are paused and the signal board shows the regime as `dead`.
+The live legacy runner no longer blocks entries on the economic-calendar news
+window or on a dead-market ATR ratio. The old keys remain accepted so existing
+configs keep validating:
 
-## 5. Multi-timeframe forecasts (Kronos v2)
+- `news.enabled` / `news.window_*` — not consulted by the live legacy cycle;
+  the dashboard calendar widget and the dormant V2 path still use the feed.
+- `risk.dead_market_atr_ratio` — the ATR ratio is reported as `regime` context
+  only and never vetoes a signal.
+
+## 5. Multi-timeframe forecasts (Kronos v2, telemetry only)
 
 `kronos.timeframes` (default `["H1","H4","D1"]`) makes the runner forecast
 each additional timeframe **only when that timeframe's bar closes** — cached
 to disk (`state/kronos_tf_cache.json`) so restarts keep the current forecast
-and its grading history. The M15 forecast stays the execution-weighted one;
-higher timeframes feed the committee, the dashboard outlook strip, the trade
-plan chips, and a **±`htf_confluence` nudge** on the M15 consensus (support
-strengthens a signal, opposition weakens it, and a signal that falls back
-below `consensus_threshold` goes flat).
+and its grading history. Forecasts feed the dashboard outlook strip, trade
+plan chips and scorecard only. They do **not** vote in consensus, nudge the
+M15 consensus via `htf_confluence`, or trigger exits. `weight_kronos`,
+`htf_confluence` and `exit_watch` remain accepted config keys and are ignored
+by the live runner (the research replay still calls `forecast_signal`).
 
 - `ensemble_runs` — independent forecast passes per timeframe (default 3).
   The median path is used; `agreement` is the share of runs that voted the
@@ -316,7 +325,7 @@ below `consensus_threshold` goes flat).
   calibration. Results are stored in `state/kronos_score.json` and shown in
   the legacy dashboard and the FastAPI Learning Centre (overall, per timeframe,
   per horizon, calibration bins and "unanimous vs split" form), so you can see
-  whether Kronos is earning its vote weight.
+  whether Kronos is earning its keep as a display signal.
 
 ## 6. Five independent strategy engines (research)
 
@@ -388,8 +397,8 @@ yet wired into the live executor; `signal_mode=engines` is a later phase.
 
 ### Research replay of the live quant stack (`research/backtest.py`)
 
-The five quant agents + Kronos path that the runner actually trades is measured
-by `research/backtest.py`. Its execution model is causal and conservative:
+The historical five quant agents + Kronos path is measured by
+`research/backtest.py`. Its execution model is causal and conservative:
 
 ```text
 decision on bar i -> fill at bar i+1 open
@@ -403,6 +412,10 @@ trailing stop only moves by trailing_step_atr * ATR
 optional time stop from risk.time_stop_minutes
 cooldown = ceil(live seconds / bar seconds), never shorter than live
 ```
+
+The replay keeps the historical partial/breakeven/trailing/time-stop, cooldown
+and dead-market model so existing research stays comparable; the live legacy
+runner no longer applies those rules.
 
 The optional `backtest` config block documents the cost assumptions:
 
@@ -647,20 +660,19 @@ the CLI facade. `demo_1min.csv` is a synthetic fixture for determinism tests,
 
 ## 9. What it does on your account (per poll cycle)
 
-- Pulls current prices, spread, equity/margin.
-- Manages open positions: **partial profit at 1R** (books 50% by default,
-  then forces the stop to breakeven), breakeven lock + ATR trailing stop,
-  an optional **time stop** (`risk.time_stop_minutes`, default off), and the
-  Kronos exit-watch which closes positions early when the forecast is
-  **against** the position for `exit_watch.persistence` consecutive bars.
-- Once per closed bar: runs the quant agents + Kronos ensemble forecast,
-  builds a weighted consensus (with H1/H4/D1 confluence); on non-zero
-  consensus the risk agent gates + sizes, and market orders go out with
-  ATR-based SL/TP.
+- Pulls current prices, spread, equity/margin. A quarantined feed cannot open
+  risk or drive a decision.
+- Exits are the broker-side SL/TP placed with the order, plus close on
+  opposite consensus. There is no partial-close, breakeven, ATR trailing or
+  time-stop management layer.
+- Once per closed bar: runs the five quant agents and builds their weighted
+  consensus. Kronos forecasts are fetched for display/scorecard only and do
+  not vote. On non-zero consensus the risk agent gates + sizes (quote/spread,
+  position caps, margin/equity, ATR SL/TP sizing), and market orders go out
+  with ATR-based broker SL/TP.
 - Every event is journaled to `state/agents.sqlite` (decisions, fills,
-  closes, SL modifications, partial closes) and rendered on the dashboard.
-  Initial risk per ticket is persisted in `state/executor_state.json` so a
-  restart still knows where 1R is.
+  closes) and rendered on the dashboard. Initial risk per ticket is persisted
+  in `state/executor_state.json` for reconciliation/telemetry.
 
 ## 10. Risk knobs (defaults)
 
@@ -673,11 +685,12 @@ the CLI facade. `demo_1min.csv` is a synthetic fixture for determinism tests,
 | `max_equity_drawdown_percent` | 15.0 | peak-to-now drop → flatten + lockout |
 | `max_spread_points` | 40 | global spread ceiling in MT5 points |
 | `max_spread_points_by_symbol` | XAUUSD 80, FX 20 | per-symbol override; XAUUSD is wider than FX |
-| `trading_hours_utc` | [0, 24] | session restriction |
-| `breakeven_atr` / `trailing_atr` | 1.0 / 1.0 | stop management |
-| `partial_close_enabled` | true | book profit at 1R |
-| `partial_close_at_r` / `partial_close_pct` | 1.0 / 50 | trigger and size of the partial |
-| `time_stop_minutes` | 0 (off) | close positions that never worked out |
+
+These historical knobs remain accepted in `config.json` for compatibility but
+no longer affect live legacy entries: `trading_hours_utc`,
+`min_gap_seconds_between_same_symbol_trades`, `breakeven_atr`,
+`trailing_atr`, `trailing_step_atr`, `partial_close_*`, `time_stop_minutes`
+and `dead_market_atr_ratio` (reported as regime context only).
 
 ### Funded profile
 
@@ -698,8 +711,9 @@ python main.py run --dry-run --profile funded
 
 - `ema_fast/ema_slow` — trend crossover
 - `rsi_*` + roc thresholds — momentum
-- `weight_*` + `consensus_threshold` — weighted committee math
-  (Kronos weigh-in included: `weight_kronos`)
+- `weight_*` + `consensus_threshold` — weighted committee math of the five
+  quant agents (`weight_kronos` remains accepted but no longer votes in live
+  consensus)
 - `atr_sl_mult/atr_tp_mult` — stops in ATR multiples
 
 ## 12. Disclaimers

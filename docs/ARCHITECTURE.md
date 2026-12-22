@@ -46,7 +46,7 @@ market data ──► market/features.py ──► market/structure.py
                     core/risk_governor.py (final authority)
                                      │  GovernorDecision (approve / scale / reject)
                                      ▼
-                    execution/executor.py (broker truth, SL/TP, partials, trailing)
+                    execution/executor.py (broker truth, SL/TP, opposite-consensus close)
                                      │
                                      ▼
                     core/trade_journal.py ──► state_store SQLite ──► dashboard
@@ -200,7 +200,7 @@ start:
 each poll:
   account snapshot → daily P/L → guardian.check()
   → reconcile positions → journal.sync()
-  → per symbol: data, quote, manage open positions, forecast/news
+  → per symbol: data, quote, forecasts (display/scorecard only)
   → once per closed bar:
        regime classification
        if strategies.live_enabled and promoted engines exist:
@@ -211,9 +211,10 @@ each poll:
   → write live report / dashboard state
 ```
 
-Exit management stays with the executor and the legacy exit-watch rules.
+Exit management stays with broker-side SL/TP and the opposite-consensus
+close; the legacy path has no partial/breakeven/trailing/time-stop layer.
 Strategies may add `should_exit()` decisions later; the first V2 milestone
-keeps exits on the proven executor path.
+keeps exits on the proven broker-stop and opposite-consensus path.
 
 ## 5. Configuration
 

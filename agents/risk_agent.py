@@ -1,13 +1,12 @@
 """Risk agent: turn a direction into a *sized, filtered, approved* trade plan.
 
 Position sizing: risk a fixed % of equity against the ATR stop distance.
-Filters: spread, position counts, trading hours, cooldown between trades.
+Filters: quote/spread sanity, position caps, margin level and equity.
 """
 from __future__ import annotations
 
 import logging
 import math
-import time
 from dataclasses import dataclass
 
 from core.models import MarketContext, AccountSnapshot, Consensus, TradePlan
@@ -29,12 +28,7 @@ class RiskAgent:
         apply_profile(cfg)
         self.cfg = cfg
         self.client = client
-        self._last_entry_time: dict[str, float] = {}
         self.last_sizing_note = ""
-
-    def note_entry(self, symbol: str, when: float | None = None) -> None:
-        """Record a successful entry so the per-symbol cooldown is enforced."""
-        self._last_entry_time[symbol] = float(when if when is not None else time.time())
 
     # ------------------------------------------------------------------ sizing
     def _notional_usd_per_lot(self, symbol: str, info: dict, price: float) -> float:
@@ -266,16 +260,6 @@ class RiskAgent:
             return RiskGate(False, f"already {len(symbol_pos)} position(s) on {ctx.symbol}")
         if len(open_positions) >= int(r["max_positions"]):
             return RiskGate(False, f"max_positions {r['max_positions']} reached")
-
-        hours_lo, hours_hi = r.get("trading_hours_utc") or [0, 24]
-        h = time.gmtime().tm_hour
-        if not (hours_lo <= h < hours_hi):
-            return RiskGate(False, f"outside trading hours UTC {hours_lo}-{hours_hi}")
-
-        gap = float(r["min_gap_seconds_between_same_symbol_trades"] or 0)
-        last = self._last_entry_time.get(ctx.symbol, 0.0)
-        if gap and time.time() - last < gap:
-            return RiskGate(False, f"cooldown {gap:.0f}s not elapsed")
 
         level = account.margin_level
         if level and level > 0 and level < 200:

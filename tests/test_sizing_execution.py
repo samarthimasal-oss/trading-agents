@@ -9,8 +9,9 @@ the properties that matter for account safety:
 * margin is checked before sending and the trade is reduced or rejected
 * a ``PLACED`` pending order is never reported as a fill
 * duplicate entries on a symbol are refused by the executor
-* a short position with no SL gets a stop (``min([0, ...])`` regression)
-* failed SL modifications are not counted as changes
+* the executor has no partial/breakeven/trailing/time-stop management layer
+* the pre-trade gate ignores removed hours/cooldown keys but keeps quote,
+  spread, position-cap and margin safety checks
 * the Guardian fails closed on account errors and reloads external resets
 * daily bot P/L ignores other magics and account-wide floating profit
 """
@@ -249,52 +250,58 @@ def test_place_rejects_stop_on_wrong_side(monkeypatch, tmp_path):
     assert client.sent == []
 
 
-def test_manage_short_without_sl_gets_a_stop(monkeypatch, tmp_path):
-    pos = _pos(side="sell", sl=0.0, tp=1990.0, price_open=2000.0)
-    client = ExecFakeClient(open_positions=[pos])
+def test_executor_has_no_trade_management_rules(monkeypatch, tmp_path):
+    client = ExecFakeClient(open_positions=[_pos()])
     ex = _executor(monkeypatch, tmp_path, client)
-    ex.risk_cfg.update({"trailing_atr": 1.0, "breakeven_atr": 1.0,
-                        "trailing_step_atr": 0.25,
-                        "partial_close_enabled": False})
-    ctx = MarketContext(symbol="XAUUSD", timeframe="M15", bid=1990.0,
-                        ask=1990.2, point=0.01, digits=2, atr=2.0,
-                        spread_points=20.0)
-    changes = ex.manage(ctx)
-    assert changes == 1
-    assert client.modified, "no SL modification was sent"
-    _, new_sl, _ = client.modified[0]
-    assert 1990.02 < new_sl < 2000.0
+    for name in ("manage", "_close_volume", "_partial_volume", "_modify_sl"):
+        assert not hasattr(ex, name)
+    assert client.modified == [] and client.sent == []
 
 
-def test_failed_sl_modification_is_not_counted(monkeypatch, tmp_path):
-    pos = _pos(sl=1995.0)
-    client = ExecFakeClient(open_positions=[pos],
-                            modify_result={"retcode": 10013,
-                                           "comment": "invalid request"})
-    ex = _executor(monkeypatch, tmp_path, client)
-    ex.risk_cfg.update({"trailing_atr": 1.0, "breakeven_atr": 1.0,
-                        "trailing_step_atr": 0.25,
-                        "partial_close_enabled": False})
-    ctx = MarketContext(symbol="XAUUSD", timeframe="M15", bid=2010.0,
-                        ask=2010.2, point=0.01, digits=2, atr=2.0,
-                        spread_points=20.0)
-    assert ex.manage(ctx) == 0
-    assert client.modified, "the modification should still have been attempted"
-
-
-def test_time_stop_keeps_risk_record_when_close_fails(monkeypatch, tmp_path):
-    pos = _pos(opened=time.time() - 3600)
-    client = ExecFakeClient(
-        open_positions=[pos],
-        send_result={"retcode": mt5.TRADE_RETCODE_REQUOTE, "volume": 0.0})
-    ex = _executor(monkeypatch, tmp_path, client)
-    ex.risk_cfg.update({"time_stop_minutes": 1.0,
-                        "partial_close_enabled": False})
+def test_pre_trade_gate_ignores_removed_hours_and_cooldown():
+    cfg = _cfg(risk={
+        "trading_hours_utc": [99, 99],
+        "min_gap_seconds_between_same_symbol_trades": 999999,
+        "max_spread_points": 40,
+        "max_positions": 2,
+        "max_open_same_symbol": 1,
+    })
+    agent = RiskAgent(cfg, RiskFakeClient())
     ctx = MarketContext(symbol="XAUUSD", timeframe="M15", bid=2000.0,
-                        ask=2000.2, point=0.01, digits=2, atr=2.0,
-                        spread_points=20.0)
-    ex.manage(ctx)
-    assert str(pos.ticket) in ex._risk_state
+                        ask=2000.2, point=0.01, digits=2, spread_points=20.0)
+    account = AccountSnapshot(equity=10_000.0, balance=10_000.0,
+                              margin_level=500.0)
+    assert agent.pre_trade_gate(ctx, account, []).ok is True
+
+
+def test_pre_trade_gate_keeps_quote_spread_position_and_margin_checks():
+    cfg = _cfg(risk={
+        "max_spread_points": 40,
+        "max_positions": 1,
+        "max_open_same_symbol": 1,
+    })
+    agent = RiskAgent(cfg, RiskFakeClient())
+    ctx = MarketContext(symbol="XAUUSD", timeframe="M15", bid=2000.0,
+                        ask=2000.2, point=0.01, digits=2, spread_points=20.0)
+    account = AccountSnapshot(equity=10_000.0, balance=10_000.0,
+                              margin_level=500.0)
+
+    bad_quote = MarketContext(symbol="XAUUSD", timeframe="M15", bid=0.0,
+                              ask=2000.2, point=0.01, digits=2,
+                              spread_points=20.0)
+    assert "invalid quote" in agent.pre_trade_gate(
+        bad_quote, account, []).reason
+
+    wide = MarketContext(symbol="XAUUSD", timeframe="M15", bid=2000.0,
+                         ask=2000.6, point=0.01, digits=2, spread_points=60.0)
+    assert "spread" in agent.pre_trade_gate(wide, account, []).reason
+
+    existing = [SimpleNamespace(symbol="XAUUSD")]
+    assert "already" in agent.pre_trade_gate(ctx, account, existing).reason
+
+    low_margin = AccountSnapshot(equity=10_000.0, balance=10_000.0,
+                                 margin_level=100.0)
+    assert "margin level" in agent.pre_trade_gate(ctx, low_margin, []).reason
 
 
 # --------------------------------------------------------------------- guardian

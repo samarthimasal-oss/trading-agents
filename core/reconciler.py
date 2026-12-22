@@ -1,10 +1,10 @@
 """Broker/local position reconciliation.
 
-The executor keeps a small local ledger (``_risk_state``) for trailing and
-partial-profit decisions. That ledger can drift after a restart, an external
-manual close, or a broker-side SL/TP fill while the runner was offline. The
-broker is the source of truth; this module adopts positions the local ledger
-missed and drops records that no longer exist, then journals the mismatch.
+The executor keeps a small local position ledger (``_risk_state``). That
+ledger can drift after a restart, an external manual close, or a broker-side
+SL/TP fill while the runner was offline. The broker is the source of truth;
+this module adopts positions the local ledger missed and drops records that
+no longer exist, then journals the mismatch.
 
 It is read-mostly and never opens or closes a trade.
 """
