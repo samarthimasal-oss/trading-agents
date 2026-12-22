@@ -1,0 +1,453 @@
+{
+  "label": "holdout_2005_2017_yahoo",
+  "generated_utc": "2026-12-22T13:30:29Z",
+  "rule": {
+    "lookback": 63,
+    "mode": "long_only_equal_weight",
+    "rebalance": "weekly at last common date of ISO week; next open",
+    "swap_charges_per_week": 7.0,
+    "costs": {
+      "XAUUSD": {
+        "point": 0.01,
+        "contract": 100.0,
+        "spread": 20.0,
+        "slip": 2.0,
+        "comm": 7.0,
+        "swap_long": -12.6,
+        "swap_short": -4.6
+      },
+      "EURUSD": {
+        "point": 1e-05,
+        "contract": 100000.0,
+        "spread": 8.0,
+        "slip": 2.0,
+        "comm": 7.0,
+        "swap_long": -0.7,
+        "swap_short": -1.0
+      },
+      "GBPUSD": {
+        "point": 1e-05,
+        "contract": 100000.0,
+        "spread": 10.0,
+        "slip": 2.0,
+        "comm": 7.0,
+        "swap_long": -0.2,
+        "swap_short": -2.2
+      },
+      "USDJPY": {
+        "point": 0.001,
+        "contract": 100000.0,
+        "spread": 8.0,
+        "slip": 2.0,
+        "comm": 7.0,
+        "swap_long": -0.1,
+        "swap_short": -0.6
+      }
+    }
+  },
+  "data": {
+    "common_bars": 3235,
+    "first_common": "2005-01-03",
+    "last_common": "2017-12-29",
+    "panel_sha256": "95efa1cb1859b1e766d078f5bf84a2eb1dd3686c5ca8095593c8e72db1399bb5",
+    "symbols": {
+      "XAUUSD": {
+        "bars": 3266,
+        "first": "2005-01-03",
+        "last": "2017-12-29",
+        "source": "GC_F.json",
+        "source_sha256": "5045b123059b835250f0b3895f04ffcb52f672bd8259c3bf09fc7c659c420602"
+      },
+      "EURUSD": {
+        "bars": 3364,
+        "first": "2005-01-03",
+        "last": "2018-01-01",
+        "source": "EURUSD_X.json",
+        "source_sha256": "bf2e45af4f1fb15e9558d530a291b01ece47e0dd2c647645fc59b6682c353b5d"
+      },
+      "GBPUSD": {
+        "bars": 3376,
+        "first": "2005-01-03",
+        "last": "2018-01-01",
+        "source": "GBPUSD_X.json",
+        "source_sha256": "598b6c8dff4c51af9a94454870f602f47d0a6fc40cb27817eed7a8e4f81dd87b"
+      },
+      "USDJPY": {
+        "bars": 3364,
+        "first": "2005-01-03",
+        "last": "2018-01-01",
+        "source": "USDJPY_X.json",
+        "source_sha256": "3a320d3e96121f440e70430d447e2e2b64534b79861284dba03c74fa9422544a"
+      }
+    }
+  },
+  "first_signal": "2005-04-08",
+  "last_exit": "2017-12-26",
+  "weeks": 661,
+  "metrics": {
+    "n": 661,
+    "total_return_pct": 47.38,
+    "cagr_pct": 3.1,
+    "mean_week_pct": 0.0689,
+    "mean_week_ann_pct": 3.65,
+    "vol_ann_pct": 10.33,
+    "sharpe": 0.347,
+    "t_stat": 1.24,
+    "max_drawdown_pct": -20.3,
+    "win_rate_pct": 51.0,
+    "best_week_pct": 8.06,
+    "worst_week_pct": -9.32
+  },
+  "gross_metrics": {
+    "n": 661,
+    "total_return_pct": 78.06,
+    "cagr_pct": 4.64,
+    "mean_week_pct": 0.0976,
+    "mean_week_ann_pct": 5.2,
+    "vol_ann_pct": 10.34,
+    "sharpe": 0.491,
+    "t_stat": 1.75,
+    "max_drawdown_pct": -18.4,
+    "win_rate_pct": 52.5,
+    "best_week_pct": 8.18,
+    "worst_week_pct": -9.27
+  },
+  "slices": {
+    "2005-2009": {
+      "n": 245,
+      "total_return_pct": 31.84,
+      "cagr_pct": 6.04,
+      "mean_week_pct": 0.1237,
+      "mean_week_ann_pct": 6.64,
+      "vol_ann_pct": 10.63,
+      "sharpe": 0.605,
+      "t_stat": 1.31,
+      "max_drawdown_pct": -17.6,
+      "win_rate_pct": 56.3,
+      "best_week_pct": 8.06,
+      "worst_week_pct": -5.58
+    },
+    "2010-2014": {
+      "n": 261,
+      "total_return_pct": 18.97,
+      "cagr_pct": 3.52,
+      "mean_week_pct": 0.0783,
+      "mean_week_ann_pct": 4.16,
+      "vol_ann_pct": 11.06,
+      "sharpe": 0.368,
+      "t_stat": 0.83,
+      "max_drawdown_pct": -14.6,
+      "win_rate_pct": 49.4,
+      "best_week_pct": 7.66,
+      "worst_week_pct": -9.32
+    },
+    "2015-2017": {
+      "n": 155,
+      "total_return_pct": -6.04,
+      "cagr_pct": -2.07,
+      "mean_week_pct": -0.0335,
+      "mean_week_ann_pct": -1.73,
+      "vol_ann_pct": 8.39,
+      "sharpe": -0.208,
+      "t_stat": -0.36,
+      "max_drawdown_pct": -15.0,
+      "win_rate_pct": 45.2,
+      "best_week_pct": 3.66,
+      "worst_week_pct": -3.53
+    }
+  },
+  "yearly": {
+    "2005": {
+      "n": 38,
+      "total_return_pct": 2.66,
+      "cagr_pct": 3.66,
+      "mean_week_pct": 0.0744,
+      "mean_week_ann_pct": 3.94,
+      "vol_ann_pct": 7.5,
+      "sharpe": 0.516,
+      "t_stat": 0.44,
+      "max_drawdown_pct": -4.0,
+      "win_rate_pct": 47.4,
+      "best_week_pct": 2.28,
+      "worst_week_pct": -3.97
+    },
+    "2006": {
+      "n": 52,
+      "total_return_pct": 12.57,
+      "cagr_pct": 12.57,
+      "mean_week_pct": 0.2376,
+      "mean_week_ann_pct": 13.13,
+      "vol_ann_pct": 10.1,
+      "sharpe": 1.223,
+      "t_stat": 1.22,
+      "max_drawdown_pct": -9.0,
+      "win_rate_pct": 67.3,
+      "best_week_pct": 3.91,
+      "worst_week_pct": -3.49
+    },
+    "2007": {
+      "n": 53,
+      "total_return_pct": 11.55,
+      "cagr_pct": 11.32,
+      "mean_week_pct": 0.2138,
+      "mean_week_ann_pct": 11.75,
+      "vol_ann_pct": 8.85,
+      "sharpe": 1.257,
+      "t_stat": 1.27,
+      "max_drawdown_pct": -5.2,
+      "win_rate_pct": 71.7,
+      "best_week_pct": 3.13,
+      "worst_week_pct": -3.08
+    },
+    "2008": {
+      "n": 50,
+      "total_return_pct": -4.43,
+      "cagr_pct": -4.61,
+      "mean_week_pct": -0.077,
+      "mean_week_ann_pct": -3.93,
+      "vol_ann_pct": 11.98,
+      "sharpe": -0.334,
+      "t_stat": -0.33,
+      "max_drawdown_pct": -16.0,
+      "win_rate_pct": 38.0,
+      "best_week_pct": 3.19,
+      "worst_week_pct": -5.58
+    },
+    "2009": {
+      "n": 52,
+      "total_return_pct": 7.02,
+      "cagr_pct": 7.02,
+      "mean_week_pct": 0.147,
+      "mean_week_ann_pct": 7.94,
+      "vol_ann_pct": 13.31,
+      "sharpe": 0.574,
+      "t_stat": 0.57,
+      "max_drawdown_pct": -6.9,
+      "win_rate_pct": 53.8,
+      "best_week_pct": 8.06,
+      "worst_week_pct": -4.1
+    },
+    "2010": {
+      "n": 52,
+      "total_return_pct": 0.88,
+      "cagr_pct": 0.88,
+      "mean_week_pct": 0.0302,
+      "mean_week_ann_pct": 1.58,
+      "vol_ann_pct": 11.88,
+      "sharpe": 0.132,
+      "t_stat": 0.13,
+      "max_drawdown_pct": -9.4,
+      "win_rate_pct": 51.9,
+      "best_week_pct": 2.99,
+      "worst_week_pct": -3.99
+    },
+    "2011": {
+      "n": 52,
+      "total_return_pct": 5.29,
+      "cagr_pct": 5.29,
+      "mean_week_pct": 0.1265,
+      "mean_week_ann_pct": 6.8,
+      "vol_ann_pct": 16.98,
+      "sharpe": 0.387,
+      "t_stat": 0.39,
+      "max_drawdown_pct": -14.3,
+      "win_rate_pct": 53.8,
+      "best_week_pct": 7.66,
+      "worst_week_pct": -9.32
+    },
+    "2012": {
+      "n": 53,
+      "total_return_pct": 7.08,
+      "cagr_pct": 6.94,
+      "mean_week_pct": 0.133,
+      "mean_week_ann_pct": 7.16,
+      "vol_ann_pct": 6.46,
+      "sharpe": 1.071,
+      "t_stat": 1.08,
+      "max_drawdown_pct": -3.9,
+      "win_rate_pct": 37.7,
+      "best_week_pct": 3.72,
+      "worst_week_pct": -1.6
+    },
+    "2013": {
+      "n": 52,
+      "total_return_pct": -2.94,
+      "cagr_pct": -2.94,
+      "mean_week_pct": -0.049,
+      "mean_week_ann_pct": -2.52,
+      "vol_ann_pct": 9.39,
+      "sharpe": -0.272,
+      "t_stat": -0.27,
+      "max_drawdown_pct": -14.2,
+      "win_rate_pct": 46.2,
+      "best_week_pct": 4.58,
+      "worst_week_pct": -2.76
+    },
+    "2014": {
+      "n": 52,
+      "total_return_pct": 7.78,
+      "cagr_pct": 7.78,
+      "mean_week_pct": 0.15,
+      "mean_week_ann_pct": 8.1,
+      "vol_ann_pct": 7.86,
+      "sharpe": 0.992,
+      "t_stat": 0.99,
+      "max_drawdown_pct": -4.9,
+      "win_rate_pct": 57.7,
+      "best_week_pct": 4.14,
+      "worst_week_pct": -2.95
+    },
+    "2015": {
+      "n": 52,
+      "total_return_pct": -13.91,
+      "cagr_pct": -13.91,
+      "mean_week_pct": -0.2824,
+      "mean_week_ann_pct": -13.68,
+      "vol_ann_pct": 7.34,
+      "sharpe": -2.002,
+      "t_stat": -2.0,
+      "max_drawdown_pct": -12.4,
+      "win_rate_pct": 44.2,
+      "best_week_pct": 1.65,
+      "worst_week_pct": -3.53
+    },
+    "2016": {
+      "n": 52,
+      "total_return_pct": 8.92,
+      "cagr_pct": 8.92,
+      "mean_week_pct": 0.1757,
+      "mean_week_ann_pct": 9.56,
+      "vol_ann_pct": 10.9,
+      "sharpe": 0.838,
+      "t_stat": 0.84,
+      "max_drawdown_pct": -7.0,
+      "win_rate_pct": 46.2,
+      "best_week_pct": 3.66,
+      "worst_week_pct": -3.29
+    },
+    "2017": {
+      "n": 51,
+      "total_return_pct": 0.19,
+      "cagr_pct": 0.2,
+      "mean_week_pct": 0.0071,
+      "mean_week_ann_pct": 0.37,
+      "vol_ann_pct": 5.91,
+      "sharpe": 0.062,
+      "t_stat": 0.06,
+      "max_drawdown_pct": -4.0,
+      "win_rate_pct": 45.1,
+      "best_week_pct": 1.53,
+      "worst_week_pct": -2.66
+    }
+  },
+  "bootstrap": {
+    "block": 10,
+    "resamples": 5000,
+    "seed": 42,
+    "mean_week_pct": 0.0689,
+    "ci_low_week_pct": -0.0316,
+    "ci_high_week_pct": 0.1707,
+    "ci_low_ann_pct": -1.63,
+    "ci_high_ann_pct": 9.27
+  },
+  "costs": {
+    "avg_turnover_week_pct": 0.0035,
+    "avg_swap_week_pct": 0.0252,
+    "avg_gross_weight": 0.943,
+    "cash_weeks": 38,
+    "avg_active_assets": 2.17
+  },
+  "per_symbol_gross": {
+    "XAUUSD": {
+      "avg_weight": 0.273,
+      "gross_contribution_ann_pct": 3.15,
+      "gross_sharpe": 0.41
+    },
+    "EURUSD": {
+      "avg_weight": 0.21,
+      "gross_contribution_ann_pct": 0.34,
+      "gross_sharpe": 0.12
+    },
+    "GBPUSD": {
+      "avg_weight": 0.18,
+      "gross_contribution_ann_pct": 0.29,
+      "gross_sharpe": 0.13
+    },
+    "USDJPY": {
+      "avg_weight": 0.279,
+      "gross_contribution_ann_pct": 1.29,
+      "gross_sharpe": 0.28
+    }
+  },
+  "cost_x2": {
+    "n": 661,
+    "total_return_pct": 44.04,
+    "cagr_pct": 2.91,
+    "mean_week_pct": 0.0655,
+    "mean_week_ann_pct": 3.46,
+    "vol_ann_pct": 10.32,
+    "sharpe": 0.33,
+    "t_stat": 1.18,
+    "max_drawdown_pct": -20.8,
+    "win_rate_pct": 51.0,
+    "best_week_pct": 8.04,
+    "worst_week_pct": -9.32
+  },
+  "buy_hold_same_window": {
+    "n": 661,
+    "total_return_pct": 5.48,
+    "cagr_pct": 0.42,
+    "mean_week_pct": 0.0137,
+    "mean_week_ann_pct": 0.71,
+    "vol_ann_pct": 7.62,
+    "sharpe": 0.093,
+    "t_stat": 0.33,
+    "max_drawdown_pct": -20.6,
+    "win_rate_pct": 53.0,
+    "best_week_pct": 4.75,
+    "worst_week_pct": -7.5
+  },
+  "gates": {
+    "min_weeks": {
+      "threshold": 500,
+      "value": 661,
+      "passed": true
+    },
+    "positive_cagr": {
+      "threshold": 0.0,
+      "value": 3.1,
+      "passed": true
+    },
+    "sharpe_ge_0_40": {
+      "threshold": 0.4,
+      "value": 0.347,
+      "passed": false
+    },
+    "bootstrap_ci_low_gt_0": {
+      "threshold": 0.0,
+      "value": -0.0316,
+      "passed": false
+    },
+    "max_drawdown_le_20": {
+      "threshold": -20.0,
+      "value": -20.3,
+      "passed": false
+    },
+    "positive_subperiods_ge_2": {
+      "threshold": 2,
+      "value": 2,
+      "passed": true
+    },
+    "cost_x2_positive": {
+      "threshold": 0.0,
+      "value": 2.91,
+      "passed": true
+    },
+    "beats_buy_hold_sharpe": {
+      "threshold": 0.093,
+      "value": 0.347,
+      "passed": true
+    }
+  },
+  "all_gates_passed": false
+}

@@ -7,6 +7,24 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Daily time-series momentum — pre-registered holdout (non-frozen lab, 2026-12-22)
+
+[`tsmom-d1-preregistration-2026-12-22.md`](tsmom-d1-preregistration-2026-12-22.md)
+and
+[`tsmom-d1-holdout-results-2026-12-22.md`](tsmom-d1-holdout-results-2026-12-22.md)
+record a single pre-registered test of daily 63-bar time-series momentum
+(long-only, equal weight across positive-momentum XAUUSD/EURUSD/GBPUSD/USDJPY,
+weekly rebalance, full costs) on untouched 2005-2017 daily data (Yahoo
+`GC=F` + FX). The rule was selected on spent 2018-2025 MT5 D1 bars (dev net
+CAGR 8.25%, Sharpe 0.992). On the 2005-2017 holdout (661 weeks) net CAGR was
+3.10%, Sharpe 0.347, max drawdown -20.3%, and the 95% block-bootstrap CI for
+the mean week was [-0.0316%, +0.1707%]. **3 of 8 gates failed** (Sharpe >= 0.40,
+CI low > 0, max drawdown >= -20%), so the hypothesis is rejected: no promotion,
+no re-tuning on the spent holdout, and no forward trial. Outputs:
+[`tsmom-d1-dev-2026-12-22.json`](tsmom-d1-dev-2026-12-22.json),
+[`tsmom-d1-holdout-2026-12-22.json`](tsmom-d1-holdout-2026-12-22.json).
+Frozen source, `config.json`, funded size and pending `trial1` were untouched.
+
 ## Mathematical diagnostics on spent caches (Python/console, 2026-12-20)
 
 [`math-diagnostics-spent-caches-2026-12-20.md`](math-diagnostics-spent-caches-2026-12-20.md)
