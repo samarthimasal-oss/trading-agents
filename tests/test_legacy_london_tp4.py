@@ -667,6 +667,17 @@ def test_evaluation_refuses_a_stale_partial_cache():
     trial.check_cache_fresh(cache, now="2026-12-18 08:00:00")
 
 
+def _current_branch() -> str:
+    import subprocess
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=trial.ROOT, capture_output=True, text=True, check=True)
+    except Exception:                                # noqa: BLE001
+        return ""
+    return out.stdout.strip()
+
+
 def test_registered_pending_trial_matches_the_frozen_identifier():
     rows = {row["trial_id"]: row
             for row in trials.load_trials()}
@@ -679,8 +690,11 @@ def test_registered_pending_trial_matches_the_frozen_identifier():
         if row["code_digest"] == manifest.source_digest(trial.ROOT):
             assert trial.check_source_digest() == row["code_digest"]
         else:
-            # An isolated branch may intentionally carry different code; the
-            # registered pending trial must still refuse to run on that tree.
+            # An isolated feature branch may intentionally carry different
+            # code, but main must keep the pending trial's frozen source, and
+            # the registered trial must refuse to run on a drifted tree.
+            assert _current_branch() not in ("main", "master"), (
+                "frozen pending trial source drifted on main")
             with pytest.raises(RuntimeError, match="source digest drift"):
                 trial.check_source_digest()
 

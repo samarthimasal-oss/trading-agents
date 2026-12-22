@@ -411,8 +411,7 @@ class TradingAgentRunner:
             report["why"] = "not enough bars"
             return report
 
-        # a quarantined feed may still be managed (executor has its own quote
-        # guard) but it must never open new risk
+        # a quarantined feed must never open new risk or drive a decision
         if not quote.valid:
             consensus = quant.build_consensus(
                 [quant.Signal("quote", 0, 0, 0.0, quote.reason)], 1.0)

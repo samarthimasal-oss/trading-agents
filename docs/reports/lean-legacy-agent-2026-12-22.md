@@ -31,7 +31,9 @@ filters. It is not a strategy claim and does **not** demonstrate an edge.
 Because `trial1` hashes the legacy source, the branch intentionally has a
 different source digest; `scripts/legacy_london_tp4.py` still refuses
 evaluation on the branch tree and before 2027-01-27 23:59 UTC. The registry
-test accepts source-drift only when `check_source_digest()` rejects the branch.
+test accepts source drift only on non-main branches and only when
+`check_source_digest()` rejects the drifted tree; on `main` it still requires
+the frozen digest to match.
 
 ## Verification
 
