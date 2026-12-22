@@ -1,6 +1,7 @@
-"""Execution layer: places market orders with SL/TP, manages open positions
-(breakeven + ATR trailing + partial profit at 1R + optional time stop),
-closes on opposite signals, journals everything.
+"""Execution layer: places market orders with SL/TP, closes on opposite
+signals, journals everything. Exits are the broker-side SL/TP plus the
+opposite-consensus close; there is no partial/breakeven/trailing/time-stop
+management layer.
 
 Safety rules enforced here (broker responses are the source of truth):
   * only ``DONE`` / ``DONE_PARTIAL`` count as a filled market deal;
@@ -30,7 +31,6 @@ log = logging.getLogger("executor")
 # accepted a *pending* order: no position exists yet, so it is not success.
 _DEAL_FILLED = (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_DONE_PARTIAL)
 _PLACED = mt5.TRADE_RETCODE_PLACED
-_NO_CHANGE = getattr(mt5, "TRADE_RETCODE_NO_CHANGES", 10025)
 
 _EXEC_STATE = os.path.join("state", "executor_state.json")
 
@@ -419,7 +419,7 @@ class Executor:
                 closed += 1
         return closed
 
-    # ------------------------------------------------------ partial / time stop
+    # ------------------------------------------------------- position ledger
     def _load_state(self) -> None:
         try:
             with open(_EXEC_STATE, "r", encoding="utf-8") as fh:
@@ -443,21 +443,14 @@ class Executor:
             log.warning("could not persist executor state", exc_info=True)
 
     def _track(self, pos) -> dict:
-        """Initial risk distance per ticket (first time we see the position)."""
+        """Observe the position for broker/local reconciliation."""
         key = str(pos.ticket)
         rec = self._risk_state.get(key)
         risk = abs(float(pos.price_open) - float(pos.sl)) if pos.sl else 0.0
         if not rec:
-            partial = False
-            try:
-                if self.store:
-                    partial = self.store.has_event("PARTIAL_CLOSE", f"#{pos.ticket}")
-            except Exception:                        # noqa: BLE001
-                partial = False
             rec = {"symbol": pos.symbol,
                    "dir": 1 if pos.type == mt5.POSITION_TYPE_BUY else -1,
-                   "risk": risk, "opened_at": float(pos.time or time.time()),
-                   "partial": partial}
+                   "risk": risk, "opened_at": float(pos.time or time.time())}
             self._risk_state[key] = rec
             if risk > 0:
                 self._save_state()
@@ -465,221 +458,3 @@ class Executor:
             rec["risk"] = risk                     # SL was still unset on first sight
             self._save_state()
         return rec
-
-    def _close_volume(self, position, volume: float, reason: str) -> bool:
-        """Partial close: close ``volume`` lots, keep the position (and its SL/TP)."""
-        info = self.client.prepare(position.symbol)
-        tick = self.client.tick(position.symbol)
-        if tick.bid <= 0 or tick.ask <= 0 or tick.ask < tick.bid:
-            return self._reject(
-                "PARTIAL_REJECTED", position.symbol,
-                f"refused partial #{position.ticket}: invalid quote "
-                f"bid={tick.bid} ask={tick.ask}")
-        if volume <= 0 or float(volume) >= float(position.volume) - 1e-9:
-            return self._reject(
-                "PARTIAL_REJECTED", position.symbol,
-                f"refused partial #{position.ticket}: volume {volume:g} "
-                f"not smaller than position {position.volume:g}")
-        is_buy = position.type == mt5.POSITION_TYPE_BUY
-        point = float(getattr(info, "point", 0.0) or 0.0)
-        spread_points = ((tick.ask - tick.bid) / point) if point > 0 else 0.0
-        requested_price = tick.bid if is_buy else tick.ask
-        request = {
-            "action": mt5.TRADE_ACTION_DEAL,
-            "symbol": position.symbol,
-            "volume": round(float(volume), 8),
-            "type": mt5.ORDER_TYPE_SELL if is_buy else mt5.ORDER_TYPE_BUY,
-            "position": position.ticket,
-            "price": requested_price,
-            "deviation": self._deviation(),
-            "magic": self.magic,
-            "comment": (self.comment + "-partial")[:31],
-            "type_time": mt5.ORDER_TIME_GTC,
-            "type_filling": MT5Client._pick_filling(info),
-        }
-        sent_at = time.perf_counter()
-        res = self.client.send_order(request)
-        latency_ms = float(res.get("latency_ms") or
-                           ((time.perf_counter() - sent_at) * 1000.0))
-        ret = int(res.get("retcode", -1))
-        ok = ret in _DEAL_FILLED
-        detail = (f"#{position.ticket} {reason} {volume:g} lots @~"
-                  f"{res.get('price') or request['price']}")
-        if ok:
-            log.info("PARTIAL CLOSE %s", detail)
-        else:
-            log.warning("partial close rejected retcode=%s: %s", ret, detail)
-        if self.store:
-            self.store.event(kind="PARTIAL_CLOSE" if ok else "PARTIAL_REJECTED",
-                             symbol=position.symbol, detail=detail, retcode=ret,
-                             price=float(res.get("price") or request["price"]),
-                             volume=float(volume))
-        self._record_fill(
-            symbol=position.symbol, side="partial", volume=float(volume),
-            requested_price=requested_price,
-            filled_price=float(res.get("price") or 0.0) if ok else 0.0,
-            spread_points=spread_points, latency_ms=latency_ms,
-            retcode=ret, res=res, status="filled" if ok else "rejected",
-            point=point, detail=f"{reason}: {detail}",
-            position_id=position.ticket,
-            adverse_sign=-1 if is_buy else 1)
-        return ok
-
-    def _partial_volume(self, pos, settings: dict, pct: float) -> float:
-        step = float(settings["volume_step"]) or 0.01
-        vmin = float(settings["volume_min"])
-        raw = float(pos.volume) * pct / 100.0
-        vol = math.floor(raw / step + 1e-9) * step
-        vol = round(vol, 6)
-        if vol < vmin - 1e-9:
-            return 0.0
-        if float(pos.volume) - vol < vmin - 1e-9:  # keep the position open
-            return 0.0
-        return vol
-
-    # ------------------------------------------ position maintenance (per poll)
-    def manage(self, ctx) -> int:
-        """Partial profit, time stop, breakeven lock and ATR trailing.
-
-        Returns the number of *successful* SL changes.  Partial closes / time
-        stops are journaled as events (``PARTIAL_CLOSE`` / ``TIME_STOP``).
-        """
-        positions = self.bot_positions(ctx.symbol)
-        if not positions or not ctx.atr or ctx.atr <= 0:
-            return 0
-        # a frozen/crossed feed makes every distance (trailing, 1R, buffer)
-        # meaningless — leave the position untouched until quotes recover
-        if ctx.bid <= 0 or ctx.ask <= 0 or ctx.ask < ctx.bid:
-            return 0
-        info = self.client.prepare(ctx.symbol)
-        s = MT5Client.symbol_settings(info)
-        digits = s["digits"]
-        point = s["point"]
-        min_dist = max(s["stops_level"], s["freezing_level"]) * point or 2 * point
-        r = self.risk_cfg
-        trail = float(r.get("trailing_atr", 1.0)) * ctx.atr
-        be_trigger = float(r.get("breakeven_atr", 1.0)) * ctx.atr
-        trail_step = max(float(r.get("trailing_step_atr", 0.0) or 0.0) * ctx.atr,
-                         min_dist)
-        partial_on = bool(r.get("partial_close_enabled", True))
-        partial_r = float(r.get("partial_close_at_r", 1.0) or 1.0)
-        partial_pct = float(r.get("partial_close_pct", 50.0) or 50.0)
-        time_stop_min = float(r.get("time_stop_minutes", 0.0) or 0.0)
-
-        changes = 0
-        active_tickets = set()
-        for pos in positions:
-            long = pos.type == mt5.POSITION_TYPE_BUY
-            cur = ctx.bid if long else ctx.ask
-            profit_dist = (cur - pos.price_open) if long else (pos.price_open - cur)
-            candidates = []
-            ticket = str(pos.ticket)
-            active_tickets.add(ticket)
-            tracked = self._track(pos)
-
-            # ---- optional time stop: close positions that never worked out
-            if time_stop_min > 0 and tracked.get("opened_at"):
-                age_min = (time.time() - float(tracked["opened_at"])) / 60.0
-                if age_min >= time_stop_min:
-                    if self.close_position(pos):
-                        if self.store:
-                            self.store.event(
-                                kind="TIME_STOP", symbol=pos.symbol,
-                                detail=f"#{pos.ticket} closed after {age_min:.0f} min")
-                        log.info("TIME STOP #%s %s after %.0f min", pos.ticket,
-                                 pos.symbol, age_min)
-                        # only forget the risk record when the broker confirmed
-                        self._risk_state.pop(ticket, None)
-                        self._save_state()
-                    continue
-
-            # ---- partial profit at 1R: book half, then protect the rest
-            forced_be = False
-            risk_dist = float(tracked.get("risk") or 0.0)
-            partial_done = bool(tracked.get("partial"))
-            if (partial_on and not partial_done and risk_dist > 0
-                    and profit_dist >= partial_r * risk_dist):
-                vol = self._partial_volume(pos, s, partial_pct)
-                if vol > 0 and self._close_volume(
-                        pos, vol, f"{partial_pct:g}% at {partial_r:g}R"):
-                    tracked["partial"] = True
-                    self._save_state()
-                    forced_be = True
-
-            # breakeven lock: entry +/- small buffer once P/L clears be_trigger
-            if profit_dist >= be_trigger or forced_be:
-                buffer = min_dist + ctx.spread_points * point
-                if long:
-                    candidates.append(pos.price_open + buffer)
-                else:
-                    candidates.append(pos.price_open - buffer)
-
-            # ATR trailing, only ever tightening
-            trailing = (cur - trail) if long else (cur + trail)
-            if long:
-                if pos.sl == 0 or trailing > pos.sl:
-                    candidates.append(trailing)
-            else:
-                if pos.sl == 0 or trailing < pos.sl:
-                    candidates.append(trailing)
-
-            # never let a zero SL win the min()/max() comparison (shorts used
-            # to keep sl=0 forever because min([0, ...]) == 0)
-            levels = [float(pos.sl)] if float(pos.sl or 0.0) > 0 else []
-            levels.extend(candidates)
-            if not levels:
-                continue
-            if long:
-                new_sl = max(levels)
-                if pos.sl and new_sl - pos.sl < trail_step - 1e-9:
-                    continue
-                valid = new_sl < cur - min_dist
-            else:
-                new_sl = min(levels)
-                if pos.sl and pos.sl - new_sl < trail_step - 1e-9:
-                    continue
-                valid = new_sl > cur + min_dist
-            if not (valid and new_sl > 0):
-                continue
-            if self._modify_sl(pos, round(new_sl, digits)):
-                changes += 1
-
-        stale = [k for k, v in self._risk_state.items()
-                 if v.get("symbol") == ctx.symbol and k not in active_tickets]
-        for k in stale:
-            self._risk_state.pop(k, None)
-        if stale:
-            self._save_state()
-        return changes
-
-    # ------------------------------------------------------------ SL modification
-    def _modify_sl(self, position, new_sl: float) -> bool:
-        try:
-            result = self.client.modify_position(
-                position.ticket, position.symbol, new_sl,
-                float(position.tp or 0.0), self.magic)
-        except MT5Error as exc:
-            log.warning("SL modify failed #%s -> %s: %s",
-                        position.ticket, new_sl, exc)
-            if self.store:
-                self.store.event(kind="SL_REJECTED", symbol=position.symbol,
-                                 detail=f"#{position.ticket} -> {new_sl}: {exc}")
-            return False
-        ret = int(result.get("retcode", -1))
-        if ret in _DEAL_FILLED:
-            log.info("SL -> %.5f on #%s %s", new_sl, position.ticket, position.symbol)
-            if self.store:
-                self.store.event(kind="SL_MODIFIED", symbol=position.symbol,
-                                 detail=f"#{position.ticket} sl->{new_sl}",
-                                 retcode=ret)
-            return True
-        if ret == _NO_CHANGE:
-            log.debug("SL already at %.5f on #%s", new_sl, position.ticket)
-            return False
-        log.warning("SL modify rejected #%s -> %s (retcode=%s %s)",
-                    position.ticket, new_sl, ret, result.get("comment", ""))
-        if self.store:
-            self.store.event(kind="SL_REJECTED", symbol=position.symbol,
-                             detail=f"#{position.ticket} -> {new_sl} "
-                                    f"retcode={ret}", retcode=ret)
-        return False

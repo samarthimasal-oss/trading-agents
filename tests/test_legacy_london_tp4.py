@@ -676,7 +676,13 @@ def test_registered_pending_trial_matches_the_frozen_identifier():
     assert row["family"] == trial.FAMILY
     assert row["hypothesis"] == trial.HYPOTHESIS
     if row["decision"] == "pending":
-        assert row["code_digest"] == manifest.source_digest(trial.ROOT)
+        if row["code_digest"] == manifest.source_digest(trial.ROOT):
+            assert trial.check_source_digest() == row["code_digest"]
+        else:
+            # An isolated branch may intentionally carry different code; the
+            # registered pending trial must still refuse to run on that tree.
+            with pytest.raises(RuntimeError, match="source digest drift"):
+                trial.check_source_digest()
 
 
 def test_evaluate_cli_refuses_before_the_evaluation_date_without_touching_caches(

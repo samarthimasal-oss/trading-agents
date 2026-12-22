@@ -7,6 +7,20 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Lean legacy agent simplification (isolated branch, 2026-12-22)
+
+[`lean-legacy-agent-2026-12-22.md`](lean-legacy-agent-2026-12-22.md) records a
+non-research cleanup on branch `simplify/agent-filters`: the live legacy path
+drops the dead-market ATR veto, trading-hours/cooldown gates, legacy news
+blackout, Kronos voting/confluence/exit-watch and live partial/breakeven/
+trailing/time-stop management. The five quant agents, ATR SL/TP,
+opposite-consensus exit and all quote/spread, sizing, margin, leverage,
+Guardian/governor, funded and V2 safety gates remain. Kronos stays
+display/scorecard telemetry only; `config.json` keys are unchanged and
+accepted. No edge is claimed. `main`, `config.json`, funded size and pending
+`trial1` were untouched, and the pending trial still refuses to evaluate on
+source-digest drift. Full suite: **755 passed**; secret audit clean.
+
 ## Low-volatility sector rotation - pre-registered holdout (non-frozen lab, 2026-12-22)
 
 [`lowvol-sector-preregistration-2026-12-22.md`](lowvol-sector-preregistration-2026-12-22.md)

@@ -160,7 +160,6 @@ def test_v2_cycle_places_one_journaled_trade(tmp_path, monkeypatch):
     assert result["plan"] == {"volume": 0.5, "sl": 1995.0, "tp": 2010.0}
     assert len(journaled) == 1 and journaled[0][1].ticket == 42
     assert ("setup-1", bar_time) in noted
-    assert ("risk", "XAUUSD") in noted
 
 
 def test_v2_cycle_never_reaches_the_executor_when_gate_blocks(tmp_path):

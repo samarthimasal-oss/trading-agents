@@ -72,23 +72,16 @@ class TradingAgentRunner:
         if self.kronos_cfg.get("enabled", True):
             log.info("Kronos foundation-model forecaster enabled (%s); loading on first bar…",
                      self.kronos_cfg.get("model", "NeoQuasar/Kronos-small"))
-        # economic-calendar guard (failsafe: never blocks on its own errors)
+        # economic-calendar guard is kept for the dormant V2 path; the lean
+        # legacy path no longer consults it
         self.news = NewsGuard(cfg.get("news") or {})
         # telegram push (disabled until bot_token configured)
         self.notify = Notifier(cfg.get("telegram") or {})
-        # Kronos exit-watch: close early when the forecast flips against a position
-        kx = self.kronos_cfg.get("exit_watch") or {}
-        self.kronos_exit_cfg = {"enabled": bool(kx.get("enabled", True)) and self.kronos_cfg.get("enabled", True),
-                                "min_atr": float(kx.get("min_atr", 0.3)),
-                                "persistence": int(kx.get("persistence", 2))}
-        self._kronos_exit_streak: dict[str, int] = {}
         self._kronos_tf_cache: dict[tuple, tuple] = {}   # (symbol, tf) -> (last_bar_ts, payload)
         self._kronos_cache_dirty = False
         self._load_kronos_tf_cache()                     # survive restarts (and keep grading history)
         self._board_state: dict[str, dict] = {}   # last rich board per symbol (persists Kronos forecast)
         self.kronos_runs = max(1, int(self.kronos_cfg.get("ensemble_runs", 1) or 1))
-        self.kronos_min_agreement = float(self.kronos_cfg.get("min_agreement", 0.6) or 0.6)
-        self.htf_confluence = float(self.kronos_cfg.get("htf_confluence", 0.0) or 0.0)
 
         # ---- V2 trade journal and governor (safe when the V2 path is off)
         self.journal = TradeJournal(store)
@@ -399,26 +392,10 @@ class TradingAgentRunner:
         bar_ts = (float(closed_df.index[-1].timestamp())
                   if have_closed and len(closed_df) else 0.0)
 
-        # ---- position maintenance (every poll)
-        # A quarantined/absurd quote must not drive trailing/breakeven
-        # distances; broker-side SL/TP protect the position until the feed
-        # recovers, and the next poll resumes management.
-        try:
-            if quote.valid:
-                changes = self.executor.manage(ctx)
-                if changes:
-                    report["sl_changes"] = changes
-            else:
-                report["manage_skipped"] = "quote quarantined"
-        except MT5Error as exc:
-            report["manage_error"] = str(exc)
-
-        # ---- multi-timeframe Kronos forecasts + news status (every poll,
-        # cached per TF bar close — cheap recomputes, cheap news calendar)
+        # ---- multi-timeframe Kronos forecasts (every poll, cached per TF
+        # bar close; display/scorecard only — never part of the entry decision)
         if self.kronos_cfg.get("enabled", True):
             report["forecasts"] = self._extra_forecasts(symbol)
-            news_blocked, news_why = self.news.impacted(symbol)
-            report["news"] = news_why if news_blocked else ""
 
         # ---- act only once per closed bar
         forming_bar_time = bars[-1].time
@@ -462,25 +439,14 @@ class TradingAgentRunner:
             log.warning("kronos grading failed for %s %s", symbol, tf,
                         exc_info=True)
 
-        # ---- volatility regime gate: dead market = no trades
+        # ---- volatility regime (reported for context; no dead-market veto)
         atr_now = float(closed_df["atr"].iloc[-1])
         atr_slow = float(closed_df["atr"].tail(96).median()) if len(closed_df) >= 96 else atr_now
         atr_ratio = atr_now / max(atr_slow, 1e-12)
         report["regime"] = round(atr_ratio, 2)
-        dead_ratio = float(self.cfg["risk"].get("dead_market_atr_ratio", 0.62))
-        if atr_ratio < dead_ratio:
-            consensus = quant.build_consensus(
-                [quant.Signal("regime", 0, 0, 0.0, f"atr_ratio {atr_ratio:.2f}")], 1.0)
-            report["action"] = "blocked"
-            report["why"] = (f"dead market: ATR {atr_now:.6f} is only "
-                             f"{atr_ratio:.0%} of 96-bar median")
-            self._record(symbol, "blocked", None, consensus,
-                         report["why"], False)
-            self._eval(symbol, "signal", "reject", reason=report["why"],
-                       bar_time=bar_ts)
-            return report
 
-        # ---- agent votes: 5 quant strategies + Kronos foundation-model forecast
+        # ---- agent votes: five quant strategies only. Kronos forecasts stay
+        # on the dashboard/scorecard and never enter consensus or confluence.
         signals = [ag.analyze(closed_df, a) for ag in quant.AGENTS]
         self._eval(symbol, "agents", "pass", bar_time=bar_ts,
                    detail=",".join(f"{s.name}:{s.direction}" for s in signals))
@@ -489,65 +455,30 @@ class TradingAgentRunner:
             if not getattr(self, "_kronos_src_logged", False):
                 self._kronos_src_logged = True
                 log.info("kronos_agent imported from %s", kronos_agent.__file__)
-            k_sig = kronos_agent.forecast_signal(
-                symbol, closed_df, self.kronos_cfg, atr_now,
-                float(a.get("weight_kronos", 1.1)), runs=self.kronos_runs)
-            payload = getattr(k_sig, "payload", None) or {}
+            payload = kronos_agent.forecast(
+                closed_df, self.kronos_cfg, runs=self.kronos_runs,
+                atr=atr_now) or {}
             report["forecast"] = payload or None
             if payload:
                 report.setdefault("forecasts", {})["M15"] = payload   # TF tab view
                 kronos_score.queue_forecast(payload, symbol, tf)
-            if k_sig.direction or payload:
-                log.info("Kronos %s: dir=%d conf=%.2f | %s", symbol, k_sig.direction,
-                         k_sig.confidence, payload.get("summary", k_sig.reason))
+                log.info("Kronos %s: dir=%s agree=%.2f | %s", symbol,
+                         payload.get("dir"), float(payload.get("agreement", 1)),
+                         payload.get("summary", "")[:160])
             self._eval(symbol, "kronos", "pass" if payload else "skip",
-                       reason="" if payload else (k_sig.reason or "no forecast"),
-                       direction=k_sig.direction, confidence=k_sig.confidence,
+                       reason="" if payload else "no forecast",
+                       direction=int(payload.get("dir") or 0),
                        bar_time=bar_ts,
                        detail=str(payload.get("summary") or "")[:300])
-            signals.append(k_sig)
         else:
             self._eval(symbol, "kronos", "skip", reason="Kronos disabled",
                        bar_time=bar_ts)
         consensus = quant.build_consensus(signals, a["consensus_threshold"])
-        # ---- higher-timeframe confluence: H1/H4 forecasts known at this very
-        # moment nudge the M15 consensus (§ htf_confluence). Support strengthens,
-        # opposition weakens; below the threshold the direction goes neutral.
         report["consensus"] = {
             "dir": consensus.direction, "strength": round(consensus.strength, 3),
             "confidence": consensus.confidence,
             "agents": {s.name: s.direction for s in consensus.signals},
         }
-        if self.htf_confluence > 0 and consensus.direction != 0:
-            votes = []
-            for tf_name, fc in (report.get("forecasts") or {}).items():
-                if str(tf_name).upper() == tf.upper() or not fc:
-                    continue
-                if fc.get("ood") or int(fc.get("dir") or 0) == 0:
-                    continue
-                if (int(fc.get("runs", 1) or 1) > 1
-                        and float(fc.get("agreement", 1.0)) < self.kronos_min_agreement):
-                    continue
-                votes.append(1 if int(fc["dir"]) == consensus.direction else -1)
-            if votes:
-                net = sum(votes) / len(votes)
-                before = consensus.strength
-                bias = self.htf_confluence * net * (1 if before >= 0 else -1)
-                new_strength = max(-1.0, min(1.0, before + bias))
-                new_dir = (1 if new_strength > 0 else -1) \
-                    if abs(new_strength) >= float(a["consensus_threshold"]) else 0
-                consensus.strength = new_strength
-                consensus.direction = new_dir
-                report["consensus"].update({
-                    "dir": new_dir, "strength": round(new_strength, 3),
-                    "htf": {"votes": len(votes), "net": round(net, 2),
-                            "applied": round(bias, 3),
-                            "before": round(before, 3)},
-                })
-                log.info("HTF confluence %s: %d votes net %+.0f → strength %.2f → %.2f%s",
-                         symbol, len(votes), net, before, new_strength,
-                         " (direction dropped)" if new_dir == 0 else "")
-
         self._eval(
             symbol, "signal",
             "pass" if consensus.direction != 0 else "reject",
@@ -558,49 +489,6 @@ class TradingAgentRunner:
             detail=f"strength={consensus.strength:.3f}")
 
         positions = self.executor.bot_positions()
-
-        # ---- Kronos exit-watch: close early when the forecast turns against
-        # the open position by at least min_atr, for `persistence` bars in a row
-        if self.kronos_exit_cfg["enabled"] and report.get("forecast"):
-            fc = report["forecast"]
-            fdir = int(fc.get("dir") or 0)
-            move_ = float(fc.get("move") or 0.0)
-            fmove_atr = abs(move_) / max(atr_now, 1e-12) if atr_now else 0.0
-            for pos in list(positions):
-                if pos.symbol != symbol:
-                    continue
-                pdir = 1 if pos.type == 0 else -1
-                key = str(pos.ticket)
-                against = (fdir != 0 and not fc.get("ood")
-                           and fdir != pdir
-                           and fmove_atr >= self.kronos_exit_cfg["min_atr"])
-                streak = self._kronos_exit_streak.get(key, 0) + 1 if against else 0
-                self._kronos_exit_streak[key] = streak if against else 0
-                self._kronos_exit_streak = {k: v for k, v in self._kronos_exit_streak.items()
-                                            if v > 0}      # garbage-collect stale tickets
-                if against and streak >= self.kronos_exit_cfg["persistence"]:
-                    if self.dry_run:
-                        log.info("DRY-RUN would Kronos-exit #%s (fdir=%d move=%.2f ATR)",
-                                 pos.ticket, fdir, fmove_atr)
-                    else:
-                        try:
-                            self.journal.note_exit_reason(
-                                int(pos.ticket), "kronos exit")
-                            self.executor.close_position(pos)
-                            self.notify.trade(
-                                "close", f"{symbol} Kronos exit: ticket {pos.ticket} "
-                                f"{('LONG' if pdir > 0 else 'SHORT')} closed early — "
-                                f"forecast flipped {'UP' if fdir > 0 else 'DOWN'} "
-                                f"{fmove_atr:.2f} ATR")
-                            log.info("Kronos exit closed #%s after %d confirming bars",
-                                     pos.ticket, streak)
-                        except Exception as exc:            # never kill the loop
-                            log.warning("Kronos exit close failed: %s", exc)
-                    self._kronos_exit_streak.pop(key, None)
-                elif against:
-                    log.info("Kronos exit-watch %s #%s: %.2f ATR against (%d/%d)",
-                             symbol, pos.ticket, fmove_atr, streak,
-                             self.kronos_exit_cfg["persistence"])
 
         # ---- exit on opposite consensus (this symbol only)
         if t.get("close_on_opposite", True) and consensus.direction != 0:
@@ -645,18 +533,6 @@ class TradingAgentRunner:
                          reason="no consensus", executed=False)
             return report
 
-        # ---- news protection: no NEW trades around high-impact releases
-        # (exits above are still allowed — closing is always permitted)
-        news_blocked, news_why = self.news.impacted(symbol)
-        if news_blocked:
-            report["action"] = "blocked"
-            report["why"] = news_why
-            self._record(symbol, "blocked", None, consensus, news_why, False)
-            self._eval(symbol, "risk", "reject", reason=news_why,
-                       direction=consensus.direction,
-                       confidence=consensus.confidence, bar_time=bar_ts)
-            return report
-
         gate = self.risk.pre_trade_gate(ctx, account, positions)
         if not gate.ok:
             report["action"] = "blocked"
@@ -690,7 +566,6 @@ class TradingAgentRunner:
                 report["action"] = plan.action if executed else "order-failed"
                 last = getattr(self.executor, "last_order", {}) or {}
                 if executed:
-                    self.risk.note_entry(symbol)
                     self._journal_fill(plan, symbol,
                                        spread_points=quote.spread_points,
                                        point=ctx.point)
@@ -827,7 +702,6 @@ class TradingAgentRunner:
         last = getattr(self.executor, "last_order", {}) or {}
         report["action"] = plan.action if executed else "order-failed"
         if executed:
-            self.risk.note_entry(symbol)
             if decision.signal is not None:
                 self.pipeline.note_entry(decision.signal, bar_ts)
             self._journal_fill(plan, symbol,
