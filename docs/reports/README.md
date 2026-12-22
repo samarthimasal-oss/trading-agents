@@ -7,6 +7,24 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Low-volatility sector rotation - pre-registered holdout (non-frozen lab, 2026-12-22)
+
+[`lowvol-sector-preregistration-2026-12-22.md`](lowvol-sector-preregistration-2026-12-22.md)
+and
+[`lowvol-sector-holdout-results-2026-12-22.md`](lowvol-sector-holdout-results-2026-12-22.md)
+record the third pre-registered hypothesis of the cycle: monthly long-only
+rotation into the three lowest-volatility US sector SPDR ETFs (XLB, XLE, XLF,
+XLI, XLK, XLP, XLU, XLV, XLY) using trailing 252-day realized volatility,
+5 bps one-way costs. On the 2000-2017 Yahoo holdout (214 months) net CAGR was
+7.61%, Sharpe 0.702, t-stat 2.97, bootstrap 95% CI for mean month
+[+0.1796%, +1.1071%], and max drawdown -33.9%. It beat the equal-weight
+buy-and-hold benchmark on Sharpe (0.575) and drawdown (-49.3%), and passed 9
+of 10 gates, but failed the pre-registered max-drawdown gate (-30%). Any gate
+failure rejects the rule: no promotion, no re-tuning and no forward trial.
+The low-volatility sector family is closed for this cycle. Output:
+[`lowvol-sector-holdout-2026-12-22.json`](lowvol-sector-holdout-2026-12-22.json).
+Frozen source, `config.json`, funded size and pending `trial1` were untouched.
+
 ## Cross-sectional ETF momentum - pre-registered holdout (non-frozen lab, 2026-12-22)
 
 [`xsmom-etf-preregistration-2026-12-22.md`](xsmom-etf-preregistration-2026-12-22.md)
