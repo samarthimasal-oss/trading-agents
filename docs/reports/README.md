@@ -7,7 +7,25 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
-## Daily time-series momentum — pre-registered holdout (non-frozen lab, 2026-12-22)
+## Cross-sectional ETF momentum - pre-registered holdout (non-frozen lab, 2026-12-22)
+
+[`xsmom-etf-preregistration-2026-12-22.md`](xsmom-etf-preregistration-2026-12-22.md)
+and
+[`xsmom-etf-holdout-results-2026-12-22.md`](xsmom-etf-holdout-results-2026-12-22.md)
+record the second pre-registered hypothesis of the cycle: monthly 12-1
+cross-sectional momentum across nine asset-class ETFs (SPY, IWM, EFA, EEM,
+TLT, IEF, GLD, DBC, VNQ), long-only top three positive-momentum funds, equal
+weight, 5 bps one-way costs. On the 2006-2017 Yahoo holdout (129 months) net
+CAGR was 7.94%, Sharpe 0.621, t-stat 2.04, bootstrap 95% CI for mean month
+[+0.0916%, +1.3082%], and max drawdown -23.9%. It beat the equal-weight
+buy-and-hold benchmark on Sharpe (0.523) and drawdown (-36.4%), and passed 9
+of 10 gates, but failed the pre-registered max-drawdown gate (-20%). Any gate
+failure rejects the rule: no promotion, no re-tuning and no forward trial.
+The cross-sectional momentum family is closed for this cycle. Output:
+[`xsmom-etf-holdout-2026-12-22.json`](xsmom-etf-holdout-2026-12-22.json).
+Frozen source, `config.json`, funded size and pending `trial1` were untouched.
+
+## Daily time-series momentum - pre-registered holdout (non-frozen lab, 2026-12-22)
 
 [`tsmom-d1-preregistration-2026-12-22.md`](tsmom-d1-preregistration-2026-12-22.md)
 and
