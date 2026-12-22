@@ -101,6 +101,32 @@ data/config/code manifests for reproducibility. Full numbers and caveats:
 
 ## Run the dashboard
 
+### The Lean Ledger (branch `simplify/agent-filters`)
+
+This branch ships its own read-only observatory, built from scratch with
+Flask and vanilla HTML/CSS/JS under `leanboard/` (no React/Tailwind, no
+`web/dist` assets, no build step):
+
+```powershell
+python -m leanboard --config config.json --port 8767
+```
+
+It binds to loopback only (`127.0.0.1:8767`) and exposes GET routes only:
+`/api/board`, `/api/voices/<symbol>` and `/api/health`. The page recomputes
+the five `agents.quant` voices live from closed bars (the forming bar is
+discarded), and shows the weighted consensus against its threshold,
+quote/spread quarantine, ATR SL/TP geometry, the price tape with EMA
+overlays, runner board and Kronos telemetry (display only), Guardian,
+governor and active risk limits, broker positions, the pending `trial1` lock,
+the runner journal and the branch's removed-vs-kept manifest. Removed config
+keys are not advertised as active limits.
+
+There is no order entry, runner control, settings write or live switch. A
+missing feed or journal is shown as unavailable, never invented. Strict CSP
+and security headers are set by `leanboard/app.py`; `config.json` is read for
+non-secret display settings only and credentials never enter API payloads.
+Tests: `python -m pytest tests/test_leanboard.py`.
+
 The legacy Flask dashboard remains available while the Phase 7 React console
 reaches feature parity:
 

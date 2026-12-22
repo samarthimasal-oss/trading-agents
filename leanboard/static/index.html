@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>The Lean Ledger — Five Voices</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#stage">Skip to the signal desk</a>
+
+    <header class="masthead">
+      <div class="masthead-top">
+        <div class="brand-block">
+          <span class="brand-kicker">Simplify / Agent Filters · Observation Deck</span>
+          <h1 class="brand">The Lean <em>Ledger</em></h1>
+          <p class="brand-deck">
+            Five quant voices, one weighted consensus, no extra vetoes.
+            A read-only desk for the simplified legacy runner.
+          </p>
+        </div>
+
+        <div class="masthead-meta">
+          <div class="no-live-stamp" role="note" aria-label="Read only, no live switch">
+            <span>Paper only</span>
+            <strong>NO LIVE SWITCH</strong>
+            <span>Read-only terminal</span>
+          </div>
+          <div class="clock-box">
+            <span class="eyebrow">Local clock · UTC</span>
+            <strong id="utc-clock" class="clock-time">--:--:--</strong>
+            <span id="snapshot-age" class="clock-note">waiting for snapshot</span>
+          </div>
+          <button id="refresh-btn" type="button" class="ink-button">
+            Refresh now
+          </button>
+        </div>
+      </div>
+
+      <div id="banner" class="banner" role="alert" hidden></div>
+
+      <div id="ticker-rail" class="ticker-rail" aria-label="Account, runner and safety summary">
+        <div class="ticker-skeleton"></div>
+        <div class="ticker-skeleton"></div>
+        <div class="ticker-skeleton"></div>
+        <div class="ticker-skeleton"></div>
+      </div>
+    </header>
+
+    <nav id="symbol-rail" class="symbol-rail" aria-label="Configured symbols">
+      <span class="symbol-rail-label">Instruments</span>
+      <div id="symbol-buttons" class="symbol-buttons">
+        <span class="rail-loading">loading configured symbols…</span>
+      </div>
+    </nav>
+
+    <main id="stage">
+      <section class="desk-grid" aria-label="Live signal desk">
+        <article class="paper-panel voices-panel" aria-labelledby="voices-heading">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">Five-voice consensus · closed bars only</p>
+              <h2 id="voices-heading" class="panel-title">
+                <span id="desk-symbol">—</span>
+                <span id="desk-sub" class="panel-sub">waiting for closed bars</span>
+              </h2>
+            </div>
+            <div id="verdict-stamp" class="verdict-stamp state-waiting" aria-live="polite">
+              READING
+            </div>
+          </header>
+
+          <div id="feed-warning" class="feed-warning" hidden></div>
+
+          <div class="consensus-band">
+            <div class="gauge-block">
+              <div class="gauge-head">
+                <span class="eyebrow">Weighted strength</span>
+                <span id="consensus-strength" class="gauge-number">—</span>
+              </div>
+              <div id="consensus-gauge" class="gauge-wrap" aria-label="Consensus strength gauge">
+                <div class="gauge-placeholder"></div>
+              </div>
+              <p class="formula-note">strength = tanh(Σ weight × confidence × direction)</p>
+            </div>
+            <div class="verdict-copy">
+              <p class="eyebrow">Verdict</p>
+              <h3 id="verdict-title" class="verdict-title">Waiting for snapshot</h3>
+              <p id="verdict-reason" class="verdict-reason">
+                The desk computes the runner's five voices from the latest closed bars.
+              </p>
+              <div class="vote-tally" aria-label="Voice tally">
+                <span class="tally tally-long">LONG <strong id="tally-long">0</strong></span>
+                <span class="tally tally-short">SHORT <strong id="tally-short">0</strong></span>
+                <span class="tally tally-flat">FLAT <strong id="tally-flat">0</strong></span>
+              </div>
+              <div class="confidence-line">
+                <label for="consensus-confidence">Blended confidence</label>
+                <progress id="consensus-confidence" max="100" value="0">0%</progress>
+                <span id="consensus-confidence-text" class="mono">—</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="voices-grid" class="voices-grid">
+            <div class="voice-skeleton"></div>
+            <div class="voice-skeleton"></div>
+            <div class="voice-skeleton"></div>
+            <div class="voice-skeleton"></div>
+            <div class="voice-skeleton"></div>
+          </div>
+
+          <footer class="panel-foot">
+            <span id="desk-source">Closed-bar recompute using agents.quant · no order entry</span>
+            <span id="desk-bars" class="mono"></span>
+          </footer>
+        </article>
+
+        <aside class="paper-panel tape-panel" aria-labelledby="tape-heading">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">Price tape · last 64 closed bars</p>
+              <h2 id="tape-heading" class="panel-title">
+                <span id="chart-symbol-timeframe">—</span>
+              </h2>
+            </div>
+            <div id="feed-badge" class="feed-badge">WAITING</div>
+          </header>
+
+          <div id="chart-wrap" class="chart-wrap">
+            <div class="chart-empty">Waiting for candle data…</div>
+          </div>
+
+          <div class="chart-legend" aria-hidden="true">
+            <span class="legend-item"><i class="swatch swatch-up"></i>Up bar</span>
+            <span class="legend-item"><i class="swatch swatch-down"></i>Down bar</span>
+            <span class="legend-item"><i class="swatch swatch-fast"></i>EMA fast</span>
+            <span class="legend-item"><i class="swatch swatch-slow"></i>EMA slow</span>
+          </div>
+
+          <div class="micro-grid">
+            <section class="micro-block" aria-labelledby="geometry-heading">
+              <h3 id="geometry-heading" class="micro-title">ATR geometry</h3>
+              <div id="geometry-block" class="micro-body">
+                <p class="empty-note">No directional geometry yet.</p>
+              </div>
+            </section>
+            <section class="micro-block" aria-labelledby="kronos-heading">
+              <h3 id="kronos-heading" class="micro-title">
+                Kronos wire <span class="tag-display">display only</span>
+              </h3>
+              <div id="kronos-block" class="micro-body">
+                <p class="empty-note">No forecast telemetry yet.</p>
+              </div>
+            </section>
+          </div>
+
+          <section class="runner-board" aria-labelledby="runner-board-heading">
+            <h3 id="runner-board-heading" class="micro-title">Last runner board</h3>
+            <div id="runner-board" class="micro-body">
+              <p class="empty-note">Waiting for the runner board.</p>
+            </div>
+          </section>
+        </aside>
+      </section>
+
+      <section class="lower-grid" aria-label="Ledger, safety core and cut list">
+        <article class="paper-panel positions-panel" aria-labelledby="positions-heading">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">Broker positions for this magic</p>
+              <h2 id="positions-heading" class="panel-title">Open risk ledger</h2>
+            </div>
+            <span id="positions-count" class="panel-chip">—</span>
+          </header>
+          <div id="positions-body" class="table-wrap">
+            <p class="empty-note">Waiting for broker positions…</p>
+          </div>
+          <footer class="panel-foot">
+            <span>Positions are read from the broker; no closes can be sent from this page.</span>
+          </footer>
+        </article>
+
+        <article class="paper-panel safety-panel" aria-labelledby="safety-heading">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">Guardian · governor · active limits</p>
+              <h2 id="safety-heading" class="panel-title">Safety core</h2>
+            </div>
+            <span id="safety-stamp" class="panel-chip">—</span>
+          </header>
+          <div id="safety-body" class="safety-body">
+            <p class="empty-note">Waiting for risk snapshot…</p>
+          </div>
+        </article>
+
+        <article class="cut-panel" aria-labelledby="cut-heading">
+          <header class="cut-head">
+            <p class="eyebrow eyebrow-light">Branch manifest · simplify/agent-filters</p>
+            <h2 id="cut-heading" class="cut-title">The Cut</h2>
+            <p class="cut-deck">What this branch removed from the live legacy path — and what stayed.</p>
+          </header>
+          <div class="cut-columns">
+            <section>
+              <h3 class="cut-subtitle">Removed</h3>
+              <ul id="removed-list" class="cut-list cut-removed">
+                <li class="empty-note">Waiting for manifest…</li>
+              </ul>
+            </section>
+            <section>
+              <h3 class="cut-subtitle">Kept</h3>
+              <ul id="kept-list" class="cut-list cut-kept">
+                <li class="empty-note">Waiting for manifest…</li>
+              </ul>
+            </section>
+          </div>
+        </article>
+      </section>
+
+      <section class="journal-grid" aria-label="Runner journal">
+        <article class="paper-panel journal-panel" aria-labelledby="decisions-heading">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">Latest decisions</p>
+              <h2 id="decisions-heading" class="panel-title">Decision ledger</h2>
+            </div>
+            <span id="decisions-chip" class="panel-chip">—</span>
+          </header>
+          <div id="decisions-body" class="table-wrap">
+            <p class="empty-note">Waiting for the runner journal…</p>
+          </div>
+        </article>
+
+        <article class="paper-panel journal-panel" aria-labelledby="events-heading">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">Latest broker events</p>
+              <h2 id="events-heading" class="panel-title">Event wire</h2>
+            </div>
+            <span id="events-chip" class="panel-chip">—</span>
+          </header>
+          <div id="events-body" class="table-wrap">
+            <p class="empty-note">Waiting for the runner journal…</p>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <p>
+        <strong>The Lean Ledger</strong> · read-only observatory for
+        <span id="foot-branch">simplify/agent-filters</span>.
+        No order entry, no runner controls, no live switch, no credentials in this page.
+      </p>
+      <p id="foot-meta" class="mono">
+        Data: branch config + read-only broker adapter · values shown are not trading advice.
+      </p>
+    </footer>
+
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

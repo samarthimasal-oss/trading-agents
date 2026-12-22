@@ -35,11 +35,49 @@ test accepts source drift only on non-main branches and only when
 `check_source_digest()` rejects the drifted tree; on `main` it still requires
 the frozen digest to match.
 
+## Lean Ledger dashboard
+
+The branch also replaces the copied main/React dashboard with **The Lean
+Ledger**, a read-only loopback observatory built from scratch under
+`leanboard/` (independent Flask backend, vanilla HTML/CSS/JS frontend and
+inline SVG charts; no React, Tailwind, `web/dist` or build step):
+
+```powershell
+python -m leanboard --config config.json --port 8767
+```
+
+- GET-only routes: `/`, `/favicon.svg`, `/api/health`, `/api/board`,
+  `/api/voices/<symbol>`; POST/PUT/PATCH/DELETE return `405 read_only`.
+- The five voices and weighted consensus are recomputed live with the
+  runner's own `agents.quant` math from closed bars only — the last,
+  still-forming bar is sliced off before indicators run.
+- Shows feed/spread quarantine, ATR stop/target geometry when consensus is
+  directional and the feed is clean, 64-bar candle/EMA tape, runner board and
+  Kronos telemetry (display only), Guardian/governor/active limits, broker
+  positions, pending `trial1` lock, runner journal, and the removed-vs-kept
+  manifest. Removed risk keys are not shown as active limits.
+- Board/voices payloads are whitelisted field-by-field; credentials, config
+  secrets and raw journal extras never leave the backend. Sections that
+  cannot be read return `available: false` with a reason instead of invented
+  values.
+- Security headers include a strict self-only CSP (no inline script/style, no
+  external fonts/CDNs), `X-Frame-Options: DENY`, `nosniff`, `no-referrer`,
+  `no-store` and a restrictive `Permissions-Policy`. No order entry, runner
+  controls, settings writes or live switch exist.
+- On 2026-12-22 it replaced the old copied dashboard process on
+  `127.0.0.1:8767` (main dashboard on 8766 and main dry-run left untouched);
+  live `/api/board` and `/api/voices/XAUUSD|EURUSD` returned valid JSON with
+  no secret fields and the browser UI rendered with zero console errors.
+
 ## Verification
 
-- `python -m pytest -q`: 755 passed.
+- `python -m pytest -q`: 774 passed (755 prior + 19 Lean Ledger tests).
+- `python -m pytest tests/test_leanboard.py -q`: 19 passed.
 - `python scripts/audit_secrets.py`: 0 credential-pattern hits, 0 tracked
   sensitive files.
 - `git diff --check`: clean.
+- Pending trial registry/digest test passes: the branch intentionally has a
+  drifted source digest and `check_source_digest()` still refuses it; `main`
+  remains at the frozen digest and was not modified.
 - All behavior changes are on the isolated branch; no live or funded setting
   was enabled.

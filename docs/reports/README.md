@@ -19,7 +19,10 @@ Guardian/governor, funded and V2 safety gates remain. Kronos stays
 display/scorecard telemetry only; `config.json` keys are unchanged and
 accepted. No edge is claimed. `main`, `config.json`, funded size and pending
 `trial1` were untouched, and the pending trial still refuses to evaluate on
-source-digest drift. Full suite: **755 passed**; secret audit clean.
+source-digest drift. The branch also ships the read-only Lean Ledger
+observatory (`python -m leanboard --config config.json --port 8767`) built
+from scratch under `leanboard/`; see the report and README. Full suite:
+**774 passed**; secret audit clean.
 
 ## Low-volatility sector rotation - pre-registered holdout (non-frozen lab, 2026-12-22)
 
