@@ -6,8 +6,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.models import Signal
 from leanboard.app import create_app
-from leanboard.data import build_board, build_symbol_view, compute_voices
+from leanboard.consensus_quality import diagnose_consensus
+from leanboard.data import (
+    build_board,
+    build_symbol_view,
+    compute_voices,
+    load_research_dossier,
+)
 
 
 def _bars(count: int = 320, *, slope: float = 0.5, start: float = 3500.0,
@@ -245,6 +252,64 @@ def _services(**kwargs) -> SimpleNamespace:
     )
 
 
+# --------------------------------------------------------- consensus quality
+def _signal(name, direction, weight, confidence):
+    return Signal(name=name, direction=direction, weight=weight,
+                  confidence=confidence, reason="test")
+
+
+def test_consensus_quality_flags_single_voice_and_flat_confidence_inclusion():
+    signals = [
+        _signal("trend", 1, 1.1, 0.90),
+        _signal("momentum", 0, 0.9, 0.50),
+        _signal("reversion", 0, 0.4, 0.50),
+        _signal("breakout", 0, 1.0, 0.50),
+        _signal("pullback", 0, 0.6, 0.50),
+    ]
+    quality = diagnose_consensus(signals, 0.30)
+    assert quality["available"] is True
+    assert quality["passed"] is True
+    assert quality["direction"] == 1
+    assert quality["structure"] == "single_voice"
+    assert quality["severity"] == "high"
+    assert quality["active_count"] == 1
+    assert quality["flat_count"] == 4
+    assert quality["single_voice_clears"] is True
+    assert quality["clearer_voices"] == ["trend"]
+    assert quality["leave_one_out_holds"] is False
+    assert quality["critical_voices"] == ["trend"]
+    assert quality["confidence_is_probability"] is False
+    assert quality["independent_votes"] is False
+    assert quality["flat_confidence_contribution"] > 0
+    assert quality["confidence_gap"] < 0
+    assert "single_voice_clears_threshold" in quality["flags"]
+    assert "blended_confidence_includes_flat_voices" in quality["flags"]
+    assert any("One voice alone clears" in note for note in quality["caveats"])
+    assert any("not a win probability" in note for note in quality["caveats"])
+
+
+def test_consensus_quality_detects_weighted_minority_without_single_clearer():
+    signals = [
+        _signal("trend", 1, 1.0, 0.20),
+        _signal("breakout", 1, 1.0, 0.20),
+        _signal("momentum", -1, 1.0, 0.05),
+        _signal("reversion", -1, 1.0, 0.05),
+        _signal("pullback", 0, 1.0, 0.40),
+    ]
+    quality = diagnose_consensus(signals, 0.25)
+    assert quality["passed"] is True
+    assert quality["structure"] == "minority"
+    assert quality["severity"] == "high"
+    assert quality["single_voice_clears"] is False
+    assert quality["active_majority"] is False
+    assert quality["agree_count"] == 2
+    assert quality["oppose_count"] == 2
+    assert quality["opposition_present"] is True
+    assert "direction_lacks_active_majority" in quality["flags"]
+    assert "opposing_voices_active" in quality["flags"]
+    assert "fragile_leave_one_out" in quality["flags"]
+
+
 # --------------------------------------------------------------- compute voices
 def test_compute_voices_uses_five_agents_and_ignores_forming_bar():
     cfg = _config()["agents"]
@@ -291,6 +356,13 @@ def test_compute_voices_signal_state_and_geometry():
     assert view["candles"] and len(view["candles"]) == 64
     assert set(view["candles"][0]) == {
         "time", "open", "high", "low", "close", "ema_fast", "ema_slow"}
+    quality = view["consensus_quality"]
+    assert quality["available"] is True
+    assert quality["passed"] is True
+    assert quality["confidence_is_probability"] is False
+    assert quality["independent_votes"] is False
+    assert quality["threshold"] == pytest.approx(0.05)
+    assert quality["caveats"]
 
 
 def test_compute_voices_short_geometry_and_no_consensus_threshold():
@@ -309,6 +381,59 @@ def test_compute_voices_short_geometry_and_no_consensus_threshold():
     assert none["decision"]["label"] == "NO CONSENSUS"
     assert none["geometry"]["available"] is False
     assert "no directional consensus" in none["geometry"]["reason"]
+
+
+def test_consensus_quality_aligned_and_split_states():
+    aligned = [
+        _signal("trend", 1, 1.0, 0.25),
+        _signal("momentum", 1, 1.0, 0.25),
+        _signal("breakout", 1, 1.0, 0.25),
+        _signal("reversion", 0, 1.0, 0.60),
+        _signal("pullback", 0, 1.0, 0.10),
+    ]
+    quality = diagnose_consensus(aligned, 0.30)
+    assert quality["passed"] is True
+    assert quality["single_voice_clears"] is False
+    assert quality["leave_one_out_holds"] is True
+    assert quality["active_majority"] is True
+    assert quality["structure"] == "aligned"
+    assert quality["severity"] == "low"
+
+    split = [
+        _signal("trend", 1, 1.0, 0.25),
+        _signal("momentum", 1, 1.0, 0.25),
+        _signal("breakout", 1, 1.0, 0.25),
+        _signal("reversion", -1, 0.01, 0.01),
+        _signal("pullback", 0, 1.0, 0.10),
+    ]
+    split_quality = diagnose_consensus(split, 0.30)
+    assert split_quality["passed"] is True
+    assert split_quality["single_voice_clears"] is False
+    assert split_quality["active_majority"] is True
+    assert split_quality["opposition_present"] is True
+    assert split_quality["structure"] == "split"
+    assert split_quality["severity"] == "medium"
+    assert "opposing_voices_active" in split_quality["flags"]
+
+
+def test_consensus_quality_below_threshold_and_flat_states():
+    weak = [
+        _signal("trend", 1, 1.1, 0.10),
+        _signal("momentum", 0, 0.9, 0.50),
+    ]
+    below = diagnose_consensus(weak, 0.30)
+    assert below["passed"] is False
+    assert below["structure"] == "below_threshold"
+    assert below["severity"] == "none"
+    assert "below_threshold" in below["flags"]
+
+    flat = diagnose_consensus([
+        _signal("trend", 0, 1.1, 0.70),
+        _signal("momentum", 0, 0.9, 0.10),
+    ], 0.30)
+    assert flat["passed"] is False
+    assert flat["structure"] == "flat"
+    assert "all_flat" in flat["flags"]
 
 
 @pytest.mark.parametrize("quote,reason_fragment", [
@@ -334,6 +459,7 @@ def test_compute_voices_reports_insufficient_history_honestly():
     assert view["available"] is False
     assert "need at least" in view["reason"]
     assert view["voices"] == []
+    assert view["consensus_quality"]["available"] is False
 
 
 # ----------------------------------------------------------------------- board
@@ -367,6 +493,15 @@ def test_board_is_read_only_and_does_not_leak_secrets():
     assert board["journal"]["available"] is True
     assert board["journal"]["decisions"][0]["action"] == "dry-run buy"
     assert "raw_secret" not in board["journal"]["decisions"][0]
+    research = board["research"]
+    assert research["available"] is True
+    assert research["verdict"] == "NO VALIDATED POSITIVE EDGE"
+    assert research["trials"]["passed"] == 0
+    assert research["trials"]["failed"] == 5
+    assert research["trials"]["pending"] == 1
+    assert len(research["repos"]) >= 10
+    assert all(repo["url"].startswith("https://github.com/")
+               for repo in research["repos"])
     removed_keys = {item["key"] for item in board["engine"]["removed_layers"]}
     assert removed_keys == {
         "dead_market", "trading_hours", "cooldown", "news",
@@ -382,6 +517,32 @@ def test_board_survives_unavailable_sections():
     assert board["journal"]["available"] is False
     assert "runner journal" in board["journal"]["reason"]
     assert board["journal"]["decisions"] == []
+
+
+def test_board_reports_missing_research_dossier_honestly(monkeypatch, tmp_path):
+    import leanboard.data as data_module
+
+    monkeypatch.setattr(data_module, "EXTERNAL_REPOS_PATH", tmp_path / "missing.json")
+    board = build_board(_services())
+    assert board["ok"] is True
+    research = board["research"]
+    assert research["available"] is False
+    assert "research dossier" in research["reason"]
+    assert research["verdict"] == "UNKNOWN"
+    assert research["repos"] == []
+
+
+def test_research_dossier_loader_validates_shape(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"repos": [{"name": "x", "url": "file:///etc/passwd"}]}),
+                   encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_research_dossier(bad)
+    loaded = load_research_dossier()
+    assert loaded["verdict"] == "NO VALIDATED POSITIVE EDGE"
+    assert loaded["repos"]
+    assert all(repo["url"].startswith("https://github.com/") for repo in loaded["repos"])
+    assert all(repo.get("license") for repo in loaded["repos"])
 
 
 def test_symbol_view_merges_runner_board_and_kronos_telemetry():
@@ -493,6 +654,7 @@ def test_voices_endpoint_and_unknown_symbol(client):
     assert ok.status_code == 200
     data = ok.get_json()
     assert data["available"] is True
+    assert data["consensus_quality"]["available"] is True
     assert [v["key"] for v in data["voices"]] == [
         "trend", "momentum", "reversion", "breakout", "pullback"]
     missing = test_client.get("/api/voices/NOPE")

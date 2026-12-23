@@ -8,20 +8,25 @@ best-effort: a missing terminal, journal or runner board yields an explicit
 """
 from __future__ import annotations
 
+import json
 import math
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable
 
 import pandas as pd
 
 from agents import quant
 from core.quotes import assess_quote, spread_limit_for
+from leanboard.consensus_quality import diagnose_consensus
 
 BRANCH = "simplify/agent-filters"
 DASHBOARD_NAME = "The Lean Ledger"
 PAPER_ONLY = True
 LIVE_ENABLED = False
+REPO_ROOT = Path(__file__).resolve().parent.parent
+EXTERNAL_REPOS_PATH = REPO_ROOT / "docs" / "external-repos-2026-12-23.json"
 
 # Defaults mirror config.example.json so a partial config still renders.
 DEFAULT_AGENTS: dict[str, Any] = {
@@ -166,6 +171,53 @@ def _safe(fn: Callable[[], Any], label: str) -> tuple[Any, str | None]:
         return fn(), None
     except Exception as exc:  # noqa: BLE001 - dashboard must survive any feed
         return None, f"{label} unavailable: {str(exc)[:240]}"
+
+
+def load_research_dossier(path: Path | None = None) -> dict[str, Any]:
+    """Load the curated research verdict and vetted repository catalog.
+
+    The catalog is metadata only: links, license labels and a short pattern
+    note. No repository contents are executed or imported here.
+    """
+    target = Path(path) if path is not None else EXTERNAL_REPOS_PATH
+    raw = json.loads(target.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("research dossier must be a JSON object")
+    raw_repos = raw.get("repos")
+    if not isinstance(raw_repos, list):
+        raise ValueError("research dossier has no repository list")
+    repos = []
+    for item in raw_repos:
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url") or "")
+        if not url.startswith("https://github.com/"):
+            continue
+        row = {
+            key: _clean(item.get(key)) for key in (
+                "name", "url", "license", "stars", "updated", "category",
+                "pattern", "decision", "fit",
+            ) if key in item
+        }
+        if row.get("name"):
+            repos.append(row)
+    if not repos:
+        raise ValueError("research dossier has no valid GitHub repositories")
+    trials_raw = raw.get("trials") if isinstance(raw.get("trials"), dict) else {}
+    trials = {
+        key: _clean(trials_raw.get(key)) for key in (
+            "passed", "failed", "pending", "pending_until_utc",
+        ) if key in trials_raw
+    }
+    return {
+        "as_of": _clean(raw.get("as_of")),
+        "verification": _clean(raw.get("verification")),
+        "verdict": str(raw.get("verdict") or "KNOWN"),
+        "summary": _clean(raw.get("summary")),
+        "trials": trials,
+        "report": _clean(raw.get("report")),
+        "repos": repos,
+    }
 
 
 def _section(config: dict, name: str) -> dict:
@@ -455,6 +507,22 @@ def build_board(services: Any, *, now: float | None = None) -> dict:
     positions = _positions_view(services, magic)
     journal = _journal_view(services)
 
+    research_raw, research_err = _safe(load_research_dossier, "research dossier")
+    if isinstance(research_raw, dict):
+        research = {**research_raw, "available": True, "reason": None}
+    else:
+        research = {
+            "available": False,
+            "reason": research_err or "research dossier unavailable",
+            "as_of": None,
+            "verification": None,
+            "verdict": "UNKNOWN",
+            "summary": None,
+            "trials": {},
+            "report": None,
+            "repos": [],
+        }
+
     symbol_rows = [
         _quote_summary(services, symbol, risk_cfg) for symbol in symbols
     ]
@@ -485,6 +553,7 @@ def build_board(services: Any, *, now: float | None = None) -> dict:
         "symbols": symbol_rows,
         "trial": trial,
         "journal": journal,
+        "research": research,
         "engine": {
             "consensus_threshold": _round(agent_cfg.get("consensus_threshold"), 4),
             "atr_sl_mult": _round(agent_cfg.get("atr_sl_mult"), 4),
@@ -571,10 +640,13 @@ def compute_voices(
             "reason": frame_error,
             "voices": [],
             "candles": [],
+            "consensus_quality": {"available": False, "reason": frame_error},
         }
 
+    threshold = float(conf["consensus_threshold"])
     signals = [agent.analyze(frame, conf) for agent in quant.AGENTS]
-    consensus = quant.build_consensus(signals, float(conf["consensus_threshold"]))
+    consensus = quant.build_consensus(signals, threshold)
+    quality = diagnose_consensus(signals, threshold)
     row = frame.iloc[-1]
     atr_now = float(row["atr"]) if _finite(row.get("atr")) is not None else 0.0
     atr_slow = (float(frame["atr"].tail(96).median())
@@ -633,7 +705,6 @@ def compute_voices(
         })
 
     direction = int(consensus.direction)
-    threshold = float(conf["consensus_threshold"])
     if not feed["ok"]:
         decision = {
             "state": "blocked",
@@ -747,6 +818,7 @@ def compute_voices(
             "passed": direction != 0,
             "formula": "tanh(sum(weight * confidence * direction))",
         },
+        "consensus_quality": quality,
         "decision": decision,
         "geometry": geometry,
         "candles": chart_rows,

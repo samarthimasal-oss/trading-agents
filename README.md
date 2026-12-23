@@ -118,14 +118,20 @@ discarded), and shows the weighted consensus against its threshold,
 quote/spread quarantine, ATR SL/TP geometry, the price tape with EMA
 overlays, runner board and Kronos telemetry (display only), Guardian,
 governor and active risk limits, broker positions, the pending `trial1` lock,
-the runner journal and the branch's removed-vs-kept manifest. Removed config
-keys are not advertised as active limits.
+the runner journal and the branch's removed-vs-kept manifest. It also shows
+structural consensus warnings (single-voice clears, active quorum, opposition,
+freshness of blended confidence) and a read-only research dossier with the
+current "no validated positive edge" verdict and verified external-repository
+metadata from [`docs/external-repos-2026-12-23.json`](docs/external-repos-2026-12-23.json);
+no external code is installed or imported. Removed config keys are not
+advertised as active limits. Reproduce the spent-sample structure audit with
+`python scripts/voice_quality_audit.py` (descriptive only; never reads `trial1`).
 
 There is no order entry, runner control, settings write or live switch. A
 missing feed or journal is shown as unavailable, never invented. Strict CSP
 and security headers are set by `leanboard/app.py`; `config.json` is read for
 non-secret display settings only and credentials never enter API payloads.
-Tests: `python -m pytest tests/test_leanboard.py`.
+Tests: `python -m pytest tests/test_leanboard.py tests/test_voice_quality_audit.py`.
 
 The legacy Flask dashboard remains available while the Phase 7 React console
 reaches feature parity:

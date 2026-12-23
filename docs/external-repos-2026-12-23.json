@@ -1,0 +1,169 @@
+{
+  "as_of": "2026-12-23",
+  "verification": "GitHub REST API metadata and LICENSE files read 2026-12-23; stars and activity are metadata, not evidence of edge.",
+  "verdict": "NO VALIDATED POSITIVE EDGE",
+  "summary": "Five pre-registered trials failed after costs and one forward trial remains sealed until 2027-01-27 23:59 UTC. Paper only; live stays disabled and this branch makes no edge claim.",
+  "trials": {
+    "passed": 0,
+    "failed": 5,
+    "pending": 1,
+    "pending_until_utc": "2027-01-27 23:59:00"
+  },
+  "report": "docs/reports/trade-quality-research-2026-12-23.md",
+  "repos": [
+    {
+      "name": "eslazarev/purged-cross-validation",
+      "url": "https://github.com/eslazarev/purged-cross-validation",
+      "license": "MIT",
+      "stars": 71,
+      "updated": "2026-12-22",
+      "category": "Validation",
+      "pattern": "scikit-learn-compatible purged k-fold, embargo, walk-forward and combinatorial purged CV with deflated and probabilistic Sharpe ratios.",
+      "decision": "Best next validation tool (post-freeze)",
+      "fit": "Small MIT package that directly closes the purge/embargo/DSR gap; candidate for an optional research-only dependency after trial1 is resolved."
+    },
+    {
+      "name": "stefan-jansen/machine-learning-for-trading",
+      "url": "https://github.com/stefan-jansen/machine-learning-for-trading",
+      "license": "MIT",
+      "stars": 22677,
+      "updated": "2026-12-21",
+      "category": "ML research",
+      "pattern": "End-to-end ML4T workflow, walk-forward splits, triple-barrier/meta-labeling examples and realistic cost modelling.",
+      "decision": "Concept reference",
+      "fit": "Use to pre-register a meta-labeling hypothesis on fresh data; no notebooks or models imported now."
+    },
+    {
+      "name": "zero-was-here/tradingbot",
+      "url": "https://github.com/zero-was-here/tradingbot",
+      "license": "MIT",
+      "stars": 247,
+      "updated": "2026-11-09",
+      "category": "Gold research",
+      "pattern": "XAUUSD point-in-time data, leakage-tested features, multiple strategies, walk-forward/deflated statistics and a hard risk manager; README now reports no statistically demonstrated edge.",
+      "decision": "Closest research analogue; reference only",
+      "fit": "Useful honesty and study-design benchmark for gold; code not copied and no strategy adopted."
+    },
+    {
+      "name": "microsoft/qlib",
+      "url": "https://github.com/microsoft/qlib",
+      "license": "MIT",
+      "stars": 51354,
+      "updated": "2026-12-09",
+      "category": "Research platform",
+      "pattern": "Point-in-time data discipline, rolling model evaluation and configurable quantitative research workflows.",
+      "decision": "Reference only",
+      "fit": "Strong research-methodology reference; too large to drop into the frozen lean runner."
+    },
+    {
+      "name": "nautechsystems/nautilus_trader",
+      "url": "https://github.com/nautechsystems/nautilus_trader",
+      "license": "LGPL-3.0",
+      "stars": 32654,
+      "updated": "2026-12-23",
+      "category": "Event engine",
+      "pattern": "Deterministic event-driven simulation and live parity in Rust with a Python control plane.",
+      "decision": "Long-term architecture reference",
+      "fit": "Good target if the project later leaves the MT5 bridge; migration would touch the frozen live path, so not now."
+    },
+    {
+      "name": "QuantConnect/Lean",
+      "url": "https://github.com/QuantConnect/Lean",
+      "license": "Apache-2.0",
+      "stars": 23145,
+      "updated": "2026-12-22",
+      "category": "Event engine",
+      "pattern": "Deterministic event-driven engine, regression suite and report artifacts.",
+      "decision": "Reference only",
+      "fit": "Mature engine, but a heavy migration for a small MT5 stack."
+    },
+    {
+      "name": "jesse-ai/jesse",
+      "url": "https://github.com/jesse-ai/jesse",
+      "license": "MIT",
+      "stars": 8940,
+      "updated": "2026-12-18",
+      "category": "Backtest framework",
+      "pattern": "Compact strategy definitions and realistic backtests.",
+      "decision": "Reference only",
+      "fit": "Reinforces keeping strategy rules small; no framework migration."
+    },
+    {
+      "name": "freqtrade/freqtrade",
+      "url": "https://github.com/freqtrade/freqtrade",
+      "license": "GPL-3.0",
+      "stars": 58237,
+      "updated": "2026-12-23",
+      "category": "Trading framework",
+      "pattern": "Dry-run-first workflow, protections and walk-forward/hyperopt overfitting guards.",
+      "decision": "Workflow reference only",
+      "fit": "GPL-3.0 copyleft: no code copied. The useful dry-run and protection discipline is already present."
+    },
+    {
+      "name": "skfolio/skfolio",
+      "url": "https://github.com/skfolio/skfolio",
+      "license": "BSD-3-Clause",
+      "stars": 2808,
+      "updated": "2026-12-22",
+      "category": "Portfolio risk",
+      "pattern": "scikit-learn-style portfolio optimization, risk models, stress tests and cross-validation.",
+      "decision": "Future optional research dependency",
+      "fit": "Relevant if multi-asset portfolio construction resumes; it does not repair a single-symbol entry signal."
+    },
+    {
+      "name": "bashtage/arch",
+      "url": "https://github.com/bashtage/arch",
+      "license": "NCSA",
+      "stars": 1732,
+      "updated": "2026-12-14",
+      "category": "Econometrics",
+      "pattern": "ARCH/GARCH volatility models, bootstrap methods, unit-root/cointegration tests and multiple-comparison tests.",
+      "decision": "Future optional research dependency",
+      "fit": "Permissive NCSA license and useful for volatility or multiple-testing inference after the freeze."
+    },
+    {
+      "name": "TauricResearch/TradingAgents",
+      "url": "https://github.com/TauricResearch/TradingAgents",
+      "license": "Apache-2.0",
+      "stars": 127138,
+      "updated": "2026-12-22",
+      "category": "LLM agents",
+      "pattern": "Structured multi-agent research and debate roles.",
+      "decision": "Not evidence; reference only",
+      "fit": "More agents or LLM debate do not prove edge; live LLM approval remains disabled."
+    },
+    {
+      "name": "francomascareloai/EA_SCALPER_XAUUSD",
+      "url": "https://github.com/francomascareloai/EA_SCALPER_XAUUSD",
+      "license": "PolyForm Noncommercial 1.0.0",
+      "stars": 343,
+      "updated": "2026-11-19",
+      "category": "MQL5 research lab",
+      "pattern": "MQL5/NautilusTrader research lab with fail-closed validation, PBO/CSCV, deflated Sharpe and block-bootstrap checks.",
+      "decision": "License reference only",
+      "fit": "Noncommercial license: no code copied; useful validation checklist only. EA changes remain frozen."
+    },
+    {
+      "name": "naplesblue/riskbound",
+      "url": "https://github.com/naplesblue/riskbound",
+      "license": "MIT",
+      "stars": 25,
+      "updated": "2026-12-23",
+      "category": "Risk sizing",
+      "pattern": "Volatility-target position sizing with a trend filter and a negative-results validation harness.",
+      "decision": "Concept reference",
+      "fit": "Risk caps already exist in the governor; only a future sizing study should revisit this."
+    },
+    {
+      "name": "MooreSi/forex-gold",
+      "url": "https://github.com/MooreSi/forex-gold",
+      "license": "AGPL-3.0",
+      "stars": 19,
+      "updated": "2026-12-22",
+      "category": "MT5 execution",
+      "pattern": "MT5 execution path, FastAPI/React dashboard and risk governor.",
+      "decision": "License reference only",
+      "fit": "AGPL-3.0: no code copied; the existing bridge and Lean Ledger boundary are retained."
+    }
+  ]
+}

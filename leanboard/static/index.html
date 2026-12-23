@@ -98,11 +98,15 @@
                 <span class="tally tally-flat">FLAT <strong id="tally-flat">0</strong></span>
               </div>
               <div class="confidence-line">
-                <label for="consensus-confidence">Blended confidence</label>
+                <label for="consensus-confidence">Blended confidence · not win probability</label>
                 <progress id="consensus-confidence" max="100" value="0">0%</progress>
                 <span id="consensus-confidence-text" class="mono">—</span>
               </div>
             </div>
+          </div>
+
+          <div id="consensus-quality" class="quality-strip" aria-live="polite">
+            <p class="empty-note">Structural diagnostics load with the closed-bar snapshot.</p>
           </div>
 
           <div id="voices-grid" class="voices-grid">
@@ -245,6 +249,25 @@
           <div id="events-body" class="table-wrap">
             <p class="empty-note">Waiting for the runner journal…</p>
           </div>
+        </article>
+      </section>
+
+      <section class="research-section" aria-label="Research verdict and external repository review">
+        <article class="paper-panel research-panel" aria-labelledby="research-heading">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">Evidence status · external repository review</p>
+              <h2 id="research-heading" class="panel-title">Research dossier</h2>
+            </div>
+            <span id="research-chip" class="panel-chip is-warn">—</span>
+          </header>
+          <div id="research-body" class="research-body">
+            <p class="empty-note">Waiting for the research dossier…</p>
+          </div>
+          <footer class="panel-foot">
+            <span>Read-only metadata snapshot · no external code installed, imported or executed</span>
+            <span class="mono">Paper only · live disabled · no edge claim</span>
+          </footer>
         </article>
       </section>
     </main>

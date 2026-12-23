@@ -7,6 +7,25 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Trade quality, consensus structure and external repos (2026-12-23)
+
+[`trade-quality-research-2026-12-23.md`](trade-quality-research-2026-12-23.md)
+adds read-only consensus-structure diagnostics (single-voice threshold clears,
+leave-one-out criticality, active quorum, opposition, flat-voice inclusion in
+blended confidence) and a spent-sample audit script. On the committed
+12,000-bar XAUUSD M15 sample (1,470 snapshots), consensus passed 82.11% and
+97.43% of passed snapshots could be cleared by one voice alone; blended
+confidence averaged 0.518 versus 0.690 active-only. This is **descriptive,
+spent-sample structure only** — no trades, exits, costs or PnL are replayed,
+`trial1` is not read, and no edge is claimed. The Lean Ledger now surfaces
+these structural warnings, the "NO VALIDATED POSITIVE EDGE" dossier
+(0 passed / 5 failed / 1 sealed until 2027-01-27 23:59 UTC), and a curated
+14-repository metadata catalog
+([`external-repos-2026-12-23.json`](../external-repos-2026-12-23.json))
+verified via GitHub API/LICENSE files; no external code was copied or imported.
+Verification: **785 tests** exit 0, secret audit clean, frozen paths,
+`config.json` and the trial registry untouched. Live stays disabled.
+
 ## Lean legacy agent simplification (isolated branch, 2026-12-22)
 
 [`lean-legacy-agent-2026-12-22.md`](lean-legacy-agent-2026-12-22.md) records a

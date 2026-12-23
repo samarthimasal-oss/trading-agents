@@ -229,6 +229,22 @@
       }
     }
 
+    const research = board.research || {};
+    let researchValue = "UNKNOWN";
+    let researchNote = research.reason || "research dossier unavailable";
+    let researchClass = "is-warn";
+    if (research.available) {
+      const counts = research.trials || {};
+      const passed = finite(counts.passed);
+      const failed = finite(counts.failed);
+      const pending = finite(counts.pending);
+      researchValue = passed === 0 ? "UNPROVEN" : String(research.verdict || "CHECK").toUpperCase();
+      researchNote = (passed === null ? "—" : passed) + " passed · " +
+        (failed === null ? "—" : failed) + " failed · " +
+        (pending === null ? "—" : pending) + " sealed";
+      researchClass = "is-warn";
+    }
+
     const guardianBad = guardian.available !== true || Boolean(guardian.halted_day);
     const governorBad = governor.available !== true ||
       Boolean(governor.emergency) || Boolean(governor.locked_out);
@@ -269,6 +285,7 @@
         bridgeUp ? "is-good" : "is-warn"
       ),
       tickerCell("Pending trial", trialValue, trialNote, trialClass),
+      tickerCell("Edge evidence", researchValue, researchNote, researchClass),
       tickerCell("Safety core", safetyValue, safetyNote, safetyClass),
     ].join("");
   }
@@ -356,6 +373,51 @@
       '" cy="' + y + '" r="7"></circle>' +
       labels +
       "</svg>";
+  }
+
+  // ------------------------------------------------------ consensus quality
+
+  function renderConsensusQuality(quality) {
+    const wrap = $("consensus-quality");
+    const q = quality || {};
+    if (!q.available) {
+      wrap.className = "quality-strip";
+      wrap.innerHTML = '<p class="empty-note">Structural diagnostics unavailable: ' +
+        esc(q.reason || "no snapshot") + "</p>";
+      return;
+    }
+    const severity = ["high", "medium", "low", "none"].indexOf(q.severity) >= 0
+      ? q.severity
+      : "none";
+    wrap.className = "quality-strip is-" + severity;
+    const active = finite(q.active_count) === null ? 0 : q.active_count;
+    const flat = finite(q.flat_count) === null ? 0 : q.flat_count;
+    const agree = finite(q.agree_count) === null ? 0 : q.agree_count;
+    const oppose = finite(q.oppose_count) === null ? 0 : q.oppose_count;
+    const gap = finite(q.confidence_gap);
+    const clearers = Array.isArray(q.clearer_voices) && q.clearer_voices.length
+      ? q.clearer_voices.join(", ")
+      : "none";
+    const metrics = [
+      ["Active voices", active + " / " + (active + flat)],
+      ["Agree · oppose", agree + " · " + oppose],
+      ["Single voice clears", q.passed ? clearers : "not passed"],
+      ["Blended − active conf", gap === null ? "—" : fmtSigned(gap, 2)],
+    ];
+    const caveats = Array.isArray(q.caveats)
+      ? q.caveats.slice(0, 5).map((item) => "<li>" + esc(item) + "</li>").join("")
+      : "";
+    wrap.innerHTML =
+      '<div class="quality-head"><span class="eyebrow">Consensus structure · descriptive only</span>' +
+      '<span class="quality-badge is-' + esc(severity) + '">' +
+      esc(q.label || "UNKNOWN") + "</span></div>" +
+      '<div class="quality-metrics">' +
+      metrics.map((pair) =>
+        '<div class="quality-metric"><span>' + esc(pair[0]) + "</span><strong>" +
+        esc(pair[1]) + "</strong></div>"
+      ).join("") +
+      "</div>" +
+      (caveats ? '<ul class="quality-caveats">' + caveats + "</ul>" : "");
   }
 
   // --------------------------------------------------------------- chart
@@ -498,6 +560,9 @@
     $("tally-flat").textContent = "0";
     $("consensus-confidence").value = 0;
     $("consensus-confidence-text").textContent = "—";
+    $("consensus-quality").className = "quality-strip";
+    $("consensus-quality").innerHTML =
+      '<p class="empty-note">Structural diagnostics load with the closed-bar snapshot.</p>';
     $("voices-grid").innerHTML =
       '<div class="voice-skeleton"></div><div class="voice-skeleton"></div>' +
       '<div class="voice-skeleton"></div><div class="voice-skeleton"></div>' +
@@ -530,6 +595,9 @@
     $("tally-flat").textContent = "—";
     $("consensus-confidence").value = 0;
     $("consensus-confidence-text").textContent = "—";
+    $("consensus-quality").className = "quality-strip";
+    $("consensus-quality").innerHTML =
+      '<p class="empty-note">Structural diagnostics unavailable; no fallback numbers are shown.</p>';
     $("voices-grid").innerHTML =
       '<div class="empty-state empty-state--wide"><strong>No invented voices</strong>' +
       esc(message || "The read-only feed did not answer.") + "</div>";
@@ -718,6 +786,7 @@
     $("tally-flat").textContent = String(finite(tally.flat) === null ? 0 : tally.flat);
     $("consensus-confidence").value = clamp(finite(consensus.confidence_pct) || 0, 0, 100);
     $("consensus-confidence-text").textContent = fmtNum(consensus.confidence_pct, 1) + "%";
+    renderConsensusQuality(view.consensus_quality);
 
     const voices = Array.isArray(view.voices) ? view.voices : [];
     $("voices-grid").innerHTML = voices.length
@@ -994,6 +1063,93 @@
     }
   }
 
+  function repoDecisionClass(decision) {
+    const text = String(decision || "").toLowerCase();
+    if (text.indexOf("best next") >= 0) return "is-good";
+    if (text.indexOf("license") >= 0 || text.indexOf("not evidence") >= 0) return "is-warn";
+    return "";
+  }
+
+  function renderResearch(board) {
+    const body = $("research-body");
+    const chip = $("research-chip");
+    const research = board.research || {};
+    if (!research.available) {
+      chip.className = "panel-chip is-warn";
+      chip.textContent = "UNAVAILABLE";
+      body.innerHTML = '<div class="empty-state"><strong>Research dossier unavailable</strong>' +
+        esc(research.reason || "dossier metadata did not load") + "</div>";
+      return;
+    }
+    const trials = research.trials || {};
+    const passed = finite(trials.passed);
+    const failed = finite(trials.failed);
+    const pending = finite(trials.pending);
+    const until = trials.pending_until_utc ? String(trials.pending_until_utc) : "—";
+    const repos = Array.isArray(research.repos) ? research.repos : [];
+    chip.className = "panel-chip " + (passed === 0 ? "is-warn" : "");
+    chip.textContent = passed === 0 ? "NO EDGE PROVEN" : String(research.verdict || "CHECK");
+
+    const repoRows = repos.map((repo) => {
+      const url = typeof repo.url === "string" && repo.url.indexOf("https://github.com/") === 0
+        ? repo.url
+        : "#";
+      const stars = finite(repo.stars);
+      const decision = String(repo.decision || "Reference only");
+      const tone = repoDecisionClass(decision);
+      return (
+        "<tr>" +
+        '<td><a class="repo-link" href="' + esc(url) +
+        '" target="_blank" rel="noopener noreferrer">' + esc(repo.name || "repository") +
+        "</a>" + (repo.updated ? '<div class="repo-meta">updated ' + esc(repo.updated) + "</div>" : "") +
+        "</td>" +
+        "<td>" + esc(repo.category || "—") + "</td>" +
+        '<td class="mono">' + esc(repo.license || "UNKNOWN") + "</td>" +
+        '<td class="num">' + esc(stars === null ? "—" : String(stars)) + "</td>" +
+        '<td><span class="repo-decision ' + tone + '">' + esc(decision) + "</span></td>" +
+        '<td class="reason-cell"><strong>' + esc(repo.pattern || "—") + "</strong>" +
+        (repo.fit ? "<br>" + esc(repo.fit) : "") + "</td>" +
+        "</tr>"
+      );
+    }).join("");
+
+    body.innerHTML =
+      '<div class="research-verdict">' +
+      '<div class="research-verdict-copy">' +
+      '<p class="eyebrow">Verdict · as of ' + esc(research.as_of || "—") + "</p>" +
+      "<h3>" + esc(research.verdict || "UNKNOWN") + "</h3>" +
+      "<p>" + esc(research.summary || "") + "</p>" +
+      '<p class="research-meta">Report: ' + esc(research.report || "—") + "</p>" +
+      "</div>" +
+      "<div>" +
+      '<div class="research-trials">' +
+      '<div class="research-trial"><span>Trials passed</span><strong>' +
+      esc(passed === null ? "—" : String(passed)) + "</strong></div>" +
+      '<div class="research-trial"><span>Failed after costs</span><strong>' +
+      esc(failed === null ? "—" : String(failed)) + "</strong></div>" +
+      '<div class="research-trial is-warn"><span>Sealed pending</span><strong>' +
+      esc(pending === null ? "—" : String(pending)) + "</strong></div>" +
+      "</div>" +
+      '<p class="research-meta">Pending trial locked until ' + esc(until) +
+      " UTC. Pending bars and PnL are never read here.</p>" +
+      "</div>" +
+      "</div>" +
+      '<div class="research-repos">' +
+      '<div class="research-repos-head"><h3 class="micro-title">Repository dossier · ' +
+      esc(String(repos.length)) + " reviewed</h3>" +
+      '<span class="mono">metadata only · stars are not evidence</span></div>' +
+      (repos.length
+        ? '<div class="table-wrap"><table class="ledger-table research-table"><thead><tr>' +
+          "<th>Repository</th><th>Category</th><th>License</th><th class=\"num\">Stars</th>" +
+          "<th>Decision</th><th>Pattern · fit</th></tr></thead><tbody>" + repoRows +
+          "</tbody></table></div>"
+        : '<p class="empty-note">No repository metadata rows are available.</p>') +
+      (research.verification
+        ? '<p class="geo-note">' + esc(research.verification) + "</p>"
+        : "") +
+      "</div>";
+  }
+
   // -------------------------------------------------------------- rendering
 
   function renderBoard(board) {
@@ -1004,6 +1160,7 @@
     renderSafety(board);
     renderCut(board);
     renderJournal(board);
+    renderResearch(board);
     $("foot-branch").textContent = meta.branch || "simplify/agent-filters";
     $("foot-meta").textContent =
       "Data: branch config + read-only broker adapter · " +
