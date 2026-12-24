@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -530,6 +531,9 @@ def test_board_is_read_only_and_does_not_leak_secrets():
     assert research["trials"]["passed"] == 0
     assert research["trials"]["failed"] == 5
     assert research["trials"]["pending"] == 1
+    assert research["labs"]["available"] is True
+    assert len(research["labs"]["rows"]) == 4
+    assert all(row["status"] == "rejected" for row in research["labs"]["rows"])
     assert len(research["repos"]) >= 10
     assert all(repo["url"].startswith("https://github.com/")
                for repo in research["repos"])
@@ -574,6 +578,83 @@ def test_research_dossier_loader_validates_shape(tmp_path):
     assert loaded["repos"]
     assert all(repo["url"].startswith("https://github.com/") for repo in loaded["repos"])
     assert all(repo.get("license") for repo in loaded["repos"])
+
+
+def test_lab_evidence_catalog_matches_saved_holdout_outputs():
+    root = Path(__file__).resolve().parents[1]
+    loaded = load_research_dossier()
+    labs = loaded["labs"]
+    assert labs["available"] is True
+    assert labs["reason"] is None
+    assert labs["as_of"] == "2026-12-24"
+    rows = labs["rows"]
+    assert len(rows) == 4
+    assert {row["id"] for row in rows} == {
+        "tsmom-d1", "xsmom-etf", "lowvol-sector", "xsmom-trend",
+    }
+    for row in rows:
+        assert row["status"] == "rejected"
+        assert row["verdict"] == "FAILED PRE-REGISTERED HOLDOUT"
+        assert row["promoted"] is False
+        assert row["forward_trial"] is False
+        assert row["retuned"] is False
+        for key in ("preregistration", "report", "result_json"):
+            assert (root / row[key]).is_file(), row[key]
+        result = json.loads((root / row["result_json"]).read_text(encoding="utf-8"))
+        metrics = result["metrics"]
+        assert result["all_gates_passed"] is False
+        assert row["net_cagr_pct"] == pytest.approx(metrics["cagr_pct"])
+        assert row["sharpe"] == pytest.approx(metrics["sharpe"])
+        assert row["max_drawdown_pct"] == pytest.approx(metrics["max_drawdown_pct"])
+        assert row["t_stat"] == pytest.approx(metrics["t_stat"])
+        assert row["observations"] == metrics["n"]
+        assert row["observations"] == result.get("months", result.get("weeks"))
+        boot_key = "ci_low_month_pct" if "months" in result else "ci_low_week_pct"
+        assert row["bootstrap_ci_low_pct"] == pytest.approx(
+            result["bootstrap"][boot_key])
+        assert row["gates_total"] == len(result["gates"])
+        assert row["gates_passed"] == sum(
+            1 for gate in result["gates"].values() if gate.get("passed"))
+        expected_failed = {
+            name for name, gate in result["gates"].items()
+            if not gate.get("passed")
+        }
+        assert {gate["gate"] for gate in row["failed_gates"]} == expected_failed
+        for gate in row["failed_gates"]:
+            raw_gate = result["gates"][gate["gate"]]
+            assert raw_gate["passed"] is False
+            assert raw_gate["threshold"] == pytest.approx(gate["threshold"])
+            assert raw_gate["value"] == pytest.approx(gate["value"])
+            assert gate["label"]
+
+
+def test_research_dossier_survives_missing_lab_catalog(tmp_path):
+    loaded = load_research_dossier(labs_path=tmp_path / "missing.json")
+    assert loaded["verdict"] == "NO VALIDATED POSITIVE EDGE"
+    assert loaded["repos"]
+    assert loaded["labs"]["available"] is False
+    assert loaded["labs"]["rows"] == []
+    assert "lab catalog unavailable" in loaded["labs"]["reason"]
+
+
+def test_lab_catalog_loader_rejects_empty_catalog(tmp_path):
+    path = tmp_path / "labs.json"
+    path.write_text(json.dumps({"labs": []}), encoding="utf-8")
+    loaded = load_research_dossier(labs_path=path)
+    assert loaded["labs"]["available"] is False
+    assert loaded["labs"]["rows"] == []
+    assert "no valid lab rows" in loaded["labs"]["reason"]
+
+
+def test_static_ui_surfaces_lab_evidence(client):
+    test_client, _ = client
+    js = test_client.get("/static/app.js").get_data(as_text=True)
+    css = test_client.get("/static/style.css").get_data(as_text=True)
+    assert "Pre-registered lab evidence" in js
+    assert "research.labs" in js
+    assert "Failed gates:" in js
+    assert ".research-labs" in css
+    assert ".lab-failed" in css
 
 
 def test_symbol_view_merges_runner_board_and_kronos_telemetry():

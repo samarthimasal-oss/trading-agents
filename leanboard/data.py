@@ -28,6 +28,7 @@ PAPER_ONLY = True
 LIVE_ENABLED = False
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXTERNAL_REPOS_PATH = REPO_ROOT / "docs" / "external-repos-2026-12-23.json"
+LAB_CATALOG_PATH = REPO_ROOT / "docs" / "research-labs-2026-12-24.json"
 
 # Defaults mirror config.example.json so a partial config still renders.
 DEFAULT_AGENTS: dict[str, Any] = {
@@ -174,11 +175,76 @@ def _safe(fn: Callable[[], Any], label: str) -> tuple[Any, str | None]:
         return None, f"{label} unavailable: {str(exc)[:240]}"
 
 
-def load_research_dossier(path: Path | None = None) -> dict[str, Any]:
+def _lab_catalog_view(path: Path | None = None) -> dict[str, Any]:
+    """Return the optional non-frozen lab-evidence catalog, best-effort."""
+    target = Path(path) if path is not None else LAB_CATALOG_PATH
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("lab catalog must be a JSON object")
+        raw_rows = raw.get("labs")
+        if not isinstance(raw_rows, list):
+            raise ValueError("lab catalog has no lab list")
+        rows = []
+        for item in raw_rows:
+            if not isinstance(item, dict):
+                continue
+            row = {
+                key: _clean(item.get(key)) for key in (
+                    "id", "name", "family", "status", "verdict",
+                    "holdout", "frequency", "evaluated_utc",
+                    "net_cagr_pct", "sharpe", "max_drawdown_pct",
+                    "t_stat", "bootstrap_ci_low_pct", "observations",
+                    "gates_passed", "gates_total", "promoted",
+                    "forward_trial", "retuned", "preregistration",
+                    "report", "result_json", "note",
+                ) if key in item
+            }
+            failed = item.get("failed_gates")
+            if isinstance(failed, list):
+                gates = []
+                for gate in failed:
+                    if not isinstance(gate, dict):
+                        continue
+                    gate_row = {
+                        key: _clean(gate.get(key)) for key in (
+                            "gate", "label", "threshold", "value",
+                        ) if key in gate
+                    }
+                    if gate_row.get("gate"):
+                        gates.append(gate_row)
+                row["failed_gates"] = gates
+            if row.get("id") and row.get("name"):
+                rows.append(row)
+        if not rows:
+            raise ValueError("lab catalog has no valid lab rows")
+        return {
+            "available": True,
+            "as_of": _clean(raw.get("as_of")),
+            "verification": _clean(raw.get("verification")),
+            "summary": _clean(raw.get("summary")),
+            "reason": None,
+            "rows": rows,
+        }
+    except Exception as exc:  # noqa: BLE001 - dossier must survive missing labs
+        return {
+            "available": False,
+            "as_of": None,
+            "verification": None,
+            "summary": None,
+            "reason": f"lab catalog unavailable: {str(exc)[:240]}",
+            "rows": [],
+        }
+
+
+def load_research_dossier(path: Path | None = None,
+                          labs_path: Path | None = None) -> dict[str, Any]:
     """Load the curated research verdict and vetted repository catalog.
 
     The catalog is metadata only: links, license labels and a short pattern
-    note. No repository contents are executed or imported here.
+    note. No repository contents are executed or imported here. The optional
+    lab catalog surfaces the separate pre-registered lab results without
+    reading trial data or executing anything.
     """
     target = Path(path) if path is not None else EXTERNAL_REPOS_PATH
     raw = json.loads(target.read_text(encoding="utf-8"))
@@ -217,6 +283,7 @@ def load_research_dossier(path: Path | None = None) -> dict[str, Any]:
         "summary": _clean(raw.get("summary")),
         "trials": trials,
         "report": _clean(raw.get("report")),
+        "labs": _lab_catalog_view(labs_path),
         "repos": repos,
     }
 
@@ -571,6 +638,14 @@ def build_board(services: Any, *, now: float | None = None) -> dict:
             "summary": None,
             "trials": {},
             "report": None,
+            "labs": {
+                "available": False,
+                "as_of": None,
+                "verification": None,
+                "summary": None,
+                "reason": "research dossier unavailable",
+                "rows": [],
+            },
             "repos": [],
         }
 

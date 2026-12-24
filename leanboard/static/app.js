@@ -238,10 +238,20 @@
       const passed = finite(counts.passed);
       const failed = finite(counts.failed);
       const pending = finite(counts.pending);
+      const labRows = research.labs && Array.isArray(research.labs.rows)
+        ? research.labs.rows
+        : [];
       researchValue = passed === 0 ? "UNPROVEN" : String(research.verdict || "CHECK").toUpperCase();
       researchNote = (passed === null ? "—" : passed) + " passed · " +
         (failed === null ? "—" : failed) + " failed · " +
         (pending === null ? "—" : pending) + " sealed";
+      if (labRows.length) {
+        const labRejected = labRows.filter((lab) =>
+          String(lab.status || "").toLowerCase() === "rejected").length;
+        researchNote += labRejected === labRows.length
+          ? " · " + String(labRows.length) + " lab tests rejected"
+          : " · " + String(labRejected) + "/" + String(labRows.length) + " labs rejected";
+      }
       researchClass = "is-warn";
     }
 
@@ -1148,8 +1158,50 @@
     const pending = finite(trials.pending);
     const until = trials.pending_until_utc ? String(trials.pending_until_utc) : "—";
     const repos = Array.isArray(research.repos) ? research.repos : [];
+    const labs = research.labs || {};
+    const labRows = Array.isArray(labs.rows) ? labs.rows : [];
     chip.className = "panel-chip " + (passed === 0 ? "is-warn" : "");
     chip.textContent = passed === 0 ? "NO EDGE PROVEN" : String(research.verdict || "CHECK");
+
+    const labRowsHtml = labRows.map((lab) => {
+      const status = String(lab.status || "unknown");
+      const rejected = status.toLowerCase() === "rejected";
+      const verdict = rejected ? "REJECTED" : String(lab.verdict || status).toUpperCase();
+      const cagr = finite(lab.net_cagr_pct);
+      const sharpe = finite(lab.sharpe);
+      const maxDd = finite(lab.max_drawdown_pct);
+      const ciLow = finite(lab.bootstrap_ci_low_pct);
+      const obs = finite(lab.observations);
+      const passedGates = finite(lab.gates_passed);
+      const totalGates = finite(lab.gates_total);
+      const frequency = lab.frequency === "week" ? "weeks"
+        : lab.frequency === "month" ? "months"
+          : String(lab.frequency || "obs");
+      const failed = Array.isArray(lab.failed_gates) ? lab.failed_gates : [];
+      const failedText = failed.map((gate) => String(gate.label || gate.gate || ""))
+        .filter(Boolean).join("; ");
+      return (
+        "<tr>" +
+        '<td><strong class="lab-name">' + esc(lab.name || "lab hypothesis") + "</strong>" +
+        '<div class="repo-meta">' + esc(lab.holdout || "—") + " · " +
+        esc(obs === null ? "—" : String(obs)) + " " + esc(frequency) + "</div>" +
+        (failedText ? '<div class="lab-failed">Failed gates: ' + esc(failedText) + "</div>" : "") +
+        (lab.report ? '<div class="repo-meta">' + esc(lab.report) + "</div>" : "") +
+        "</td>" +
+        '<td class="num">' + esc(cagr === null ? "—" : (cagr > 0 ? "+" : "") + cagr.toFixed(2) + "%") + "</td>" +
+        '<td class="num">' + esc(sharpe === null ? "—" : sharpe.toFixed(3)) + "</td>" +
+        '<td class="num">' + esc(maxDd === null ? "—" : maxDd.toFixed(1) + "%") + "</td>" +
+        '<td class="num">' + esc(ciLow === null ? "—" : (ciLow > 0 ? "+" : "") + ciLow.toFixed(4) + "%") + "</td>" +
+        '<td class="num">' + esc((passedGates === null ? "—" : String(passedGates)) +
+          " / " + (totalGates === null ? "—" : String(totalGates))) + "</td>" +
+        '<td><span class="repo-decision is-warn">' + esc(verdict) + "</span></td>" +
+        "</tr>"
+      );
+    }).join("");
+    const labRejected = labRows.filter((lab) =>
+      String(lab.status || "").toLowerCase() === "rejected").length;
+    const labPromoted = labRows.filter((lab) =>
+      lab.promoted === true || lab.forward_trial === true).length;
 
     const repoRows = repos.map((repo) => {
       const url = typeof repo.url === "string" && repo.url.indexOf("https://github.com/") === 0
@@ -1194,6 +1246,34 @@
       '<p class="research-meta">Pending trial locked until ' + esc(until) +
       " UTC. Pending bars and PnL are never read here.</p>" +
       "</div>" +
+      "</div>" +
+      '<div class="research-labs">' +
+      '<div class="research-repos-head"><h3 class="micro-title">Pre-registered lab evidence · ' +
+      esc(String(labRejected)) + " rejected / " + esc(String(labRows.length)) + " tested</h3>" +
+      '<span class="mono">fresh holdouts · separate from official trial registry</span></div>' +
+      (labs.available
+        ? '<div class="research-trials">' +
+          '<div class="research-trial"><span>Lab hypotheses</span><strong>' +
+          esc(String(labRows.length)) + "</strong></div>" +
+          '<div class="research-trial is-warn"><span>Rejected on holdout</span><strong>' +
+          esc(String(labRejected)) + "</strong></div>" +
+          '<div class="research-trial"><span>Promoted / forward</span><strong>' +
+          esc(String(labPromoted)) + "</strong></div>" +
+          "</div>" +
+          (labs.summary ? '<p class="geo-note">' + esc(labs.summary) + "</p>" : "") +
+          (labRows.length
+            ? '<div class="table-wrap"><table class="ledger-table research-table lab-table">' +
+              "<thead><tr><th>Hypothesis · holdout</th>" +
+              '<th class="num">Net CAGR</th><th class="num">Sharpe</th>' +
+              '<th class="num">Max DD</th><th class="num">CI low</th>' +
+              '<th class="num">Gates</th><th>Verdict</th></tr></thead><tbody>' +
+              labRowsHtml + "</tbody></table></div>"
+            : '<p class="empty-note">No lab evidence rows are available.</p>') +
+          (labs.verification
+            ? '<p class="geo-note">' + esc(labs.verification) + "</p>"
+            : "")
+        : '<div class="empty-state"><strong>Lab evidence unavailable</strong>' +
+          esc(labs.reason || "lab catalog did not load") + "</div>") +
       "</div>" +
       '<div class="research-repos">' +
       '<div class="research-repos-head"><h3 class="micro-title">Repository dossier · ' +

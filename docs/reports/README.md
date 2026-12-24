@@ -7,6 +7,18 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Lean Ledger evidence dossier: rejected lab holdouts (2026-12-24)
+
+[`lean-ledger-evidence-dossier-2026-12-24.md`](lean-ledger-evidence-dossier-2026-12-24.md)
+documents the read-only research dossier extension that surfaces all four
+rejected pre-registered non-frozen lab hypotheses next to the official trial
+registry (0 passed / 5 failed / 1 sealed). The curated catalog
+[`research-labs-2026-12-24.json`](../research-labs-2026-12-24.json) carries
+each lab's holdout metrics and failed gates; tests cross-check every field
+against the saved holdout JSON outputs. No strategy was promoted, no forward
+trial was opened, no `trial1` data was read and no frozen path changed. Live
+stays disabled.
+
 ## Post-freeze execution and indicator edge-case audit (2026-12-24)
 
 [`execution-risk-audit-2026-12-24.md`](execution-risk-audit-2026-12-24.md)

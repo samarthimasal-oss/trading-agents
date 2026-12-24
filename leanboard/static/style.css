@@ -1523,6 +1523,32 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
 }
 
+.research-labs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+}
+
+.lab-table td:first-child {
+  min-width: 260px;
+}
+
+.lab-name {
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.lab-failed {
+  margin-top: 3px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.4;
+  color: var(--accent);
+}
+
 .research-repos-head {
   display: flex;
   justify-content: space-between;

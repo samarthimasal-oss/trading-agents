@@ -1,0 +1,157 @@
+{
+  "as_of": "2026-12-24",
+  "verification": "Metrics and failed gates are copied from the saved holdout JSON files under docs/reports; unit tests cross-check every row against its result JSON. Descriptive evidence only; no edge claim and no trial1 access.",
+  "summary": "Four separate pre-registered non-frozen lab hypotheses were evaluated once each on fresh holdouts; all four failed at least one frozen gate and were rejected. They are independent of the official trial registry: none was promoted, no forward trial was opened and none was re-tuned after its holdout.",
+  "labs": [
+    {
+      "id": "xsmom-trend",
+      "name": "Trend-filtered cross-sectional ETF momentum",
+      "family": "Cross-sectional momentum + trend filter",
+      "status": "rejected",
+      "verdict": "FAILED PRE-REGISTERED HOLDOUT",
+      "holdout": "2018-2026 Yahoo ETFs",
+      "frequency": "month",
+      "observations": 94,
+      "evaluated_utc": "2026-12-24T13:12:08Z",
+      "net_cagr_pct": 9.24,
+      "sharpe": 0.799,
+      "max_drawdown_pct": -20.1,
+      "t_stat": 2.24,
+      "bootstrap_ci_low_pct": 0.1046,
+      "gates_passed": 8,
+      "gates_total": 10,
+      "failed_gates": [
+        {
+          "gate": "max_drawdown_le_20",
+          "label": "max drawdown -20.1% below -20.0% limit",
+          "threshold": -20.0,
+          "value": -20.1
+        },
+        {
+          "gate": "drawdown_better_than_buy_hold",
+          "label": "max drawdown -20.1% worse than buy & hold -18.6%",
+          "threshold": -18.6,
+          "value": -20.1
+        }
+      ],
+      "promoted": false,
+      "forward_trial": false,
+      "retuned": false,
+      "preregistration": "docs/reports/xsmom-trend-preregistration-2026-12-24.md",
+      "report": "docs/reports/xsmom-trend-holdout-results-2026-12-24.md",
+      "result_json": "docs/reports/xsmom-trend-holdout-2026-12-24.json",
+      "note": "Closed for this cycle; the 2018-2026 ETF sample is spent and must not be re-used for tuning."
+    },
+    {
+      "id": "lowvol-sector",
+      "name": "Low-volatility sector rotation",
+      "family": "Sector low-volatility rotation",
+      "status": "rejected",
+      "verdict": "FAILED PRE-REGISTERED HOLDOUT",
+      "holdout": "2000-2017 Yahoo sector SPDR ETFs",
+      "frequency": "month",
+      "observations": 214,
+      "evaluated_utc": "2026-12-22T16:24:14Z",
+      "net_cagr_pct": 7.61,
+      "sharpe": 0.702,
+      "max_drawdown_pct": -33.9,
+      "t_stat": 2.97,
+      "bootstrap_ci_low_pct": 0.1796,
+      "gates_passed": 9,
+      "gates_total": 10,
+      "failed_gates": [
+        {
+          "gate": "max_drawdown_le_30",
+          "label": "max drawdown -33.9% below -30.0% limit",
+          "threshold": -30.0,
+          "value": -33.9
+        }
+      ],
+      "promoted": false,
+      "forward_trial": false,
+      "retuned": false,
+      "preregistration": "docs/reports/lowvol-sector-preregistration-2026-12-22.md",
+      "report": "docs/reports/lowvol-sector-holdout-results-2026-12-22.md",
+      "result_json": "docs/reports/lowvol-sector-holdout-2026-12-22.json",
+      "note": "Closed for this cycle; the low-volatility sector family is not promoted or re-tuned."
+    },
+    {
+      "id": "xsmom-etf",
+      "name": "Cross-sectional ETF momentum",
+      "family": "Cross-sectional momentum",
+      "status": "rejected",
+      "verdict": "FAILED PRE-REGISTERED HOLDOUT",
+      "holdout": "2006-2017 Yahoo asset-class ETFs",
+      "frequency": "month",
+      "observations": 129,
+      "evaluated_utc": "2026-12-22T14:52:04Z",
+      "net_cagr_pct": 7.94,
+      "sharpe": 0.621,
+      "max_drawdown_pct": -23.9,
+      "t_stat": 2.04,
+      "bootstrap_ci_low_pct": 0.0916,
+      "gates_passed": 9,
+      "gates_total": 10,
+      "failed_gates": [
+        {
+          "gate": "max_drawdown_le_20",
+          "label": "max drawdown -23.9% below -20.0% limit",
+          "threshold": -20.0,
+          "value": -23.9
+        }
+      ],
+      "promoted": false,
+      "forward_trial": false,
+      "retuned": false,
+      "preregistration": "docs/reports/xsmom-etf-preregistration-2026-12-22.md",
+      "report": "docs/reports/xsmom-etf-holdout-results-2026-12-22.md",
+      "result_json": "docs/reports/xsmom-etf-holdout-2026-12-22.json",
+      "note": "Closed for this cycle; the cross-sectional momentum family is not promoted or re-tuned."
+    },
+    {
+      "id": "tsmom-d1",
+      "name": "Daily time-series momentum",
+      "family": "Time-series momentum",
+      "status": "rejected",
+      "verdict": "FAILED PRE-REGISTERED HOLDOUT",
+      "holdout": "2005-2017 Yahoo GC=F + FX",
+      "frequency": "week",
+      "observations": 661,
+      "evaluated_utc": "2026-12-22T13:30:29Z",
+      "net_cagr_pct": 3.1,
+      "sharpe": 0.347,
+      "max_drawdown_pct": -20.3,
+      "t_stat": 1.24,
+      "bootstrap_ci_low_pct": -0.0316,
+      "gates_passed": 5,
+      "gates_total": 8,
+      "failed_gates": [
+        {
+          "gate": "sharpe_ge_0_40",
+          "label": "Sharpe 0.347 below 0.40 minimum",
+          "threshold": 0.4,
+          "value": 0.347
+        },
+        {
+          "gate": "bootstrap_ci_low_gt_0",
+          "label": "bootstrap 95% CI low -0.0316% not above 0%",
+          "threshold": 0.0,
+          "value": -0.0316
+        },
+        {
+          "gate": "max_drawdown_le_20",
+          "label": "max drawdown -20.3% below -20.0% limit",
+          "threshold": -20.0,
+          "value": -20.3
+        }
+      ],
+      "promoted": false,
+      "forward_trial": false,
+      "retuned": false,
+      "preregistration": "docs/reports/tsmom-d1-preregistration-2026-12-22.md",
+      "report": "docs/reports/tsmom-d1-holdout-results-2026-12-22.md",
+      "result_json": "docs/reports/tsmom-d1-holdout-2026-12-22.json",
+      "note": "Closed for this cycle; the 2005-2017 holdout sample is spent and must not be re-used for tuning."
+    }
+  ]
+}

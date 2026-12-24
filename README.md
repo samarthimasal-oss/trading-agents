@@ -124,8 +124,11 @@ freshness of blended confidence), closed-bar consensus persistence (current
 run, direction flips, 24-bar history; descriptive, not a forecast), an
 entry-side quote-spread hurdle shown as % of stop/target distance (not a gate;
 excludes commission, slippage, swap and exit costs), and a read-only research
-dossier with the current "no validated positive edge" verdict and verified
-external-repository metadata from
+dossier with the current "no validated positive edge" verdict, the official
+trial counts (0 passed / 5 failed / 1 sealed), all four rejected pre-registered
+lab holdouts from
+[`docs/research-labs-2026-12-24.json`](docs/research-labs-2026-12-24.json),
+and verified external-repository metadata from
 [`docs/external-repos-2026-12-23.json`](docs/external-repos-2026-12-23.json);
 no external code is installed or imported. Removed config keys are not
 advertised as active limits. Reproduce the spent-sample structure and
