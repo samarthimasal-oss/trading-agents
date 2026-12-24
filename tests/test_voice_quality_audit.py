@@ -88,6 +88,41 @@ def test_run_audit_on_synthetic_spent_sample_is_honest_and_reproducible(tmp_path
     assert payload["summary"]["sampled"] == 4
     assert payload["first_sampled_utc"]
     assert payload["limitations"]
+    assert payload["rule"]["stability_step_bars"] == 1
+    stability = payload["stability"]
+    assert stability["available"] is True
+    assert stability["not_edge_evidence"] is True
+    assert stability["trial1_accessed"] is False
+    assert stability["bars_evaluated"] == payload["bars"] - 240
+    assert stability["current_direction"] in (-1, 0, 1)
+    assert stability["passed_share_pct"] is not None
+    assert stability["first_bar_utc"]
+    assert stability["last_bar_utc"]
+
+
+def test_run_audit_can_skip_stability_pass(tmp_path):
+    csv_path = tmp_path / "bars.csv"
+    _write_bars(csv_path)
+    payload = audit.run_audit(csv_path, step=40, min_bars=240, include_stability=False)
+    json.dumps(payload, allow_nan=False)
+    assert payload["not_edge_evidence"] is True
+    assert payload["rule"]["stability_step_bars"] is None
+    assert payload["stability"]["available"] is False
+    assert payload["stability"]["reason"] == "stability pass disabled"
+    assert payload["stability"]["trial1_accessed"] is False
+
+
+def test_collect_directions_and_summary_are_consecutive(tmp_path):
+    csv_path = tmp_path / "bars.csv"
+    _write_bars(csv_path)
+    frame = audit.load_frame(csv_path)
+    conf = audit.config_for_audit()
+    directions = audit.collect_directions(frame, conf, min_bars=240)
+    assert len(directions) == 320 - 240
+    assert set(directions) <= {-1, 0, 1}
+    summary = audit.summarize_direction_sequence(directions)
+    assert summary["bars"] == 80
+    assert summary["direction_flip_rate_pct"] is not None
 
 
 def test_run_audit_threshold_override_is_recorded(tmp_path):

@@ -759,6 +759,54 @@ button {
   color: var(--ink-2);
 }
 
+.persistence-strip {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dotted var(--rule);
+}
+
+.persistence-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.persistence-summary {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-2);
+}
+
+.persistence-ticks {
+  margin-top: 6px;
+  display: flex;
+  gap: 2px;
+  height: 10px;
+}
+
+.persistence-tick {
+  flex: 1 1 0;
+  min-width: 2px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+}
+
+.persistence-tick.is-long {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.persistence-tick.is-short {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.persistence-tick.is-flat {
+  background: var(--paper-2);
+}
+
 /* -------------------------------------------------------------- progress */
 
 progress {

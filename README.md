@@ -120,12 +120,18 @@ overlays, runner board and Kronos telemetry (display only), Guardian,
 governor and active risk limits, broker positions, the pending `trial1` lock,
 the runner journal and the branch's removed-vs-kept manifest. It also shows
 structural consensus warnings (single-voice clears, active quorum, opposition,
-freshness of blended confidence) and a read-only research dossier with the
-current "no validated positive edge" verdict and verified external-repository
-metadata from [`docs/external-repos-2026-12-23.json`](docs/external-repos-2026-12-23.json);
+freshness of blended confidence), closed-bar consensus persistence (current
+run, direction flips, 24-bar history; descriptive, not a forecast), an
+entry-side quote-spread hurdle shown as % of stop/target distance (not a gate;
+excludes commission, slippage, swap and exit costs), and a read-only research
+dossier with the current "no validated positive edge" verdict and verified
+external-repository metadata from
+[`docs/external-repos-2026-12-23.json`](docs/external-repos-2026-12-23.json);
 no external code is installed or imported. Removed config keys are not
-advertised as active limits. Reproduce the spent-sample structure audit with
-`python scripts/voice_quality_audit.py` (descriptive only; never reads `trial1`).
+advertised as active limits. Reproduce the spent-sample structure and
+consecutive-bar stability audit with `python scripts/voice_quality_audit.py`
+(`--no-stability` skips the stability pass; descriptive only; never reads
+`trial1`).
 
 There is no order entry, runner control, settings write or live switch. A
 missing feed or journal is shown as unavailable, never invented. Strict CSP

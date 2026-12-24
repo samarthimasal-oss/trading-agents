@@ -7,6 +7,20 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Consensus persistence, quote-spread hurdle and stability pass (2026-12-24)
+
+[`consensus-persistence-2026-12-24.md`](consensus-persistence-2026-12-24.md)
+adds read-only closed-bar consensus persistence diagnostics (current run,
+direction flips, direct reversals, pass/fail changes, 24-bar history), an
+entry-side quote-spread cost hurdle as % of stop/target/ATR (explicitly not a
+gate and excluding commission, slippage, swap and exit costs), and a
+consecutive-bar stability pass to the spent-sample audit. On the committed
+12,000-bar XAUUSD M15 sample (11,760 snapshots after 240-bar warm-up),
+direction flipped on 1,666/11,759 transitions (14.17%), with 876 passed runs,
+230 single-bar runs (26.26%), median run 5 bars and mean 11.08. This is
+**descriptive, spent-sample structure only** — no trades, costs or PnL are
+replayed, `trial1` is not read, and no edge is claimed. Live stays disabled.
+
 ## Trade quality, consensus structure and external repos (2026-12-23)
 
 [`trade-quality-research-2026-12-23.md`](trade-quality-research-2026-12-23.md)

@@ -364,6 +364,28 @@ def test_compute_voices_signal_state_and_geometry():
     assert quality["threshold"] == pytest.approx(0.05)
     assert quality["caveats"]
 
+    persistence = view["consensus_persistence"]
+    assert persistence["available"] is True
+    assert persistence["edge_evidence"] is False
+    assert persistence["current_direction"] == view["consensus"]["direction"]
+    assert persistence["history"][-1] == view["consensus"]["direction"]
+    assert persistence["lookback_bars"] == 24
+    assert "not a forecast" in persistence["caveat"]
+
+    hurdle = view["cost_hurdle"]
+    spread_price = 15 * 0.01
+    assert hurdle["available"] is True
+    assert hurdle["is_gate"] is False
+    assert hurdle["spread_points"] == 15.0
+    assert hurdle["spread_price"] == pytest.approx(spread_price)
+    assert hurdle["spread_to_stop_pct"] == pytest.approx(
+        round(spread_price / geo["stop_distance"] * 100.0, 2))
+    assert hurdle["spread_to_target_pct"] == pytest.approx(
+        round(spread_price / geo["target_distance"] * 100.0, 2))
+    assert hurdle["spread_fraction_of_stop_r"] == pytest.approx(
+        round(spread_price / geo["stop_distance"], 4))
+    assert "commission" in hurdle["excludes"]
+
 
 def test_compute_voices_short_geometry_and_no_consensus_threshold():
     cfg = _config()["agents"]
@@ -381,6 +403,11 @@ def test_compute_voices_short_geometry_and_no_consensus_threshold():
     assert none["decision"]["label"] == "NO CONSENSUS"
     assert none["geometry"]["available"] is False
     assert "no directional consensus" in none["geometry"]["reason"]
+    assert none["cost_hurdle"]["available"] is False
+    assert none["cost_hurdle"]["reason"] == "no directional consensus"
+    assert none["consensus_persistence"]["available"] is True
+    assert none["consensus_persistence"]["current_direction"] == 0
+    assert none["consensus_persistence"]["pass_rate_pct"] == 0.0
 
 
 def test_consensus_quality_aligned_and_split_states():
@@ -451,6 +478,8 @@ def test_compute_voices_quarantines_bad_quotes(quote, reason_fragment):
     assert view["decision"]["state"] == "blocked"
     assert view["decision"]["label"] == "FEED QUARANTINED"
     assert view["geometry"]["available"] is False
+    assert view["cost_hurdle"]["available"] is False
+    assert "quarantined" in view["cost_hurdle"]["reason"]
 
 
 def test_compute_voices_reports_insufficient_history_honestly():
@@ -460,6 +489,8 @@ def test_compute_voices_reports_insufficient_history_honestly():
     assert "need at least" in view["reason"]
     assert view["voices"] == []
     assert view["consensus_quality"]["available"] is False
+    assert view["consensus_persistence"]["available"] is False
+    assert view["cost_hurdle"]["available"] is False
 
 
 # ----------------------------------------------------------------------- board
@@ -655,6 +686,8 @@ def test_voices_endpoint_and_unknown_symbol(client):
     data = ok.get_json()
     assert data["available"] is True
     assert data["consensus_quality"]["available"] is True
+    assert data["consensus_persistence"]["available"] is True
+    assert data["cost_hurdle"]["available"] is True
     assert [v["key"] for v in data["voices"]] == [
         "trend", "momentum", "reversion", "breakout", "pullback"]
     missing = test_client.get("/api/voices/NOPE")

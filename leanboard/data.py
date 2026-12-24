@@ -20,6 +20,7 @@ import pandas as pd
 from agents import quant
 from core.quotes import assess_quote, spread_limit_for
 from leanboard.consensus_quality import diagnose_consensus
+from leanboard.consensus_stability import diagnose_persistence
 
 BRANCH = "simplify/agent-filters"
 DASHBOARD_NAME = "The Lean Ledger"
@@ -393,6 +394,56 @@ def _quote_summary(services: Any, symbol: str, risk_cfg: dict) -> dict:
     }
 
 
+def _cost_hurdle(
+    feed: dict[str, Any],
+    direction: int,
+    stop_distance: float | None,
+    target_distance: float | None,
+    atr_now: float,
+) -> dict[str, Any]:
+    """Express the live quote spread relative to the ATR trade geometry.
+
+    This is an entry-side quote-spread hurdle only.  It deliberately does not
+    add commission, slippage, swap or exit-side costs and it is not a gate.
+    """
+    base = {
+        "available": False,
+        "reason": None,
+        "is_gate": False,
+        "excludes": "commission, slippage, swap and exit-side costs",
+    }
+    if not direction:
+        return {**base, "reason": "no directional consensus"}
+    if not feed.get("ok"):
+        return {**base, "reason": "feed is quarantined"}
+    spread_points = _finite(feed.get("spread_points"))
+    point = _finite(feed.get("point"))
+    stop = _finite(stop_distance)
+    target = _finite(target_distance)
+    atr_value = _finite(atr_now)
+    if (
+        spread_points is None or spread_points < 0
+        or point is None or point <= 0
+    ):
+        return {**base, "reason": "quote spread or point size unavailable"}
+    if stop is None or stop <= 0 or target is None or target <= 0:
+        return {**base, "reason": "ATR geometry unavailable"}
+    spread_price = spread_points * point
+    return {
+        **base,
+        "available": True,
+        "spread_points": _round(spread_points, 2),
+        "spread_price": _round(spread_price, 6),
+        "spread_to_stop_pct": _round(spread_price / stop * 100.0, 2),
+        "spread_to_target_pct": _round(spread_price / target * 100.0, 2),
+        "spread_to_atr_pct": (
+            _round(spread_price / atr_value * 100.0, 2)
+            if atr_value is not None and atr_value > 0 else None
+        ),
+        "spread_fraction_of_stop_r": _round(spread_price / stop, 4),
+    }
+
+
 def _limits_and_guard(raw: Any, error: str | None) -> dict:
     if not isinstance(raw, dict):
         return {
@@ -641,12 +692,16 @@ def compute_voices(
             "voices": [],
             "candles": [],
             "consensus_quality": {"available": False, "reason": frame_error},
+            "consensus_persistence": {"available": False, "reason": frame_error},
+            "cost_hurdle": {"available": False, "reason": frame_error},
+            "geometry": {"available": False, "reason": frame_error},
         }
 
     threshold = float(conf["consensus_threshold"])
     signals = [agent.analyze(frame, conf) for agent in quant.AGENTS]
     consensus = quant.build_consensus(signals, threshold)
     quality = diagnose_consensus(signals, threshold)
+    persistence = diagnose_persistence(frame, conf, threshold)
     row = frame.iloc[-1]
     atr_now = float(row["atr"]) if _finite(row.get("atr")) is not None else 0.0
     atr_slow = (float(frame["atr"].tail(96).median())
@@ -779,6 +834,9 @@ def compute_voices(
         else:
             geometry["stop"] = _round(last_close + stop_distance, 6)
             geometry["target"] = _round(last_close - target_distance, 6)
+    cost_hurdle = _cost_hurdle(
+        feed, direction, stop_distance, target_distance, atr_now,
+    )
 
     bar_time = float(frame.index[-1].timestamp())
     forming_time = _finite(bars[-1].get("time"))
@@ -819,8 +877,10 @@ def compute_voices(
             "formula": "tanh(sum(weight * confidence * direction))",
         },
         "consensus_quality": quality,
+        "consensus_persistence": persistence,
         "decision": decision,
         "geometry": geometry,
+        "cost_hurdle": cost_hurdle,
         "candles": chart_rows,
         "chart_meta": {
             "ema_fast": int(conf["ema_fast"]),

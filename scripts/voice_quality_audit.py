@@ -30,6 +30,7 @@ if str(ROOT) not in sys.path:
 
 from agents import quant  # noqa: E402
 from leanboard.consensus_quality import diagnose_consensus  # noqa: E402
+from leanboard.consensus_stability import summarize_direction_sequence  # noqa: E402
 from leanboard.data import DEFAULT_AGENTS  # noqa: E402
 
 DEFAULT_CSV = ROOT / "docs" / "reports" / "xauusd_m15_12000_2026-11-12.csv"
@@ -115,6 +116,28 @@ def collect_records(
     return records
 
 
+def collect_directions(
+    frame: pd.DataFrame,
+    conf: dict[str, Any],
+    *,
+    min_bars: int = MIN_BARS,
+) -> list[int]:
+    """Recompute every consecutive closed-bar consensus direction causally."""
+    if min_bars < 1:
+        raise ValueError("min_bars must be at least 1")
+    enriched = quant.enrich(frame, conf)
+    if len(enriched) <= min_bars:
+        raise ValueError(f"need more than {min_bars} bars for the stability pass")
+    threshold = float(conf["consensus_threshold"])
+    directions: list[int] = []
+    for idx in range(min_bars, len(enriched)):
+        window = enriched.iloc[: idx + 1]
+        signals = [agent.analyze(window, conf) for agent in quant.AGENTS]
+        consensus = quant.build_consensus(signals, threshold)
+        directions.append(int(consensus.direction))
+    return directions
+
+
 def _mean(values: list[float]) -> float | None:
     clean = [float(v) for v in values if v is not None and math.isfinite(float(v))]
     if not clean:
@@ -191,12 +214,32 @@ def run_audit(
     step: int = 8,
     threshold: float | None = None,
     min_bars: int = MIN_BARS,
+    include_stability: bool = True,
 ) -> dict[str, Any]:
     path = Path(csv_path)
     frame = load_frame(path)
     conf = config_for_audit(threshold)
     records = collect_records(frame, conf, step=step, min_bars=min_bars)
     summary = summarize(records)
+    if include_stability:
+        directions = collect_directions(frame, conf, min_bars=min_bars)
+        stability = {
+            "available": True,
+            "label": "consecutive_closed_bar_consensus_directions",
+            "not_edge_evidence": True,
+            "trial1_accessed": False,
+            "bars_evaluated": len(directions),
+            "first_bar_utc": frame.index[min_bars].isoformat(),
+            "last_bar_utc": frame.index[-1].isoformat(),
+            **summarize_direction_sequence(directions),
+        }
+    else:
+        stability = {
+            "available": False,
+            "reason": "stability pass disabled",
+            "not_edge_evidence": True,
+            "trial1_accessed": False,
+        }
     return {
         "label": "spent_xauusd_m15_voice_structure_audit",
         "not_edge_evidence": True,
@@ -214,6 +257,7 @@ def run_audit(
                 "pullback": conf["weight_pullback"],
             },
             "sample_step_bars": step,
+            "stability_step_bars": 1 if include_stability else None,
             "min_bars": min_bars,
             "entry_used": False,
             "pnl_used": False,
@@ -225,9 +269,11 @@ def run_audit(
         "first_sampled_utc": pd.Timestamp(records[0]["time"], unit="s", tz="UTC").isoformat() if records else None,
         "last_sampled_utc": pd.Timestamp(records[-1]["time"], unit="s", tz="UTC").isoformat() if records else None,
         "summary": summary,
+        "stability": stability,
         "limitations": [
             "Measures signal assembly only; no trades, exits, costs or PnL are replayed.",
             "Spent sample, sampled every step bars: descriptive diagnostics, not out-of-sample evidence.",
+            "Stability walks consecutive closed bars; churn is descriptive, not a trading simulation.",
             "Weights and threshold mirror the branch defaults; this is not a parameter search.",
             "trial1 is sealed and was never read.",
         ],
@@ -255,6 +301,16 @@ def print_summary(payload: dict[str, Any]) -> None:
           f"active_conf={averages['active_confidence_passed']} "
           f"gap={averages['confidence_gap_passed']}")
     print(f"  single_voice_clearers={summary['single_voice_clearer_counts']}")
+    stability = payload.get("stability") or {}
+    if stability.get("available"):
+        print(f"  stability(consecutive bars={stability['bars']}): "
+              f"flips={stability['direction_flips']} "
+              f"({stability['direction_flip_rate_pct']}%) "
+              f"direct_reversals={stability['direct_long_short_reversals']} "
+              f"pass_state_changes={stability['pass_state_changes']} "
+              f"passed_runs={stability['passed_runs']} "
+              f"single_bar_runs={stability['single_bar_passed_runs']} "
+              f"median_run={stability['median_passed_run_bars']}")
     print("  limitation: no PnL/exit/cost replay; spent sample; no trial1 access.")
 
 
@@ -267,12 +323,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--threshold", type=float, default=None,
                         help="override consensus threshold for a sensitivity check")
     parser.add_argument("--min-bars", type=int, default=MIN_BARS)
+    parser.add_argument("--no-stability", action="store_true",
+                        help="skip the consecutive-bar direction stability pass")
     parser.add_argument("--out", default=None)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     payload = run_audit(
         args.csv, step=args.step, threshold=args.threshold,
-        min_bars=args.min_bars,
+        min_bars=args.min_bars, include_stability=not args.no_stability,
     )
     text = json.dumps(payload, indent=2, sort_keys=False, default=str)
     if args.out:

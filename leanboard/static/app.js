@@ -377,7 +377,55 @@
 
   // ------------------------------------------------------ consensus quality
 
-  function renderConsensusQuality(quality) {
+  function renderPersistence(persistence) {
+    const p = persistence || {};
+    if (!p.available) {
+      return '<div class="persistence-strip">' +
+        '<span class="eyebrow">Consensus persistence · recent closed bars</span>' +
+        '<p class="geo-note">Persistence unavailable: ' +
+        esc(p.reason || "no snapshot") + "</p></div>";
+    }
+    const history = Array.isArray(p.history) ? p.history : [];
+    const ticks = history.map((value) => {
+      const dir = finite(value) || 0;
+      return '<span class="persistence-tick is-' + dirClass(dir) + '" title="' +
+        esc(dirWord(dir)) + '"></span>';
+    }).join("");
+    const run = finite(p.current_run_bars) === null ? 0 : p.current_run_bars;
+    const capped = Boolean(p.current_run_capped);
+    const flips = finite(p.direction_flips) === null ? 0 : p.direction_flips;
+    const flipRate = finite(p.direction_flip_rate_pct);
+    const passRate = finite(p.pass_rate_pct);
+    const flagLabels = {
+      fresh_direction_flip: "fresh flip",
+      frequent_direction_flips: "frequent flips",
+      first_bar_of_consensus_run: "first bar of run",
+      no_consensus_in_lookback: "no consensus in window",
+      current_run_reached_scan_cap: "run at scan cap",
+    };
+    const flags = Array.isArray(p.flags) ? p.flags.map((flag) =>
+      flagLabels[flag] || String(flag)).filter(Boolean) : [];
+    const summary = dirWord(p.current_direction) + " run " + (capped ? "≥" : "") +
+      run + " bar" + (run === 1 && !capped ? "" : "s") + " · " + flips + " flip" +
+      (flips === 1 ? "" : "s") +
+      (flipRate === null ? "" : " (" + fmtNum(flipRate, 1) + "%)") +
+      (passRate === null ? "" : " · passed " + fmtNum(passRate, 0) + "%");
+    return (
+      '<div class="persistence-strip">' +
+      '<div class="persistence-head"><span class="eyebrow">Consensus persistence · last ' +
+      esc(String(p.lookback_bars || history.length)) + ' closed bars</span>' +
+      '<span class="persistence-summary">' + esc(summary) + "</span></div>" +
+      (ticks ? '<div class="persistence-ticks" role="img" aria-label="' +
+        esc("Last " + history.length + " closed-bar consensus directions") +
+        '">' + ticks + "</div>" : "") +
+      (flags.length ? '<p class="geo-note">Flags: ' + esc(flags.join(" · ")) + "</p>" : "") +
+      '<p class="geo-note">' +
+      esc(p.caveat || "Recent-bar persistence only; not a forecast or edge evidence.") +
+      "</p></div>"
+    );
+  }
+
+  function renderConsensusQuality(quality, persistence) {
     const wrap = $("consensus-quality");
     const q = quality || {};
     if (!q.available) {
@@ -417,7 +465,8 @@
         esc(pair[1]) + "</strong></div>"
       ).join("") +
       "</div>" +
-      (caveats ? '<ul class="quality-caveats">' + caveats + "</ul>" : "");
+      (caveats ? '<ul class="quality-caveats">' + caveats + "</ul>" : "") +
+      renderPersistence(persistence);
   }
 
   // --------------------------------------------------------------- chart
@@ -562,7 +611,7 @@
     $("consensus-confidence-text").textContent = "—";
     $("consensus-quality").className = "quality-strip";
     $("consensus-quality").innerHTML =
-      '<p class="empty-note">Structural diagnostics load with the closed-bar snapshot.</p>';
+      '<p class="empty-note">Structural and persistence diagnostics load with the closed-bar snapshot.</p>';
     $("voices-grid").innerHTML =
       '<div class="voice-skeleton"></div><div class="voice-skeleton"></div>' +
       '<div class="voice-skeleton"></div><div class="voice-skeleton"></div>' +
@@ -597,7 +646,7 @@
     $("consensus-confidence-text").textContent = "—";
     $("consensus-quality").className = "quality-strip";
     $("consensus-quality").innerHTML =
-      '<p class="empty-note">Structural diagnostics unavailable; no fallback numbers are shown.</p>';
+      '<p class="empty-note">Structural and persistence diagnostics unavailable; no fallback numbers are shown.</p>';
     $("voices-grid").innerHTML =
       '<div class="empty-state empty-state--wide"><strong>No invented voices</strong>' +
       esc(message || "The read-only feed did not answer.") + "</div>";
@@ -650,6 +699,16 @@
     const engine = (board && board.engine) || {};
     const slMult = fmtNum(engine.atr_sl_mult, 2);
     const tpMult = fmtNum(engine.atr_tp_mult, 2);
+    const hurdle = view.cost_hurdle || {};
+    const hurdleRows = hurdle.available
+      ? '<div class="geo-row"><span class="label">Spread / stop distance</span><span class="value">' +
+        esc(fmtNum(hurdle.spread_to_stop_pct, 2)) + "%</span></div>" +
+        '<div class="geo-row"><span class="label">Spread / target distance</span><span class="value">' +
+        esc(fmtNum(hurdle.spread_to_target_pct, 2)) + "%</span></div>"
+      : "";
+    const hurdleNote = hurdle.available
+      ? " Quote-spread hurdle uses the current spread only; excludes commission, slippage, swap and exit-side costs."
+      : (hurdle.reason ? " Quote-spread hurdle unavailable: " + hurdle.reason + "." : "");
     block.innerHTML =
       '<div class="geo-row"><span class="label">Bias</span><span class="value">' +
       esc(dirWord(geo.direction)) + "</span></div>" +
@@ -663,7 +722,9 @@
       esc(fmtPrice(geo.target_distance, digits)) + ")</span></span></div>" +
       '<div class="geo-row"><span class="label">Reward / risk</span><span class="value">' +
       esc(fmtNum(geo.rr, 2)) + " : 1</span></div>" +
-      '<p class="geo-note">ATR geometry only. Actual entry, size and broker SL/TP are decided by the runner and its risk gate.</p>';
+      hurdleRows +
+      '<p class="geo-note">ATR geometry only. Actual entry, size and broker SL/TP are decided by the runner and its risk gate.' +
+      esc(hurdleNote) + "</p>";
   }
 
   function renderKronos(view) {
@@ -786,7 +847,7 @@
     $("tally-flat").textContent = String(finite(tally.flat) === null ? 0 : tally.flat);
     $("consensus-confidence").value = clamp(finite(consensus.confidence_pct) || 0, 0, 100);
     $("consensus-confidence-text").textContent = fmtNum(consensus.confidence_pct, 1) + "%";
-    renderConsensusQuality(view.consensus_quality);
+    renderConsensusQuality(view.consensus_quality, view.consensus_persistence);
 
     const voices = Array.isArray(view.voices) ? view.voices : [];
     $("voices-grid").innerHTML = voices.length
