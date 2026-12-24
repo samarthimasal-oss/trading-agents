@@ -7,6 +7,24 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Trend-filtered cross-sectional ETF momentum — pre-registered holdout (non-frozen lab, 2026-12-24)
+
+[`xsmom-trend-preregistration-2026-12-24.md`](xsmom-trend-preregistration-2026-12-24.md)
+and
+[`xsmom-trend-holdout-results-2026-12-24.md`](xsmom-trend-holdout-results-2026-12-24.md)
+record a fourth pre-registered hypothesis on a fresh 2018-2026 Yahoo ETF
+holdout (pre-registration commit `332f607`, pushed before evaluation): monthly
+long-only top-three 12-1 cross-sectional momentum across nine asset-class ETFs,
+holding only ETFs whose adjusted close is above their 200-day simple moving
+average, 5 bps one-way costs. On 94 months (2019-01 to 2026-12) net CAGR was
+9.24%, Sharpe 0.799, t-stat 2.24, bootstrap 95% CI for mean month
+[+0.1046%, +1.4566%], and max drawdown -20.1%. It passed 8 of 10 gates but
+**failed the -20% max-drawdown gate (-20.1%) and the benchmark drawdown gate
+(-20.1% vs -18.6%)**, so the hypothesis is rejected: no promotion, no forward
+trial and no re-tuning on the now-spent sample. Output:
+[`xsmom-trend-holdout-2026-12-24.json`](xsmom-trend-holdout-2026-12-24.json).
+Frozen source, `config.json`, funded size and pending `trial1` were untouched.
+
 ## Consensus persistence, quote-spread hurdle and stability pass (2026-12-24)
 
 [`consensus-persistence-2026-12-24.md`](consensus-persistence-2026-12-24.md)
