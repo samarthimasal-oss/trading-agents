@@ -138,6 +138,11 @@ missing feed or journal is shown as unavailable, never invented. Strict CSP
 and security headers are set by `leanboard/app.py`; `config.json` is read for
 non-secret display settings only and credentials never enter API payloads.
 Tests: `python -m pytest tests/test_leanboard.py tests/test_voice_quality_audit.py`.
+The separate fake-broker-only reproducer
+`python scripts/execution_risk_audit.py` documents post-freeze execution and
+indicator edge cases (expected exit code 1 while defects remain); it never
+connects to MT5, places orders or reads `trial1`. See
+[`docs/reports/execution-risk-audit-2026-12-24.md`](docs/reports/execution-risk-audit-2026-12-24.md).
 
 The legacy Flask dashboard remains available while the Phase 7 React console
 reaches feature parity:

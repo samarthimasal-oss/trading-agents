@@ -7,6 +7,22 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Post-freeze execution and indicator edge-case audit (2026-12-24)
+
+[`execution-risk-audit-2026-12-24.md`](execution-risk-audit-2026-12-24.md)
+and
+[`execution-risk-audit-2026-12-24.json`](execution-risk-audit-2026-12-24.json)
+document a fake-broker-only read-only reproducer (`scripts/execution_risk_audit.py`)
+that finds four pre-existing frozen-path defects, none fixed while `trial1` is
+pending: a +0.10% quote move before order send can lift actual stop risk from
+$48 to $80 against a $50 budget (1.60×); a broker `freezing_level` above
+`2 × stops_level` can lift risk to $125 (2.50×); `close_position` lets an
+`MT5Error` escape, delaying an opposite-consensus close until the next bar and
+skipping later symbols; and RSI maps a pure-gain series to 50 instead of 100.
+No real MT5 connection or order was used, no frozen path was edited and no
+`trial1` data was read. The evidence verdict is unchanged: 0 passed trials,
+5 failed, 1 sealed; no validated edge; live stays disabled.
+
 ## Trend-filtered cross-sectional ETF momentum — pre-registered holdout (non-frozen lab, 2026-12-24)
 
 [`xsmom-trend-preregistration-2026-12-24.md`](xsmom-trend-preregistration-2026-12-24.md)

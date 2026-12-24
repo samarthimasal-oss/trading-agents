@@ -1,0 +1,143 @@
+{
+  "generated": "2026-12-24T13:24:18+00:00",
+  "kind": "read-only post-freeze edge-case audit; fake broker only; no orders placed",
+  "constraints": {
+    "frozen_paths_touched": false,
+    "live_orders_placed": false,
+    "uses_real_mt5": false,
+    "trial1_accessed": false
+  },
+  "probes": {
+    "baseline_same_quote": {
+      "quote1_ask": 2000.2,
+      "quote2_ask": 2000.2,
+      "atr": 2.0,
+      "equity": 10000.0,
+      "risk_pct": 0.5,
+      "risk_budget_usd": 50.0,
+      "plan_action": "buy",
+      "plan_volume": 0.16,
+      "plan_entry": 2000.2,
+      "plan_sl": 1997.2,
+      "plan_tp": 2006.2,
+      "plan_stop_distance": 3.0,
+      "plan_risk_usd": 48.0,
+      "placed": true,
+      "sent_volume": 0.16,
+      "sent_sl": 1997.2,
+      "sent_tp": 2006.2,
+      "sent_price": 2000.2,
+      "actual_stop_distance": 3.0,
+      "actual_risk_usd": 48.0,
+      "risk_ratio_to_budget": 0.96,
+      "risk_budget_breached": false
+    },
+    "favorable_price_move": {
+      "quote1_ask": 2000.2,
+      "quote2_ask": 2002.2,
+      "atr": 2.0,
+      "equity": 10000.0,
+      "risk_pct": 0.5,
+      "risk_budget_usd": 50.0,
+      "plan_action": "buy",
+      "plan_volume": 0.16,
+      "plan_entry": 2000.2,
+      "plan_sl": 1997.2,
+      "plan_tp": 2006.2,
+      "plan_stop_distance": 3.0,
+      "plan_risk_usd": 48.0,
+      "placed": true,
+      "sent_volume": 0.16,
+      "sent_sl": 1997.2,
+      "sent_tp": 2006.2,
+      "sent_price": 2002.2,
+      "actual_stop_distance": 5.0,
+      "actual_risk_usd": 80.0,
+      "risk_ratio_to_budget": 1.6,
+      "risk_budget_breached": true
+    },
+    "freeze_level_above_risk_assumption": {
+      "quote1_ask": 2000.2,
+      "quote2_ask": 2000.2,
+      "atr": 0.05,
+      "equity": 10000.0,
+      "risk_pct": 0.5,
+      "risk_budget_usd": 50.0,
+      "plan_action": "buy",
+      "plan_volume": 2.5,
+      "plan_entry": 2000.2,
+      "plan_sl": 2000.0,
+      "plan_tp": 2000.35,
+      "plan_stop_distance": 0.2,
+      "plan_risk_usd": 50.0,
+      "placed": true,
+      "sent_volume": 2.5,
+      "sent_sl": 1999.7,
+      "sent_tp": 2000.7,
+      "sent_price": 2000.2,
+      "actual_stop_distance": 0.5,
+      "actual_risk_usd": 125.0,
+      "risk_ratio_to_budget": 2.5,
+      "risk_budget_breached": true
+    },
+    "close_position_send_error": {
+      "ticket": 7,
+      "close_returned": null,
+      "raised": true,
+      "exception_type": "MT5Error",
+      "message": "simulated disconnect",
+      "orders_sent": 1
+    },
+    "rsi_pure_gain": {
+      "bars": 40,
+      "last_close": 139.0,
+      "rsi_last": 50.0,
+      "expected_limit": 100.0,
+      "matches_expected_limit": false,
+      "uses_flat_fill_value": true
+    }
+  },
+  "checks": [
+    {
+      "name": "baseline_risk_within_budget",
+      "ok": true,
+      "severity": "fail",
+      "detail": "same-quote execution risk $48.0 vs budget $50.0 (ratio 0.96)"
+    },
+    {
+      "name": "price_move_risk_within_budget",
+      "ok": false,
+      "severity": "fail",
+      "detail": "+0.10% quote move: execution risk $80.0 vs budget $50.0 (ratio 1.6); the old stop was kept"
+    },
+    {
+      "name": "freeze_level_risk_within_budget",
+      "ok": false,
+      "severity": "fail",
+      "detail": "freeze_level 50 > 2x stops_level 10: execution risk $125.0 vs budget $50.0 (ratio 2.5); volume was not resized"
+    },
+    {
+      "name": "close_position_handles_mt5_error",
+      "ok": false,
+      "severity": "fail",
+      "detail": "close_position raised MT5Error: simulated disconnect"
+    },
+    {
+      "name": "rsi_pure_gain_not_collapsed_to_50",
+      "ok": false,
+      "severity": "warn",
+      "detail": "strictly rising closes returned RSI 50.0 instead of the 100.0 limit"
+    }
+  ],
+  "summary": {
+    "checks": 5,
+    "failed_checks": [
+      "price_move_risk_within_budget",
+      "freeze_level_risk_within_budget",
+      "close_position_handles_mt5_error",
+      "rsi_pure_gain_not_collapsed_to_50"
+    ],
+    "defect_count": 4,
+    "note": "These are pre-existing frozen-path defects documented for post-trial1 remediation; no live code was changed and no edge claim is made."
+  }
+}
