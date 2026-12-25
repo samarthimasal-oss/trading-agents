@@ -7,6 +7,43 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Fail-closed research validation gate (2026-12-24)
+
+[`validation-gate-2026-12-24.md`](validation-gate-2026-12-24.md) documents the
+non-frozen, paper-only `validation_gate` package and
+`scripts/validation_gate.py` CLI (fixed 12-gate policy, deterministic
+PSR/DSR/MinTRL/MinBTL, CSCV PBO <= 0.05, block-bootstrap CI, 2x cost stress,
+purged walk-forward metadata, trial disclosure and sealed-`trial1` refusal).
+Every verdict keeps live disabled and auto-promotion off; `PASS` means manual
+paper/forward review only. The curated policy catalog
+[`validation-gate-policy-2026-12-24.json`](../validation-gate-policy-2026-12-24.json)
+is surfaced read-only in the Lean Ledger. No candidate was evaluated or
+promoted, no holdout was opened, no frozen path changed and `trial1` was not
+read. Evidence remains **NO VALIDATED POSITIVE EDGE** (0 passed / 5 failed / 1
+sealed official; 0 passed / 4 rejected labs); live stays disabled.
+
+## Trading engine architecture research - primary sources (2026-12-24)
+
+[`engine-architecture-research-2026-12-24.md`](engine-architecture-research-2026-12-24.md)
+reviews official documentation from NautilusTrader, QuantConnect LEAN,
+Freqtrade and MQL5: shared event-driven backtest/live core, execution-time risk
+checks, unknown order outcomes, reconciliation, event sourcing, reality
+modeling, lookahead/recursive indicator checks and broker return codes. It
+maps these to numbered post-freeze engineering rules (F1-F4 remediation only
+after the sealed trial) and explicitly notes that architecture cannot create
+an edge or justify migrating frozen code now.
+
+## Validation and overfitting-control research - primary sources (2026-12-24)
+
+[`engine-validation-research-2026-12-24.md`](engine-validation-research-2026-12-24.md)
+reviews PSR/MinTRL, Deflated Sharpe Ratio, CSCV PBO (reject > 0.05), MinBTL
+(5 years ~ 45 independent configs), multi-signal bias and transaction-cost
+evidence from Bailey/Lopez de Prado et al., Novy-Marx, Novy-Marx & Velikov,
+scikit-learn and Freqtrade. It records the frozen `research/validation.py`
+docstring discrepancy (0.5 comfort wording vs primary-source 0.05), the limits
+of self-attested evidence and numbered pre-registration rules. No new strategy
+was tested, no spent sample was re-tuned and no edge is claimed.
+
 ## Lean Ledger evidence dossier: rejected lab holdouts (2026-12-24)
 
 [`lean-ledger-evidence-dossier-2026-12-24.md`](lean-ledger-evidence-dossier-2026-12-24.md)

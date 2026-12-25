@@ -534,6 +534,10 @@ def test_board_is_read_only_and_does_not_leak_secrets():
     assert research["labs"]["available"] is True
     assert len(research["labs"]["rows"]) == 4
     assert all(row["status"] == "rejected" for row in research["labs"]["rows"])
+    assert research["validation_gate"]["available"] is True
+    assert research["validation_gate"]["live_enabled"] is False
+    assert research["validation_gate"]["auto_promotion"] is False
+    assert len(research["validation_gate"]["thresholds"]) == 13
     assert len(research["repos"]) >= 10
     assert all(repo["url"].startswith("https://github.com/")
                for repo in research["repos"])
@@ -646,6 +650,77 @@ def test_lab_catalog_loader_rejects_empty_catalog(tmp_path):
     assert "no valid lab rows" in loaded["labs"]["reason"]
 
 
+def test_validation_gate_policy_catalog_matches_module_policy():
+    from validation_gate import (
+        GATE_VERSION,
+        SEALED_TRIAL_IDS,
+        SEALED_TRIAL_UNTIL_UTC,
+        policy_summary,
+    )
+
+    root = Path(__file__).resolve().parents[1]
+    loaded = load_research_dossier()
+    gate = loaded["validation_gate"]
+    assert gate["available"] is True
+    assert gate["reason"] is None
+    assert gate["as_of"] == "2026-12-24"
+    assert gate["policy_version"] == GATE_VERSION
+    assert gate["paper_only"] is True
+    assert gate["live_enabled"] is False
+    assert gate["auto_promotion"] is False
+    assert gate["live_effect"] == "none"
+    assert gate["sealed"]["trial_ids"] == sorted(SEALED_TRIAL_IDS)
+    assert gate["sealed"]["until_utc"] == SEALED_TRIAL_UNTIL_UTC
+    status = gate["candidate_status"]
+    assert status["evaluated"] == 0
+    assert status["passed"] == 0
+    assert status["rejected"] == 0
+    assert "0 passed" in status["note"]
+    assert (root / gate["report"]).is_file()
+
+    policy = policy_summary()
+    assert len(gate["thresholds"]) == len(policy["thresholds"])
+    assert {row["id"] for row in gate["thresholds"]} == set(policy["thresholds"])
+    for row in gate["thresholds"]:
+        assert row["label"]
+        assert row["rule"]
+        assert row["value"] == pytest.approx(policy["thresholds"][row["id"]])
+
+    expected_sources = [
+        (source["key"], source["citation"], source["url"])
+        for source in policy["sources"]
+    ]
+    actual_sources = [
+        (source["key"], source["citation"], source["url"])
+        for source in gate["sources"]
+    ]
+    assert actual_sources == expected_sources
+    assert all(url.startswith("https://") for _, _, url in actual_sources)
+
+
+def test_research_dossier_survives_missing_or_unsafe_policy(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    loaded = load_research_dossier(policy_path=tmp_path / "missing.json")
+    assert loaded["verdict"] == "NO VALIDATED POSITIVE EDGE"
+    assert loaded["repos"]
+    assert loaded["validation_gate"]["available"] is False
+    assert loaded["validation_gate"]["thresholds"] == []
+    assert loaded["validation_gate"]["live_enabled"] is False
+    assert "validation policy unavailable" in loaded["validation_gate"]["reason"]
+
+    raw = json.loads(
+        (root / "docs" / "validation-gate-policy-2026-12-24.json").read_text(
+            encoding="utf-8"))
+    raw["live_enabled"] = True
+    bad = tmp_path / "live-policy.json"
+    bad.write_text(json.dumps(raw), encoding="utf-8")
+    loaded = load_research_dossier(policy_path=bad)
+    assert loaded["verdict"] == "NO VALIDATED POSITIVE EDGE"
+    assert loaded["validation_gate"]["available"] is False
+    assert loaded["validation_gate"]["live_enabled"] is False
+    assert "paper-only" in loaded["validation_gate"]["reason"]
+
+
 def test_static_ui_surfaces_lab_evidence(client):
     test_client, _ = client
     js = test_client.get("/static/app.js").get_data(as_text=True)
@@ -655,6 +730,18 @@ def test_static_ui_surfaces_lab_evidence(client):
     assert "Failed gates:" in js
     assert ".research-labs" in css
     assert ".lab-failed" in css
+
+
+def test_static_ui_surfaces_validation_gate_policy(client):
+    test_client, _ = client
+    js = test_client.get("/static/app.js").get_data(as_text=True)
+    css = test_client.get("/static/style.css").get_data(as_text=True)
+    assert "Validation gate policy" in js
+    assert "research.validation_gate" in js
+    assert "paper only — no live switch" in js
+    assert "A PASS is manual paper/forward review only" in js
+    assert ".validation-gate" in css
+    assert ".validation-table" in css
 
 
 def test_symbol_view_merges_runner_board_and_kronos_telemetry():

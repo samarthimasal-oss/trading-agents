@@ -29,6 +29,7 @@ LIVE_ENABLED = False
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXTERNAL_REPOS_PATH = REPO_ROOT / "docs" / "external-repos-2026-12-23.json"
 LAB_CATALOG_PATH = REPO_ROOT / "docs" / "research-labs-2026-12-24.json"
+VALIDATION_POLICY_PATH = REPO_ROOT / "docs" / "validation-gate-policy-2026-12-24.json"
 
 # Defaults mirror config.example.json so a partial config still renders.
 DEFAULT_AGENTS: dict[str, Any] = {
@@ -237,14 +238,118 @@ def _lab_catalog_view(path: Path | None = None) -> dict[str, Any]:
         }
 
 
+def _validation_policy_view(path: Path | None = None) -> dict[str, Any]:
+    """Return the optional non-frozen validation-gate policy, best-effort."""
+    target = Path(path) if path is not None else VALIDATION_POLICY_PATH
+    empty = {
+        "available": False,
+        "as_of": None,
+        "policy_version": None,
+        "status": None,
+        "summary": None,
+        "verification": None,
+        "report": None,
+        "paper_only": True,
+        "live_enabled": False,
+        "auto_promotion": False,
+        "live_effect": "none",
+        "thresholds": [],
+        "sealed": {"trial_ids": [], "until_utc": None},
+        "candidate_status": {},
+        "sources": [],
+        "reason": None,
+    }
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("validation policy must be a JSON object")
+        if (raw.get("paper_only") is not True
+                or raw.get("live_enabled") is not False
+                or raw.get("auto_promotion") is not False
+                or raw.get("live_effect") != "none"):
+            raise ValueError(
+                "validation policy must be paper-only with live disabled, "
+                "no auto promotion and no live effect")
+        raw_thresholds = raw.get("thresholds")
+        if not isinstance(raw_thresholds, list):
+            raise ValueError("validation policy has no threshold list")
+        thresholds = []
+        for item in raw_thresholds:
+            if not isinstance(item, dict):
+                continue
+            row = {
+                key: _clean(item.get(key)) for key in (
+                    "id", "label", "value", "rule") if key in item
+            }
+            if row.get("id") and row.get("label"):
+                thresholds.append(row)
+        if not thresholds:
+            raise ValueError("validation policy has no valid threshold rows")
+        sealed_raw = raw.get("sealed") if isinstance(raw.get("sealed"), dict) else {}
+        sealed_ids = [
+            _clean(item) for item in (sealed_raw.get("trial_ids") or [])
+            if isinstance(item, str)
+        ]
+        status_raw = (
+            raw.get("candidate_status")
+            if isinstance(raw.get("candidate_status"), dict) else {}
+        )
+        candidate_status = {
+            key: _clean(status_raw.get(key)) for key in (
+                "evaluated", "passed", "rejected", "note") if key in status_raw
+        }
+        sources = []
+        raw_sources = raw.get("sources")
+        if isinstance(raw_sources, list):
+            for item in raw_sources:
+                if not isinstance(item, dict):
+                    continue
+                row = {
+                    key: _clean(item.get(key)) for key in (
+                        "key", "citation", "url") if key in item
+                }
+                if (row.get("key") and isinstance(row.get("url"), str)
+                        and row["url"].startswith("https://")):
+                    sources.append(row)
+        return {
+            **empty,
+            "available": True,
+            "as_of": _clean(raw.get("as_of")),
+            "policy_version": _clean(raw.get("policy_version")),
+            "status": _clean(raw.get("status")),
+            "summary": _clean(raw.get("summary")),
+            "verification": _clean(raw.get("verification")),
+            "report": _clean(raw.get("report")),
+            "paper_only": raw.get("paper_only") is True,
+            "live_enabled": raw.get("live_enabled") is True,
+            "auto_promotion": raw.get("auto_promotion") is True,
+            "live_effect": _clean(raw.get("live_effect")),
+            "thresholds": thresholds,
+            "sealed": {
+                "trial_ids": sealed_ids,
+                "until_utc": _clean(sealed_raw.get("until_utc")),
+            },
+            "candidate_status": candidate_status,
+            "sources": sources,
+            "reason": None,
+        }
+    except Exception as exc:  # noqa: BLE001 - dossier must survive missing policy
+        return {
+            **empty,
+            "reason": f"validation policy unavailable: {str(exc)[:240]}",
+        }
+
+
 def load_research_dossier(path: Path | None = None,
-                          labs_path: Path | None = None) -> dict[str, Any]:
+                          labs_path: Path | None = None,
+                          policy_path: Path | None = None) -> dict[str, Any]:
     """Load the curated research verdict and vetted repository catalog.
 
     The catalog is metadata only: links, license labels and a short pattern
     note. No repository contents are executed or imported here. The optional
     lab catalog surfaces the separate pre-registered lab results without
-    reading trial data or executing anything.
+    reading trial data or executing anything. The optional validation-gate
+    policy lists fixed research thresholds only; it never enables live trading.
     """
     target = Path(path) if path is not None else EXTERNAL_REPOS_PATH
     raw = json.loads(target.read_text(encoding="utf-8"))
@@ -284,6 +389,7 @@ def load_research_dossier(path: Path | None = None,
         "trials": trials,
         "report": _clean(raw.get("report")),
         "labs": _lab_catalog_view(labs_path),
+        "validation_gate": _validation_policy_view(policy_path),
         "repos": repos,
     }
 

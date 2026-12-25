@@ -1203,6 +1203,27 @@
     const labPromoted = labRows.filter((lab) =>
       lab.promoted === true || lab.forward_trial === true).length;
 
+    const validationGate = research.validation_gate || {};
+    const validationThresholds = Array.isArray(validationGate.thresholds)
+      ? validationGate.thresholds : [];
+    const validationStatus = validationGate.candidate_status || {};
+    const validationEvaluated = finite(validationStatus.evaluated);
+    const validationPassed = finite(validationStatus.passed);
+    const validationSealed = validationGate.sealed || {};
+    const validationSealedIds = Array.isArray(validationSealed.trial_ids)
+      ? validationSealed.trial_ids : [];
+    const validationRowsHtml = validationThresholds.map((row) => (
+      "<tr>" +
+      '<td><strong class="lab-name">' + esc(row.label || row.id || "threshold") +
+      "</strong>" + (row.id ? '<div class="repo-meta">' + esc(row.id) + "</div>" : "") +
+      "</td>" +
+      '<td class="num">' + esc(row.value === null || row.value === undefined ? "—" : String(row.value)) + "</td>" +
+      "<td>" + esc(row.rule || "—") + "</td>" +
+      "</tr>"
+    )).join("");
+    const validationStateLabel = validationPassed === 0
+      ? "0 PASSED" : String(validationGate.status || "CHECK");
+
     const repoRows = repos.map((repo) => {
       const url = typeof repo.url === "string" && repo.url.indexOf("https://github.com/") === 0
         ? repo.url
@@ -1274,6 +1295,36 @@
             : "")
         : '<div class="empty-state"><strong>Lab evidence unavailable</strong>' +
           esc(labs.reason || "lab catalog did not load") + "</div>") +
+      "</div>" +
+      '<div class="validation-gate">' +
+      '<div class="research-repos-head"><h3 class="micro-title">Validation gate policy — v' +
+      esc(validationGate.policy_version || "-") + "</h3>" +
+      '<span class="mono">paper only — no live switch</span></div>' +
+      (validationGate.available
+        ? '<div class="research-trials">' +
+          '<div class="research-trial is-warn"><span>Gate status</span><strong>' +
+          esc(validationStateLabel) + "</strong></div>" +
+          '<div class="research-trial"><span>Fixed thresholds</span><strong>' +
+          esc(String(validationThresholds.length)) + "</strong></div>" +
+          '<div class="research-trial"><span>Candidates evaluated / passed</span><strong>' +
+          esc((validationEvaluated === null ? "—" : String(validationEvaluated)) + " / " +
+            (validationPassed === null ? "—" : String(validationPassed))) + "</strong></div>" +
+          "</div>" +
+          (validationGate.summary ? '<p class="geo-note">' + esc(validationGate.summary) + "</p>" : "") +
+          (validationThresholds.length
+            ? '<div class="table-wrap"><table class="ledger-table research-table validation-table">' +
+              "<thead><tr><th>Policy check</th><th class=\"num\">Value</th><th>Rule</th></tr></thead><tbody>" +
+              validationRowsHtml + "</tbody></table></div>"
+            : '<p class="empty-note">No validation-gate thresholds are available.</p>') +
+          '<p class="geo-note">Sealed trial: ' +
+          esc(validationSealedIds.length ? validationSealedIds.join(", ") : "trial1") +
+          " until " + esc(validationSealed.until_utc || "—") +
+          " UTC. A PASS is manual paper/forward review only; live remains disabled and nothing is auto-promoted.</p>" +
+          (validationGate.verification
+            ? '<p class="geo-note">' + esc(validationGate.verification) + "</p>"
+            : "")
+        : '<div class="empty-state"><strong>Validation policy unavailable</strong>' +
+          esc(validationGate.reason || "policy catalog did not load") + "</div>") +
       "</div>" +
       '<div class="research-repos">' +
       '<div class="research-repos-head"><h3 class="micro-title">Repository dossier · ' +

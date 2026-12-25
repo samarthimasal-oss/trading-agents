@@ -1549,6 +1549,25 @@ progress::-moz-progress-bar {
   color: var(--accent);
 }
 
+.validation-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+}
+
+.validation-table td:first-child {
+  min-width: 220px;
+}
+
+.validation-table td:last-child {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+
 .research-repos-head {
   display: flex;
   justify-content: space-between;

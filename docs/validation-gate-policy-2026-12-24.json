@@ -1,0 +1,126 @@
+{
+  "as_of": "2026-12-24",
+  "policy_version": "1.0",
+  "status": "RESEARCH GATE — NO CANDIDATE PASSED",
+  "paper_only": true,
+  "live_enabled": false,
+  "auto_promotion": false,
+  "live_effect": "none",
+  "summary": "Deterministic fail-closed validation gate for future candidates: fixed thresholds, sealed-trial refusal, full trial disclosure (PSR/DSR), MinTRL/MinBTL, CSCV PBO <= 0.05, purged walk-forward metadata, 2x cost stress and a block-bootstrap lower bound. No candidate has passed; a PASS would only allow manual paper/forward review and would never enable live trading.",
+  "verification": "Tests cross-check every threshold, source and flag in this catalog against validation_gate.policy_summary() and the module constants. Metadata only; no trial registry, config.json or trial1 data is read.",
+  "thresholds": [
+    {
+      "id": "min_observations",
+      "label": "Minimum finite net-return observations",
+      "value": 100,
+      "rule": ">= 100"
+    },
+    {
+      "id": "psr_min",
+      "label": "Probabilistic Sharpe Ratio",
+      "value": 0.95,
+      "rule": ">= 0.95"
+    },
+    {
+      "id": "dsr_min",
+      "label": "Deflated Sharpe Ratio",
+      "value": 0.95,
+      "rule": ">= 0.95"
+    },
+    {
+      "id": "pbo_reject_above",
+      "label": "CSCV probability of backtest overfitting",
+      "value": 0.05,
+      "rule": "reject above 0.05"
+    },
+    {
+      "id": "min_cscv_blocks",
+      "label": "Minimum even CSCV blocks",
+      "value": 4,
+      "rule": "even, >= 4"
+    },
+    {
+      "id": "min_cscv_configs",
+      "label": "Minimum CSCV configurations",
+      "value": 2,
+      "rule": ">= 2 and equal to disclosed trials"
+    },
+    {
+      "id": "max_cscv_combinations",
+      "label": "CSCV combination cap",
+      "value": 20000,
+      "rule": "all symmetric splits, cap 20000"
+    },
+    {
+      "id": "min_cost_stress_multiplier",
+      "label": "Cost stress multiplier",
+      "value": 2.0,
+      "rule": ">= 2x costs and stressed mean > 0"
+    },
+    {
+      "id": "min_walk_forward_folds",
+      "label": "Walk-forward folds",
+      "value": 2,
+      "rule": ">= 2 purged, embargoed, expanding"
+    },
+    {
+      "id": "bootstrap_confidence",
+      "label": "Bootstrap confidence",
+      "value": 0.95,
+      "rule": "95% lower bound > 0"
+    },
+    {
+      "id": "bootstrap_resamples",
+      "label": "Bootstrap resamples",
+      "value": 2000,
+      "rule": "fixed"
+    },
+    {
+      "id": "bootstrap_seed",
+      "label": "Bootstrap seed",
+      "value": 42,
+      "rule": "fixed"
+    },
+    {
+      "id": "min_btl_target_sharpe",
+      "label": "MinBTL target expected max Sharpe",
+      "value": 1.0,
+      "rule": "backtest years >= MinBTL"
+    }
+  ],
+  "sealed": {
+    "trial_ids": [
+      "trial1"
+    ],
+    "until_utc": "2027-01-27 23:59:00"
+  },
+  "candidate_status": {
+    "evaluated": 0,
+    "passed": 0,
+    "rejected": 0,
+    "note": "No candidate payload has been evaluated by this gate; the official trial registry remains 0 passed / 5 failed / 1 sealed."
+  },
+  "sources": [
+    {
+      "key": "psr_mintrl",
+      "citation": "Bailey & Lopez de Prado (2012), The Sharpe Ratio Efficient Frontier, Journal of Risk 15(2)",
+      "url": "https://www.davidhbailey.com/dhbpapers/sharpe-frontier.pdf"
+    },
+    {
+      "key": "dsr",
+      "citation": "Bailey & Lopez de Prado (2014), The Deflated Sharpe Ratio, Journal of Portfolio Management 40(5), SSRN 2460551",
+      "url": "https://www.davidhbailey.com/dhbpapers/deflated-sharpe.pdf"
+    },
+    {
+      "key": "pbo_cscv",
+      "citation": "Bailey, Borwein, Lopez de Prado & Zhu (2015), The Probability of Backtest Overfitting",
+      "url": "https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf"
+    },
+    {
+      "key": "minbtl",
+      "citation": "Bailey, Borwein, Lopez de Prado & Zhu (2014), Pseudo-Mathematics and Financial Charlatanism, Notices of the AMS 61(5)",
+      "url": "https://www.davidhbailey.com/dhbpapers/backtest-pseudo.pdf"
+    }
+  ],
+  "report": "docs/reports/validation-gate-2026-12-24.md"
+}
