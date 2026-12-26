@@ -125,7 +125,7 @@ run, direction flips, 24-bar history; descriptive, not a forecast), an
 entry-side quote-spread hurdle shown as % of stop/target distance (not a gate;
 excludes commission, slippage, swap and exit costs), and a read-only research
 dossier with the current "no validated positive edge" verdict, the official
-trial counts (0 passed / 5 failed / 1 sealed), all four rejected pre-registered
+trial counts (0 passed / 5 failed / 1 sealed), all five rejected pre-registered
 lab holdouts from
 [`docs/research-labs-2026-12-24.json`](docs/research-labs-2026-12-24.json),
 and verified external-repository metadata from

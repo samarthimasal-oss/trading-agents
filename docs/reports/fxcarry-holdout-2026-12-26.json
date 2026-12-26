@@ -1,0 +1,627 @@
+{
+  "label": "holdout_2007_2026_yahoo_fx_bis_carry",
+  "generated_utc": "2026-12-26T11:55:57Z",
+  "rule": {
+    "universe": [
+      "AUD",
+      "NZD",
+      "CAD",
+      "CHF",
+      "SEK",
+      "NOK"
+    ],
+    "yahoo_tickers": {
+      "AUD": "AUDUSD=X",
+      "NZD": "NZDUSD=X",
+      "CAD": "USDCAD=X",
+      "CHF": "USDCHF=X",
+      "SEK": "USDSEK=X",
+      "NOK": "USDNOK=X"
+    },
+    "bis_areas": {
+      "AUD": "AU: Australia",
+      "NZD": "NZ: New Zealand",
+      "CAD": "CA: Canada",
+      "CHF": "CH: Switzerland",
+      "SEK": "SE: Sweden",
+      "NOK": "NO: Norway",
+      "USD": "US: United States"
+    },
+    "mode": "dollar_neutral_long_top2_short_bottom2_policy_rate_carry",
+    "side_n": 2,
+    "rebalance": "monthly at last common date of month; next open",
+    "one_way_bps": {
+      "AUD": 2.5,
+      "NZD": 3.0,
+      "CAD": 2.5,
+      "CHF": 2.5,
+      "SEK": 10.0,
+      "NOK": 10.0
+    },
+    "swap_haircut_annual_pct": 1.5
+  },
+  "data": {
+    "common_bars": 5342,
+    "first_common": "2006-05-16",
+    "last_common": "2026-12-24",
+    "panel_sha256": "33abde005a14b9b7154afea9ebc01d909bdfc8e45b383d312f39544a4fdf381c",
+    "symbols": {
+      "AUD": {
+        "bars": 5361,
+        "first": "2006-05-16",
+        "last": "2026-12-24",
+        "source": "AUDUSD_X.json",
+        "source_sha256": "23ca74cbb1fcfa69e37bcdcd4142e8372df208e5128e4e59d4f730d08b90f8af"
+      },
+      "NZD": {
+        "bars": 5458,
+        "first": "2006-01-02",
+        "last": "2026-12-24",
+        "source": "NZDUSD_X.json",
+        "source_sha256": "eef82e9d869324bd5070e940e42df5e1706837a2d31784a546ac3019b6bbf47b"
+      },
+      "CAD": {
+        "bars": 5457,
+        "first": "2006-01-02",
+        "last": "2026-12-24",
+        "source": "USDCAD_X.json",
+        "source_sha256": "6f1cec05cf47e05a43c002ac69988f43ccfe147d486ee108389eba9e22a9cd1d"
+      },
+      "CHF": {
+        "bars": 5455,
+        "first": "2006-01-02",
+        "last": "2026-12-24",
+        "source": "USDCHF_X.json",
+        "source_sha256": "b7dde2340eae6edc1ce4f6edb08a2d883664ab0b156cbdf53a0553c74c85a99f"
+      },
+      "SEK": {
+        "bars": 5441,
+        "first": "2006-01-02",
+        "last": "2026-12-24",
+        "source": "USDSEK_X.json",
+        "source_sha256": "82d697966417169d6ad3ab666e842c11ca82f91d9f64e2c0dbe11f7d5d244c51"
+      },
+      "NOK": {
+        "bars": 5441,
+        "first": "2006-01-02",
+        "last": "2026-12-24",
+        "source": "USDNOK_X.json",
+        "source_sha256": "e732d4d910c304f230c4a422272ee4d51a56e7993a7f64e11efe9cd6ceaf9ee6"
+      }
+    },
+    "policy_rates": {
+      "AUD": {
+        "observations": 13070,
+        "first": "1976-04-01",
+        "last": "2026-12-17"
+      },
+      "NZD": {
+        "observations": 12561,
+        "first": "1985-01-01",
+        "last": "2026-12-18"
+      },
+      "CAD": {
+        "observations": 17503,
+        "first": "1960-07-01",
+        "last": "2026-12-18"
+      },
+      "CHF": {
+        "observations": 21359,
+        "first": "1946-01-01",
+        "last": "2026-12-21"
+      },
+      "SEK": {
+        "observations": 20924,
+        "first": "1946-01-01",
+        "last": "2026-12-21"
+      },
+      "NOK": {
+        "observations": 10507,
+        "first": "1986-03-01",
+        "last": "2026-12-16"
+      },
+      "USD": {
+        "observations": 26472,
+        "first": "1954-07-01",
+        "last": "2026-12-21"
+      }
+    },
+    "bis_source": "WS_CBPOL_csv_flat.zip",
+    "bis_source_sha256": "396cb827a9e1053ff80005ce780bf27ad44d392096eda0e6c038bfe4e3b71873"
+  },
+  "first_signal": "2006-12-29",
+  "last_exit": "2026-12-01",
+  "months": 239,
+  "metrics": {
+    "n": 239,
+    "total_return_pct": -14.18,
+    "cagr_pct": -0.77,
+    "mean_month_pct": -0.0585,
+    "mean_month_ann_pct": -0.7,
+    "vol_ann_pct": 3.62,
+    "sharpe": -0.194,
+    "t_stat": -0.87,
+    "max_drawdown_pct": -21.9,
+    "win_rate_pct": 50.2,
+    "best_month_pct": 2.7,
+    "worst_month_pct": -3.41
+  },
+  "gross_metrics": {
+    "n": 239,
+    "total_return_pct": 16.87,
+    "cagr_pct": 0.79,
+    "mean_month_pct": 0.0707,
+    "mean_month_ann_pct": 0.85,
+    "vol_ann_pct": 3.61,
+    "sharpe": 0.235,
+    "t_stat": 1.05,
+    "max_drawdown_pct": -11.3,
+    "win_rate_pct": 54.4,
+    "best_month_pct": 2.83,
+    "worst_month_pct": -3.28
+  },
+  "slices": {
+    "2007-2013": {
+      "n": 84,
+      "total_return_pct": -3.96,
+      "cagr_pct": -0.58,
+      "mean_month_pct": -0.0413,
+      "mean_month_ann_pct": -0.49,
+      "vol_ann_pct": 4.07,
+      "sharpe": -0.122,
+      "t_stat": -0.32,
+      "max_drawdown_pct": -13.4,
+      "win_rate_pct": 52.4,
+      "best_month_pct": 2.3,
+      "worst_month_pct": -3.19
+    },
+    "2014-2019": {
+      "n": 72,
+      "total_return_pct": -1.12,
+      "cagr_pct": -0.19,
+      "mean_month_pct": -0.0096,
+      "mean_month_ann_pct": -0.11,
+      "vol_ann_pct": 3.82,
+      "sharpe": -0.03,
+      "t_stat": -0.07,
+      "max_drawdown_pct": -7.6,
+      "win_rate_pct": 52.8,
+      "best_month_pct": 2.7,
+      "worst_month_pct": -3.41
+    },
+    "2020-2026": {
+      "n": 83,
+      "total_return_pct": -9.63,
+      "cagr_pct": -1.45,
+      "mean_month_pct": -0.1184,
+      "mean_month_ann_pct": -1.41,
+      "vol_ann_pct": 2.91,
+      "sharpe": -0.488,
+      "t_stat": -1.28,
+      "max_drawdown_pct": -12.5,
+      "win_rate_pct": 45.8,
+      "best_month_pct": 1.41,
+      "worst_month_pct": -2.95
+    }
+  },
+  "yearly": {
+    "2007": {
+      "n": 12,
+      "total_return_pct": 2.01,
+      "cagr_pct": 2.01,
+      "mean_month_pct": 0.1743,
+      "mean_month_ann_pct": 2.11,
+      "vol_ann_pct": 4.55,
+      "sharpe": 0.459,
+      "t_stat": 0.46,
+      "max_drawdown_pct": -3.3,
+      "win_rate_pct": 75.0,
+      "best_month_pct": 1.6,
+      "worst_month_pct": -2.15
+    },
+    "2008": {
+      "n": 12,
+      "total_return_pct": -8.25,
+      "cagr_pct": -8.25,
+      "mean_month_pct": -0.7085,
+      "mean_month_ann_pct": -8.18,
+      "vol_ann_pct": 4.16,
+      "sharpe": -2.043,
+      "t_stat": -2.04,
+      "max_drawdown_pct": -8.3,
+      "win_rate_pct": 25.0,
+      "best_month_pct": 1.23,
+      "worst_month_pct": -3.03
+    },
+    "2009": {
+      "n": 12,
+      "total_return_pct": 6.21,
+      "cagr_pct": 6.21,
+      "mean_month_pct": 0.5147,
+      "mean_month_ann_pct": 6.35,
+      "vol_ann_pct": 5.36,
+      "sharpe": 1.151,
+      "t_stat": 1.15,
+      "max_drawdown_pct": -0.9,
+      "win_rate_pct": 75.0,
+      "best_month_pct": 2.3,
+      "worst_month_pct": -3.19
+    },
+    "2010": {
+      "n": 12,
+      "total_return_pct": 0.24,
+      "cagr_pct": 0.24,
+      "mean_month_pct": 0.0229,
+      "mean_month_ann_pct": 0.28,
+      "vol_ann_pct": 2.9,
+      "sharpe": 0.095,
+      "t_stat": 0.09,
+      "max_drawdown_pct": -1.6,
+      "win_rate_pct": 66.7,
+      "best_month_pct": 1.23,
+      "worst_month_pct": -1.32
+    },
+    "2011": {
+      "n": 12,
+      "total_return_pct": 0.92,
+      "cagr_pct": 0.92,
+      "mean_month_pct": 0.0787,
+      "mean_month_ann_pct": 0.95,
+      "vol_ann_pct": 2.54,
+      "sharpe": 0.371,
+      "t_stat": 0.37,
+      "max_drawdown_pct": -1.2,
+      "win_rate_pct": 50.0,
+      "best_month_pct": 1.55,
+      "worst_month_pct": -1.24
+    },
+    "2012": {
+      "n": 12,
+      "total_return_pct": 0.65,
+      "cagr_pct": 0.65,
+      "mean_month_pct": 0.0596,
+      "mean_month_ann_pct": 0.72,
+      "vol_ann_pct": 3.7,
+      "sharpe": 0.193,
+      "t_stat": 0.19,
+      "max_drawdown_pct": -2.1,
+      "win_rate_pct": 41.7,
+      "best_month_pct": 1.96,
+      "worst_month_pct": -1.83
+    },
+    "2013": {
+      "n": 12,
+      "total_return_pct": -5.12,
+      "cagr_pct": -5.12,
+      "mean_month_pct": -0.4309,
+      "mean_month_ann_pct": -5.05,
+      "vol_ann_pct": 4.07,
+      "sharpe": -1.269,
+      "t_stat": -1.27,
+      "max_drawdown_pct": -6.3,
+      "win_rate_pct": 33.3,
+      "best_month_pct": 1.43,
+      "worst_month_pct": -2.32
+    },
+    "2014": {
+      "n": 12,
+      "total_return_pct": 3.77,
+      "cagr_pct": 3.77,
+      "mean_month_pct": 0.3131,
+      "mean_month_ann_pct": 3.82,
+      "vol_ann_pct": 3.2,
+      "sharpe": 1.174,
+      "t_stat": 1.17,
+      "max_drawdown_pct": -1.5,
+      "win_rate_pct": 58.3,
+      "best_month_pct": 2.24,
+      "worst_month_pct": -1.5
+    },
+    "2015": {
+      "n": 12,
+      "total_return_pct": -3.95,
+      "cagr_pct": -3.95,
+      "mean_month_pct": -0.3204,
+      "mean_month_ann_pct": -3.78,
+      "vol_ann_pct": 6.19,
+      "sharpe": -0.621,
+      "t_stat": -0.62,
+      "max_drawdown_pct": -6.3,
+      "win_rate_pct": 33.3,
+      "best_month_pct": 2.7,
+      "worst_month_pct": -3.41
+    },
+    "2016": {
+      "n": 12,
+      "total_return_pct": 2.3,
+      "cagr_pct": 2.3,
+      "mean_month_pct": 0.1933,
+      "mean_month_ann_pct": 2.34,
+      "vol_ann_pct": 3.21,
+      "sharpe": 0.723,
+      "t_stat": 0.72,
+      "max_drawdown_pct": -1.5,
+      "win_rate_pct": 66.7,
+      "best_month_pct": 1.94,
+      "worst_month_pct": -1.49
+    },
+    "2017": {
+      "n": 12,
+      "total_return_pct": -1.48,
+      "cagr_pct": -1.48,
+      "mean_month_pct": -0.1193,
+      "mean_month_ann_pct": -1.42,
+      "vol_ann_pct": 3.66,
+      "sharpe": -0.392,
+      "t_stat": -0.39,
+      "max_drawdown_pct": -4.2,
+      "win_rate_pct": 50.0,
+      "best_month_pct": 1.04,
+      "worst_month_pct": -1.96
+    },
+    "2018": {
+      "n": 12,
+      "total_return_pct": -2.52,
+      "cagr_pct": -2.52,
+      "mean_month_pct": -0.2097,
+      "mean_month_ann_pct": -2.49,
+      "vol_ann_pct": 2.82,
+      "sharpe": -0.892,
+      "t_stat": -0.89,
+      "max_drawdown_pct": -3.3,
+      "win_rate_pct": 50.0,
+      "best_month_pct": 0.83,
+      "worst_month_pct": -1.99
+    },
+    "2019": {
+      "n": 12,
+      "total_return_pct": 0.99,
+      "cagr_pct": 0.99,
+      "mean_month_pct": 0.0856,
+      "mean_month_ann_pct": 1.03,
+      "vol_ann_pct": 3.17,
+      "sharpe": 0.324,
+      "t_stat": 0.32,
+      "max_drawdown_pct": -2.4,
+      "win_rate_pct": 58.3,
+      "best_month_pct": 2.01,
+      "worst_month_pct": -1.23
+    },
+    "2020": {
+      "n": 12,
+      "total_return_pct": -5.82,
+      "cagr_pct": -5.82,
+      "mean_month_pct": -0.4918,
+      "mean_month_ann_pct": -5.74,
+      "vol_ann_pct": 4.24,
+      "sharpe": -1.391,
+      "t_stat": -1.39,
+      "max_drawdown_pct": -4.2,
+      "win_rate_pct": 33.3,
+      "best_month_pct": 1.35,
+      "worst_month_pct": -2.95
+    },
+    "2021": {
+      "n": 12,
+      "total_return_pct": 0.86,
+      "cagr_pct": 0.86,
+      "mean_month_pct": 0.0732,
+      "mean_month_ann_pct": 0.88,
+      "vol_ann_pct": 2.12,
+      "sharpe": 0.414,
+      "t_stat": 0.41,
+      "max_drawdown_pct": -1.8,
+      "win_rate_pct": 58.3,
+      "best_month_pct": 1.04,
+      "worst_month_pct": -0.83
+    },
+    "2022": {
+      "n": 12,
+      "total_return_pct": -1.43,
+      "cagr_pct": -1.43,
+      "mean_month_pct": -0.1161,
+      "mean_month_ann_pct": -1.38,
+      "vol_ann_pct": 3.25,
+      "sharpe": -0.429,
+      "t_stat": -0.43,
+      "max_drawdown_pct": -3.0,
+      "win_rate_pct": 50.0,
+      "best_month_pct": 1.41,
+      "worst_month_pct": -2.09
+    },
+    "2023": {
+      "n": 12,
+      "total_return_pct": -3.69,
+      "cagr_pct": -3.69,
+      "mean_month_pct": -0.3104,
+      "mean_month_ann_pct": -3.66,
+      "vol_ann_pct": 2.69,
+      "sharpe": -1.384,
+      "t_stat": -1.38,
+      "max_drawdown_pct": -4.2,
+      "win_rate_pct": 25.0,
+      "best_month_pct": 1.13,
+      "worst_month_pct": -1.43
+    },
+    "2024": {
+      "n": 12,
+      "total_return_pct": -1.41,
+      "cagr_pct": -1.41,
+      "mean_month_pct": -0.1162,
+      "mean_month_ann_pct": -1.39,
+      "vol_ann_pct": 2.21,
+      "sharpe": -0.63,
+      "t_stat": -0.63,
+      "max_drawdown_pct": -2.9,
+      "win_rate_pct": 41.7,
+      "best_month_pct": 0.87,
+      "worst_month_pct": -1.21
+    },
+    "2025": {
+      "n": 12,
+      "total_return_pct": -3.2,
+      "cagr_pct": -3.2,
+      "mean_month_pct": -0.2693,
+      "mean_month_ann_pct": -3.18,
+      "vol_ann_pct": 2.05,
+      "sharpe": -1.577,
+      "t_stat": -1.58,
+      "max_drawdown_pct": -3.4,
+      "win_rate_pct": 33.3,
+      "best_month_pct": 0.35,
+      "worst_month_pct": -1.83
+    },
+    "2026": {
+      "n": 11,
+      "total_return_pct": 5.01,
+      "cagr_pct": 5.48,
+      "mean_month_pct": 0.4486,
+      "mean_month_ann_pct": 5.52,
+      "vol_ann_pct": 2.76,
+      "sharpe": 1.948,
+      "t_stat": 1.86,
+      "max_drawdown_pct": -1.4,
+      "win_rate_pct": 81.8,
+      "best_month_pct": 1.07,
+      "worst_month_pct": -1.37
+    }
+  },
+  "bootstrap": {
+    "block": 6,
+    "resamples": 5000,
+    "seed": 42,
+    "mean_month_pct": -0.0585,
+    "ci_low_month_pct": -0.1839,
+    "ci_high_month_pct": 0.0665,
+    "ci_low_ann_pct": -2.18,
+    "ci_high_ann_pct": 0.8
+  },
+  "costs": {
+    "avg_turnover_month_pct": 0.0041,
+    "avg_swap_haircut_month_pct": 0.1251,
+    "avg_gross_weight": 1.0,
+    "avg_active_currencies": 4.0,
+    "avg_carry_contrib_ann_pct": 1.29,
+    "avg_spot_contrib_ann_pct": -0.45,
+    "cash_months": 0
+  },
+  "per_symbol_gross": {
+    "AUD": {
+      "avg_weight": 0.183,
+      "gross_contribution_ann_pct": 0.67,
+      "carry_contribution_ann_pct": 0.38,
+      "gross_sharpe": 0.24
+    },
+    "NZD": {
+      "avg_weight": 0.207,
+      "gross_contribution_ann_pct": 0.13,
+      "carry_contribution_ann_pct": 0.38,
+      "gross_sharpe": 0.04
+    },
+    "CAD": {
+      "avg_weight": 0.017,
+      "gross_contribution_ann_pct": 0.03,
+      "carry_contribution_ann_pct": -0.05,
+      "gross_sharpe": 0.02
+    },
+    "CHF": {
+      "avg_weight": -0.238,
+      "gross_contribution_ann_pct": -0.23,
+      "carry_contribution_ann_pct": 0.37,
+      "gross_sharpe": -0.09
+    },
+    "SEK": {
+      "avg_weight": -0.206,
+      "gross_contribution_ann_pct": 0.34,
+      "carry_contribution_ann_pct": 0.19,
+      "gross_sharpe": 0.14
+    },
+    "NOK": {
+      "avg_weight": 0.038,
+      "gross_contribution_ann_pct": -0.1,
+      "carry_contribution_ann_pct": 0.01,
+      "gross_sharpe": -0.07
+    }
+  },
+  "cost_stress": {
+    "n": 239,
+    "total_return_pct": -37.01,
+    "cagr_pct": -2.29,
+    "mean_month_pct": -0.1878,
+    "mean_month_ann_pct": -2.23,
+    "vol_ann_pct": 3.62,
+    "sharpe": -0.622,
+    "t_stat": -2.78,
+    "max_drawdown_pct": -41.4,
+    "win_rate_pct": 43.9,
+    "best_month_pct": 2.57,
+    "worst_month_pct": -3.55
+  },
+  "benchmark_same_window": {
+    "n": 239,
+    "total_return_pct": -34.11,
+    "cagr_pct": -2.07,
+    "mean_month_pct": -0.1333,
+    "mean_month_ann_pct": -1.59,
+    "vol_ann_pct": 9.93,
+    "sharpe": -0.161,
+    "t_stat": -0.72,
+    "max_drawdown_pct": -49.4,
+    "win_rate_pct": 47.7,
+    "best_month_pct": 8.23,
+    "worst_month_pct": -10.82
+  },
+  "gates": {
+    "min_months": {
+      "threshold": 180,
+      "value": 239,
+      "passed": true
+    },
+    "positive_cagr": {
+      "threshold": 0.0,
+      "value": -0.77,
+      "passed": false
+    },
+    "sharpe_ge_0_50": {
+      "threshold": 0.5,
+      "value": -0.194,
+      "passed": false
+    },
+    "t_stat_ge_2": {
+      "threshold": 2.0,
+      "value": -0.87,
+      "passed": false
+    },
+    "bootstrap_ci_low_gt_0": {
+      "threshold": 0.0,
+      "value": -0.1839,
+      "passed": false
+    },
+    "max_drawdown_le_20": {
+      "threshold": -20.0,
+      "value": -21.9,
+      "passed": false
+    },
+    "positive_subperiods_ge_2": {
+      "threshold": 2,
+      "value": 0,
+      "passed": false
+    },
+    "cost_stress_positive": {
+      "threshold": 0.0,
+      "value": -2.29,
+      "passed": false
+    },
+    "beats_benchmark_sharpe": {
+      "threshold": -0.161,
+      "value": -0.194,
+      "passed": false
+    },
+    "drawdown_better_than_benchmark": {
+      "threshold": -49.4,
+      "value": -21.9,
+      "passed": true
+    }
+  },
+  "all_gates_passed": false
+}

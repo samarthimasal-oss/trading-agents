@@ -532,7 +532,7 @@ def test_board_is_read_only_and_does_not_leak_secrets():
     assert research["trials"]["failed"] == 5
     assert research["trials"]["pending"] == 1
     assert research["labs"]["available"] is True
-    assert len(research["labs"]["rows"]) == 4
+    assert len(research["labs"]["rows"]) == 5
     assert all(row["status"] == "rejected" for row in research["labs"]["rows"])
     assert research["validation_gate"]["available"] is True
     assert research["validation_gate"]["live_enabled"] is False
@@ -590,11 +590,11 @@ def test_lab_evidence_catalog_matches_saved_holdout_outputs():
     labs = loaded["labs"]
     assert labs["available"] is True
     assert labs["reason"] is None
-    assert labs["as_of"] == "2026-12-24"
+    assert labs["as_of"] == "2026-12-26"
     rows = labs["rows"]
-    assert len(rows) == 4
+    assert len(rows) == 5
     assert {row["id"] for row in rows} == {
-        "tsmom-d1", "xsmom-etf", "lowvol-sector", "xsmom-trend",
+        "tsmom-d1", "xsmom-etf", "lowvol-sector", "xsmom-trend", "fxcarry",
     }
     for row in rows:
         assert row["status"] == "rejected"

@@ -1,5 +1,11 @@
 # Lean Ledger evidence dossier: rejected lab holdouts - 2026-12-24
 
+> Update 2026-12-26: the catalog now contains five rejected pre-registered
+> labs after the six-currency FX carry holdout also failed; see
+> [`fxcarry-holdout-results-2026-12-26.md`](fxcarry-holdout-results-2026-12-26.md).
+> The 2026-12-24 counts and verification details below describe the original
+> four-lab dossier increment.
+
 **Status: read-only dashboard transparency increment. No strategy promoted, no
 forward trial opened, no edge claim, no `trial1` access and no frozen path
 changed.** The official conclusion remains **NO VALIDATED POSITIVE EDGE**: 0

@@ -1,8 +1,83 @@
 {
-  "as_of": "2026-12-24",
+  "as_of": "2026-12-26",
   "verification": "Metrics and failed gates are copied from the saved holdout JSON files under docs/reports; unit tests cross-check every row against its result JSON. Descriptive evidence only; no edge claim and no trial1 access.",
-  "summary": "Four separate pre-registered non-frozen lab hypotheses were evaluated once each on fresh holdouts; all four failed at least one frozen gate and were rejected. They are independent of the official trial registry: none was promoted, no forward trial was opened and none was re-tuned after its holdout.",
+  "summary": "Five separate pre-registered non-frozen lab hypotheses were evaluated once each on fresh holdouts; all five failed at least one frozen gate and were rejected. They are independent of the official trial registry: none was promoted, no forward trial was opened and none was re-tuned after its holdout.",
   "labs": [
+    {
+      "id": "fxcarry",
+      "name": "Six-currency G10-ex-majors FX carry",
+      "family": "FX carry",
+      "status": "rejected",
+      "verdict": "FAILED PRE-REGISTERED HOLDOUT",
+      "holdout": "2007-2026 Yahoo FX + BIS policy rates",
+      "frequency": "month",
+      "observations": 239,
+      "evaluated_utc": "2026-12-26T11:55:57Z",
+      "net_cagr_pct": -0.77,
+      "sharpe": -0.194,
+      "max_drawdown_pct": -21.9,
+      "t_stat": -0.87,
+      "bootstrap_ci_low_pct": -0.1839,
+      "gates_passed": 2,
+      "gates_total": 10,
+      "failed_gates": [
+        {
+          "gate": "positive_cagr",
+          "label": "net CAGR -0.77% not above 0%",
+          "threshold": 0.0,
+          "value": -0.77
+        },
+        {
+          "gate": "sharpe_ge_0_50",
+          "label": "Sharpe -0.194 below 0.50 minimum",
+          "threshold": 0.5,
+          "value": -0.194
+        },
+        {
+          "gate": "t_stat_ge_2",
+          "label": "t-stat -0.87 below 2.0 minimum",
+          "threshold": 2.0,
+          "value": -0.87
+        },
+        {
+          "gate": "bootstrap_ci_low_gt_0",
+          "label": "bootstrap 95% CI low -0.1839% not above 0%",
+          "threshold": 0.0,
+          "value": -0.1839
+        },
+        {
+          "gate": "max_drawdown_le_20",
+          "label": "max drawdown -21.9% below -20.0% limit",
+          "threshold": -20.0,
+          "value": -21.9
+        },
+        {
+          "gate": "positive_subperiods_ge_2",
+          "label": "0 of 3 sub-periods positive (minimum 2)",
+          "threshold": 2,
+          "value": 0
+        },
+        {
+          "gate": "cost_stress_positive",
+          "label": "cost-stress net CAGR -2.29% not above 0%",
+          "threshold": 0.0,
+          "value": -2.29
+        },
+        {
+          "gate": "beats_benchmark_sharpe",
+          "label": "Sharpe -0.194 not above benchmark -0.161",
+          "threshold": -0.161,
+          "value": -0.194
+        }
+      ],
+      "promoted": false,
+      "forward_trial": false,
+      "retuned": false,
+      "preregistration": "docs/reports/fxcarry-preregistration-2026-12-26.md",
+      "report": "docs/reports/fxcarry-holdout-results-2026-12-26.md",
+      "result_json": "docs/reports/fxcarry-holdout-2026-12-26.json",
+      "note": "Closed for this cycle; the 2007-2026 FX/BIS holdout is spent and must not be re-used for tuning."
+    },
     {
       "id": "xsmom-trend",
       "name": "Trend-filtered cross-sectional ETF momentum",

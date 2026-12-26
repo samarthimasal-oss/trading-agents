@@ -21,7 +21,7 @@ paper/forward review only. The curated policy catalog
 is surfaced read-only in the Lean Ledger. No candidate was evaluated or
 promoted, no holdout was opened, no frozen path changed and `trial1` was not
 read. Evidence remains **NO VALIDATED POSITIVE EDGE** (0 passed / 5 failed / 1
-sealed official; 0 passed / 4 rejected labs); live stays disabled.
+sealed official; 0 passed / 5 rejected labs); live stays disabled.
 
 ## Trading engine architecture research - primary sources (2026-12-24)
 
@@ -48,14 +48,35 @@ was tested, no spent sample was re-tuned and no edge is claimed.
 ## Lean Ledger evidence dossier: rejected lab holdouts (2026-12-24)
 
 [`lean-ledger-evidence-dossier-2026-12-24.md`](lean-ledger-evidence-dossier-2026-12-24.md)
-documents the read-only research dossier extension that surfaces all four
-rejected pre-registered non-frozen lab hypotheses next to the official trial
-registry (0 passed / 5 failed / 1 sealed). The curated catalog
+documents the read-only research dossier extension that surfaces the rejected
+pre-registered non-frozen lab hypotheses next to the official trial registry
+(0 passed / 5 failed / 1 sealed; five rejected labs as of 2026-12-26). The
+curated catalog
 [`research-labs-2026-12-24.json`](../research-labs-2026-12-24.json) carries
 each lab's holdout metrics and failed gates; tests cross-check every field
 against the saved holdout JSON outputs. No strategy was promoted, no forward
 trial was opened, no `trial1` data was read and no frozen path changed. Live
 stays disabled.
+
+## Six-currency G10-ex-majors FX carry - pre-registered holdout (non-frozen lab, 2026-12-26)
+
+[`fxcarry-preregistration-2026-12-26.md`](fxcarry-preregistration-2026-12-26.md)
+and
+[`fxcarry-holdout-results-2026-12-26.md`](fxcarry-holdout-results-2026-12-26.md)
+record a fifth pre-registered hypothesis on a 2007-2026 Yahoo FX + BIS
+policy-rate holdout (pre-registration commit `2356064`, pushed before
+evaluation): monthly dollar-neutral long-top-two / short-bottom-two carry
+across AUD, NZD, CAD, CHF, SEK and NOK versus USD, 1.5% annual gross swap
+haircut plus 2.5-10 bps one-way costs. On 239 months net CAGR was -0.77%,
+Sharpe -0.194, t-stat -0.87, bootstrap 95% CI for mean month
+[-0.1839%, +0.0665%], max drawdown -21.9%, and cost-stress net CAGR -2.29%.
+**Eight of ten gates failed** (only minimum months and drawdown vs the
+equal-weight long basket passed). Gross CAGR was +0.79% (Sharpe 0.235, t 1.05)
+before the swap haircut and turnover; it was not significant and did not
+survive costs. The hypothesis is rejected: no promotion, no forward trial and
+no re-tuning on the now-spent sample. Output:
+[`fxcarry-holdout-2026-12-26.json`](fxcarry-holdout-2026-12-26.json).
+Frozen source, `config.json`, funded size and pending `trial1` were untouched.
 
 ## Post-freeze execution and indicator edge-case audit (2026-12-24)
 
