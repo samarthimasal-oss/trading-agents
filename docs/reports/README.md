@@ -7,6 +7,27 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Multi-asset long-short volatility-scaled trend - pre-registered holdout (non-frozen lab, 2026-12-26)
+
+[`multitrend-preregistration-2026-12-26.md`](multitrend-preregistration-2026-12-26.md)
+and
+[`multitrend-holdout-results-2026-12-26.md`](multitrend-holdout-results-2026-12-26.md)
+record the eighth pre-registered lab hypothesis of the cycle: a monthly
+long-short multi-horizon trend rule on 25 fresh US-listed ETFs (credit, rates,
+real assets, US industries and broad equity styles; average sign of 21-, 63-
+and 252-day total returns; inverse-volatility weights normalized to one unit
+of gross risk and scaled to a 10% annualized ex-ante portfolio volatility
+target, cap 100%; 10 bps one-way costs and 50 bps annual short borrow). On
+the 2009-2026 Yahoo holdout (215 months) net CAGR was 0.97%, Sharpe 0.199,
+t-stat 0.84, bootstrap 95% CI for mean month [-0.1211%, +0.2955%], and max
+drawdown -22.5%. It passed only the minimum-months and positive-CAGR gates;
+it failed Sharpe (>= 0.50), max drawdown (>= -20%), cost x2 positive CAGR
+(-0.05%) and benchmark Sharpe (0.782 vs 0.199). Any gate failure rejects the
+rule: no promotion, no re-tuning and no forward trial. The multi-asset
+long-short trend family is closed for this cycle. Output:
+[`multitrend-holdout-2026-12-26.json`](multitrend-holdout-2026-12-26.json).
+Frozen source, `config.json`, funded size and pending `trial1` were untouched.
+
 ## Volatility-scaled commodity breakout-retest - pre-registered holdout (non-frozen lab, 2026-12-26)
 
 [`breakout-preregistration-2026-12-26.md`](breakout-preregistration-2026-12-26.md)
