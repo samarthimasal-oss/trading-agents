@@ -7,6 +7,26 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Volatility-scaled country-ETF trend - pre-registered holdout (non-frozen lab, 2026-12-26)
+
+[`country-trend-preregistration-2026-12-26.md`](country-trend-preregistration-2026-12-26.md)
+and
+[`country-trend-holdout-results-2026-12-26.md`](country-trend-holdout-results-2026-12-26.md)
+record the sixth pre-registered lab hypothesis of the cycle: monthly long-only
+developed-country ETF trend (twelve ex-US country ETFs; 12-1 momentum > 0 and
+close above the 200-day SMA; eligible ETFs equal-weighted and scaled to a 10%
+annualized trailing 63-day volatility target, cap 100%, cash 0%; 10 bps
+one-way costs). On the 2001-2026 Yahoo holdout (311 months) net CAGR was
+3.60%, Sharpe 0.457, t-stat 2.32, bootstrap 95% CI for mean month
+[+0.0191%, +0.6380%], and max drawdown -21.7%. It beat the equal-weight
+benchmark on Sharpe (0.437) and drawdown (-57.9%) and passed 8 of 10 gates,
+but failed both the pre-registered Sharpe gate (>= 0.50) and the
+max-drawdown gate (-20%). Any gate failure rejects the rule: no promotion, no
+re-tuning and no forward trial. The country-ETF trend family is closed for
+this cycle. Output:
+[`country-trend-holdout-2026-12-26.json`](country-trend-holdout-2026-12-26.json).
+Frozen source, `config.json`, funded size and pending `trial1` were untouched.
+
 ## Low-volatility sector rotation - pre-registered holdout (non-frozen lab, 2026-12-22)
 
 [`lowvol-sector-preregistration-2026-12-22.md`](lowvol-sector-preregistration-2026-12-22.md)
