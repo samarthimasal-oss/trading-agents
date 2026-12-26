@@ -7,6 +7,26 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Volatility-scaled commodity breakout-retest - pre-registered holdout (non-frozen lab, 2026-12-26)
+
+[`breakout-preregistration-2026-12-26.md`](breakout-preregistration-2026-12-26.md)
+and
+[`breakout-holdout-results-2026-12-26.md`](breakout-holdout-results-2026-12-26.md)
+record the seventh pre-registered lab hypothesis of the cycle: one weekly
+long-only commodity breakout-retest strategy on twelve US-listed commodity
+ETFs/ETNs (100-day breakout setup, 200-day SMA trend filter, 10-day retest
+within 0.25 ATR20, 3-ATR20 trailing stop, 50-day low exit, 10% volatility
+target capped at 100%, 10 bps one-way costs). On the 2012-2026 Yahoo holdout
+(754 weeks) net CAGR was 0.74%, Sharpe 0.137, t-stat 0.52, bootstrap 95% CI
+for mean week [-0.0586%, +0.1007%], and max drawdown -28.6%. It beat the
+equal-weight benchmark on Sharpe (-0.020) and drawdown (-67.4%) and passed 4
+of 6 gates, but failed the pre-registered Sharpe gate (>= 0.50) and
+max-drawdown gate (-20%). Any gate failure rejects the rule: no promotion, no
+re-tuning and no forward trial. The commodity breakout-retest family is closed
+for this cycle. Output:
+[`breakout-holdout-2026-12-26.json`](breakout-holdout-2026-12-26.json).
+Frozen source, `config.json`, funded size and pending `trial1` were untouched.
+
 ## Volatility-scaled country-ETF trend - pre-registered holdout (non-frozen lab, 2026-12-26)
 
 [`country-trend-preregistration-2026-12-26.md`](country-trend-preregistration-2026-12-26.md)
