@@ -7,6 +7,27 @@ Python strategy engines and the native MQL5 EA (`TradingAgentsEA`). They prove
 the code runs and the validation pipeline works. They are **not** evidence of
 an edge and must not be used to promote a strategy to live trading.
 
+## Relative-value pairs mean reversion on industry ETFs - pre-registered holdout (non-frozen lab, 2026-12-26)
+
+[`pairs-preregistration-2026-12-26.md`](pairs-preregistration-2026-12-26.md)
+and
+[`pairs-holdout-results-2026-12-26.md`](pairs-holdout-results-2026-12-26.md)
+record the ninth pre-registered lab hypothesis of the cycle: a weekly
+dollar-neutral relative-value pairs rule on nine fresh US-listed industry ETFs
+(KBE, XHB, XSD, IBB, IHI, IAI, IAK, IYZ, XES; top five pairs by 252-day return
+correlation >= 0.50, 63-day log-ratio z-score entry at |z| >= 2.0, equal gross
+across active pairs, next-open weekly rebalance, 10 bps one-way costs and
+50 bps annual short borrow). On the 2008-2026 Yahoo holdout (989 weeks) net
+CAGR was -4.58%, Sharpe -0.622, t-stat -2.71, bootstrap 95% CI for mean week
+[-0.1572%, -0.0228%], and max drawdown -62.2%; gross CAGR was -1.70% and
+cost-x2 net CAGR -7.38%. It passed only the minimum-weeks gate and failed
+positive CAGR, Sharpe (>= 0.50), max drawdown (>= -20%), cost-x2 positivity
+and benchmark Sharpe (0.505 vs -0.622). Any gate failure rejects the rule: no
+promotion, no re-tuning and no forward trial. The industry-ETF pairs
+mean-reversion family is closed for this cycle. Output:
+[`pairs-holdout-2026-12-26.json`](pairs-holdout-2026-12-26.json). Frozen
+source, `config.json`, funded size and pending `trial1` were untouched.
+
 ## Multi-asset long-short volatility-scaled trend - pre-registered holdout (non-frozen lab, 2026-12-26)
 
 [`multitrend-preregistration-2026-12-26.md`](multitrend-preregistration-2026-12-26.md)
