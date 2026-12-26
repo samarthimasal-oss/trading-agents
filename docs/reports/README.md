@@ -11,8 +11,9 @@ an edge and must not be used to promote a strategy to live trading.
 
 [`validation-gate-2026-12-24.md`](validation-gate-2026-12-24.md) documents the
 non-frozen, paper-only `validation_gate` package and
-`scripts/validation_gate.py` CLI (fixed 12-gate policy, deterministic
-PSR/DSR/MinTRL/MinBTL, CSCV PBO <= 0.05, block-bootstrap CI, 2x cost stress,
+`scripts/validation_gate.py` CLI (fixed 12-gate policy at v1.1, 15 thresholds,
+deterministic PSR/DSR/MinTRL/MinBTL, CSCV PBO <= 0.05 with at least 4 even
+blocks, bounded block-bootstrap CI with at least 4 blocks, 2x cost stress,
 purged walk-forward metadata, trial disclosure and sealed-`trial1` refusal).
 Every verdict keeps live disabled and auto-promotion off; `PASS` means manual
 paper/forward review only. The curated policy catalog

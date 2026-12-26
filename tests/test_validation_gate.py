@@ -15,6 +15,8 @@ from validation_gate import (
     BOOTSTRAP_SEED,
     GATE_VERSION,
     MAX_CSCV_COMBINATIONS,
+    MIN_BOOTSTRAP_BLOCK_SIZE,
+    MIN_BOOTSTRAP_BLOCKS,
     MIN_BTL_TARGET_SHARPE,
     MIN_COST_STRESS_MULTIPLIER,
     MIN_CSCV_BLOCKS,
@@ -144,6 +146,10 @@ def test_psr_matches_dsr_for_one_trial_and_dsr_penalises_many_trials():
     assert many["sr0"] > single["sr0"]
     assert probabilistic_sharpe_ratio([0.01] * 100)["probability"] is None
     assert deflated_sharpe_ratio([0.01, 0.02])["dsr"] is None
+    assert deflated_sharpe_ratio(
+        returns, n_trials=2, trial_sharpes=[0.5, 0.5])["dsr"] is None
+    assert deflated_sharpe_ratio(
+        returns, n_trials=2, trial_sharpes=[0.5])["dsr"] is None
     with pytest.raises(ValueError):
         deflated_sharpe_ratio(returns, n_trials=0)
 
@@ -211,6 +217,8 @@ def test_policy_summary_is_fixed_copy_and_matches_exports():
     assert thresholds["bootstrap_confidence"] == BOOTSTRAP_CONFIDENCE == 0.95
     assert thresholds["bootstrap_resamples"] == BOOTSTRAP_RESAMPLES == 2000
     assert thresholds["bootstrap_seed"] == BOOTSTRAP_SEED == 42
+    assert thresholds["min_bootstrap_block_size"] == MIN_BOOTSTRAP_BLOCK_SIZE == 2
+    assert thresholds["min_bootstrap_blocks"] == MIN_BOOTSTRAP_BLOCKS == 4
     assert thresholds["min_btl_target_sharpe"] == MIN_BTL_TARGET_SHARPE == 1.0
     assert SEALED_TRIAL_IDS == frozenset({"trial1"})
     assert SEALED_TRIAL_UNTIL_UTC == "2027-01-27 23:59:00"
@@ -238,6 +246,7 @@ def test_valid_synthetic_candidate_passes_only_for_manual_review():
     assert result["metrics"]["min_trl_observations"] < result["metrics"]["n_observations"]
     assert result["metrics"]["min_btl_years"] <= 10.0
     assert result["metrics"]["bootstrap"]["low"] > 0.0
+    assert result["metrics"]["bootstrap"]["block_size"] == MIN_BOOTSTRAP_BLOCK_SIZE
     assert result["metrics"]["break_even_cost_multiplier"] > 1.0
     json.dumps(result)
 
@@ -406,6 +415,44 @@ def test_pbo_gate_rejects_invalid_cscv_shape_after_schema_parse():
     assert result["verdict"] == "REJECT"
     assert "pbo" in result["failed_gates"]
     assert result["metrics"]["pbo"]["error"]
+
+
+def test_pbo_gate_enforces_minimum_four_cscv_blocks():
+    payload = _payload()
+    payload["trial_family"]["n_trials"] = 2
+    payload["trial_family"]["trial_sharpes"] = [0.40, 0.60]
+    payload["cscv"]["matrix"] = [[1.0, 1.0], [0.0, 0.0]]
+    result = evaluate_candidate(payload)
+    assert result["verdict"] == "REJECT"
+    assert result["failed_gates"] == ["pbo"]
+    assert "at least 4 blocks" in result["metrics"]["pbo"]["error"]
+    assert result["metrics"]["pbo"]["pbo"] is None
+
+
+def test_dsr_gate_fails_closed_when_multi_trial_variance_is_zero():
+    payload = _payload()
+    payload["trial_family"]["n_trials"] = 2
+    payload["trial_family"]["trial_sharpes"] = [0.40, 0.40]
+    payload["cscv"]["matrix"] = [
+        [1.0, 1.0, 1.0, 1.0],
+        [0.0, 0.0, 0.0, 0.0],
+    ]
+    result = evaluate_candidate(payload)
+    assert result["verdict"] == "REJECT"
+    assert "dsr" in result["failed_gates"]
+    assert "trial_disclosure" in result["failed_gates"]
+    assert result["metrics"]["dsr"] is None
+
+
+@pytest.mark.parametrize("block_size", [0, 1, 61, 240])
+def test_bootstrap_block_size_bounds_fail_closed(block_size):
+    payload = _payload()
+    payload["bootstrap"] = {"block_size": block_size}
+    result = evaluate_candidate(payload)
+    assert result["verdict"] == "INCOMPLETE"
+    assert result["eligible_for_manual_review"] is False
+    assert result["gates"] == []
+    assert any("bootstrap.block_size" in problem for problem in result["problems"])
 
 
 def test_pbo_gate_uses_strict_0_05_cutoff(monkeypatch):

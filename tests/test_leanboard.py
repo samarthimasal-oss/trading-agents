@@ -537,7 +537,7 @@ def test_board_is_read_only_and_does_not_leak_secrets():
     assert research["validation_gate"]["available"] is True
     assert research["validation_gate"]["live_enabled"] is False
     assert research["validation_gate"]["auto_promotion"] is False
-    assert len(research["validation_gate"]["thresholds"]) == 13
+    assert len(research["validation_gate"]["thresholds"]) == 15
     assert len(research["repos"]) >= 10
     assert all(repo["url"].startswith("https://github.com/")
                for repo in research["repos"])

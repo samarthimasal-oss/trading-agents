@@ -1,12 +1,12 @@
 {
   "as_of": "2026-12-24",
-  "policy_version": "1.0",
+  "policy_version": "1.1",
   "status": "RESEARCH GATE — NO CANDIDATE PASSED",
   "paper_only": true,
   "live_enabled": false,
   "auto_promotion": false,
   "live_effect": "none",
-  "summary": "Deterministic fail-closed validation gate for future candidates: fixed thresholds, sealed-trial refusal, full trial disclosure (PSR/DSR), MinTRL/MinBTL, CSCV PBO <= 0.05, purged walk-forward metadata, 2x cost stress and a block-bootstrap lower bound. No candidate has passed; a PASS would only allow manual paper/forward review and would never enable live trading.",
+  "summary": "Deterministic fail-closed validation gate for future candidates: fixed thresholds, sealed-trial refusal, full trial disclosure (PSR/DSR), MinTRL/MinBTL, CSCV PBO <= 0.05 with at least 4 even blocks, purged walk-forward metadata, 2x cost stress and a bounded circular block-bootstrap lower bound (block_size 2..n//4, at least 4 blocks). No candidate has passed; a PASS would only allow manual paper/forward review and would never enable live trading.",
   "verification": "Tests cross-check every threshold, source and flag in this catalog against validation_gate.policy_summary() and the module constants. Metadata only; no trial registry, config.json or trial1 data is read.",
   "thresholds": [
     {
@@ -80,6 +80,18 @@
       "label": "Bootstrap seed",
       "value": 42,
       "rule": "fixed"
+    },
+    {
+      "id": "min_bootstrap_block_size",
+      "label": "Minimum bootstrap block size",
+      "value": 2,
+      "rule": ">= 2 blocks (i.i.d. block_size 1 refused)"
+    },
+    {
+      "id": "min_bootstrap_blocks",
+      "label": "Minimum circular blocks resampled",
+      "value": 4,
+      "rule": "at least 4 blocks, so block_size <= n_observations // 4"
     },
     {
       "id": "min_btl_target_sharpe",

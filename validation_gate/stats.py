@@ -177,7 +177,12 @@ def deflated_sharpe_ratio(
     if sharpe is None or n < 3:
         return out
 
-    if n_trials > 1 and variance > 0.0 and math.isfinite(variance):
+    if n_trials > 1:
+        if not (variance > 0.0 and math.isfinite(variance)):
+            # Multiple trials without disclosed cross-trial variance cannot be
+            # deflated honestly; return an undefined DSR rather than treating
+            # the expected maximum as zero.
+            return out
         z1 = _norm_ppf(1.0 - 1.0 / n_trials)
         z2 = _norm_ppf(1.0 - 1.0 / (n_trials * math.e))
         expected_max = math.sqrt(variance) * (

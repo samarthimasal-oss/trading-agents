@@ -49,7 +49,7 @@ from .stats import (
     return_moments,
 )
 
-GATE_VERSION = "1.0"
+GATE_VERSION = "1.1"
 MIN_OBSERVATIONS = 100
 SIGNIFICANCE = 0.95
 PBO_REJECT_ABOVE = 0.05
@@ -60,6 +60,8 @@ MIN_WALK_FORWARD_FOLDS = 2
 BOOTSTRAP_CONFIDENCE = 0.95
 BOOTSTRAP_RESAMPLES = 2000
 BOOTSTRAP_SEED = 42
+MIN_BOOTSTRAP_BLOCK_SIZE = 2
+MIN_BOOTSTRAP_BLOCKS = 4
 MIN_BTL_TARGET_SHARPE = 1.0
 SEALED_TRIAL_IDS = frozenset({"trial1"})
 SEALED_TRIAL_UNTIL_UTC = "2027-01-27 23:59:00"
@@ -124,13 +126,17 @@ def policy_summary() -> dict[str, Any]:
             "bootstrap_confidence": BOOTSTRAP_CONFIDENCE,
             "bootstrap_resamples": BOOTSTRAP_RESAMPLES,
             "bootstrap_seed": BOOTSTRAP_SEED,
+            "min_bootstrap_block_size": MIN_BOOTSTRAP_BLOCK_SIZE,
+            "min_bootstrap_blocks": MIN_BOOTSTRAP_BLOCKS,
             "min_btl_target_sharpe": MIN_BTL_TARGET_SHARPE,
         },
         "sources": list(POLICY_SOURCES),
         "notes": [
             "PSR/DSR use per-observation returns and benchmark_sr=0; no annualisation is applied.",
             "DSR is PSR with the threshold replaced by the expected maximum across N disclosed trials.",
-            "PBO is rejected above 0.05 per Bailey et al.'s customary Neyman-Pearson threshold; the frozen research/validation.py docstring's 0.5 comfort wording is not used.",
+            "PBO is rejected above 0.05 per Bailey et al.'s customary Neyman-Pearson threshold; the frozen research/validation.py docstring's 0.5 comfort wording is not used. CSCV requires an even block count >= 4; 2-block matrices are refused.",
+            "Bootstrap block_size must be >= 2 and <= n_observations // 4 (at least four circular blocks). block_size=1 (i.i.d.) and block_size >= n (zero-width CI) are refused.",
+            "DSR requires positive cross-trial Sharpe variance whenever n_trials > 1.",
             "MinTRL is in observations and MinBTL in years; MinBTL is necessary, not sufficient.",
             "Passing any gate never enables live trading or changes config.json, funded size or the trial registry.",
         ],
@@ -363,7 +369,7 @@ def _parse_payload(payload: dict[str, Any]) -> dict[str, Any]:
     else:
         matrix = _parse_matrix(cscv_raw.get("matrix"), "cscv.matrix", problems)
 
-    block_size = 1
+    block_size = MIN_BOOTSTRAP_BLOCK_SIZE
     bootstrap_raw = payload.get("bootstrap")
     if bootstrap_raw is not None:
         if not isinstance(bootstrap_raw, dict):
@@ -376,10 +382,20 @@ def _parse_payload(payload: dict[str, Any]) -> dict[str, Any]:
                     f"(got {', '.join(unknown)})")
             if "block_size" in bootstrap_raw:
                 value = bootstrap_raw.get("block_size")
-                if not _is_int(value) or value < 1:
-                    problems.append("bootstrap.block_size must be an integer >= 1")
+                if not _is_int(value) or value < MIN_BOOTSTRAP_BLOCK_SIZE:
+                    problems.append(
+                        "bootstrap.block_size must be an integer >= "
+                        f"{MIN_BOOTSTRAP_BLOCK_SIZE}")
                 else:
                     block_size = int(value)
+    if returns is not None:
+        max_block_size = len(returns) // MIN_BOOTSTRAP_BLOCKS
+        if block_size > max_block_size:
+            problems.append(
+                "bootstrap.block_size must be <= n_observations // "
+                f"{MIN_BOOTSTRAP_BLOCKS} ({max_block_size}) so at least "
+                f"{MIN_BOOTSTRAP_BLOCKS} circular blocks are resampled; got "
+                f"{block_size}")
 
     if problems:
         raise _EvidenceError(problems)
@@ -617,14 +633,21 @@ def evaluate_candidate(payload: dict[str, Any]) -> dict[str, Any]:
         n_trials, target_expected_max_sharpe=MIN_BTL_TARGET_SHARPE)
 
     pbo_error = None
-    try:
-        pbo = cscv_pbo(
-            evidence["cscv"]["matrix"],
-            max_combinations=MAX_CSCV_COMBINATIONS,
-        )
-    except ValueError as exc:
+    cscv_matrix = evidence["cscv"]["matrix"]
+    cscv_blocks = len(cscv_matrix[0]) if cscv_matrix else 0
+    if cscv_blocks < MIN_CSCV_BLOCKS:
         pbo = None
-        pbo_error = str(exc)
+        pbo_error = (
+            f"CSCV needs at least {MIN_CSCV_BLOCKS} blocks, got {cscv_blocks}")
+    else:
+        try:
+            pbo = cscv_pbo(
+                cscv_matrix,
+                max_combinations=MAX_CSCV_COMBINATIONS,
+            )
+        except ValueError as exc:
+            pbo = None
+            pbo_error = str(exc)
 
     walk_forward = _check_walk_forward(
         evidence["walk_forward"], n_observations=n)
@@ -800,7 +823,24 @@ def evaluate_candidate(payload: dict[str, Any]) -> dict[str, Any]:
     ))
 
     dsr_value = dsr.get("dsr")
-    dsr_ok = dsr_value is not None and float(dsr_value) >= SIGNIFICANCE
+    dsr_variance = dsr.get("trial_sharpe_variance")
+    dsr_variance_ok = n_trials == 1 or (
+        dsr_variance is not None and float(dsr_variance) > 0.0)
+    dsr_ok = (
+        dsr_variance_ok
+        and dsr_value is not None
+        and float(dsr_value) >= SIGNIFICANCE
+    )
+    if not dsr_variance_ok:
+        dsr_reason = (
+            "DSR undefined: n_trials > 1 requires positive cross-trial "
+            "Sharpe variance")
+    elif dsr_value is None:
+        dsr_reason = "DSR undefined (degenerate moments or too few observations)"
+    elif not dsr_ok:
+        dsr_reason = f"DSR {_round(dsr_value, 4)} < {SIGNIFICANCE}"
+    else:
+        dsr_reason = None
     gates.append(_gate(
         "dsr",
         "Deflated Sharpe Ratio at least 0.95",
@@ -808,10 +848,7 @@ def evaluate_candidate(payload: dict[str, Any]) -> dict[str, Any]:
         _round(dsr_value, 6),
         {"dsr_min": SIGNIFICANCE, "n_trials": n_trials,
          "sr0": _round(dsr.get("sr0"), 6)},
-        None if dsr_ok else (
-            "DSR undefined (degenerate moments or too few observations)"
-            if dsr_value is None else
-            f"DSR {_round(dsr_value, 4)} < {SIGNIFICANCE}"),
+        dsr_reason,
     ))
 
     required_obs = min_trl.get("min_trl_observations")

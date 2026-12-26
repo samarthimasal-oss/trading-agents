@@ -1,12 +1,13 @@
 # Fail-closed research validation gate - 2026-12-24
 
-**Status: non-frozen, paper-only research validation increment. No strategy
-was evaluated or promoted, no forward trial was opened, no live permission was
-changed, no frozen path was edited and no `trial1` data was read.** The
-evidence verdict remains **NO VALIDATED POSITIVE EDGE**: 0 passed official
-trials, 5 failed after costs and 1 sealed pending (`trial1`, locked until
-2027-01-27 23:59:00 UTC). Live stays disabled, funded size stays `0.00` and
-`config.json` is unchanged.
+**Status: non-frozen, paper-only research validation increment. Policy v1.1
+(2026-12-26) hardens CSCV minimum blocks, DSR variance and bootstrap block
+bounds after self-review. No strategy was evaluated or promoted, no forward
+trial was opened, no live permission was changed, no frozen path was edited and
+no `trial1` data was read.** The evidence verdict remains **NO VALIDATED
+POSITIVE EDGE**: 0 passed official trials, 5 failed after costs and 1 sealed
+pending (`trial1`, locked until 2027-01-27 23:59:00 UTC). Live stays disabled,
+funded size stays `0.00` and `config.json` is unchanged.
 
 ## 1. Problem
 
@@ -43,13 +44,18 @@ formulas:
 - `minimum_track_record_length`: MinTRL in observations at one-sided
   confidence, with ceiling.
 - `deflated_sharpe_ratio`: expected maximum Sharpe across `N` trials using
-  cross-trial Sharpe variance, with DSR = PSR at that threshold.
+  cross-trial Sharpe variance, with DSR = PSR at that threshold. When
+  `N > 1`, a non-positive or missing cross-trial Sharpe variance returns an
+  undefined DSR (`None`) rather than silently deflating against zero.
 - `minimum_backtest_length_years`: MinBTL in years and upper bound; reproduces
   the paper's 5-year / ~45-configuration example.
 - `cscv_pbo`: deterministic enumeration of all `C(S, S/2)` symmetric splits,
   stock rank logit, PBO share below median, combination cap.
 - `circular_block_bootstrap_ci`: seeded vectorised circular block bootstrap
   for the mean; default policy uses 2,000 resamples, 95% confidence, seed 42.
+  Gate policy requires `2 <= block_size <= n_observations // 4` so at least
+  four blocks are resampled; `block_size=1` (i.i.d.) and `block_size >= n`
+  (zero-width confidence interval) are refused.
 - `maximum_drawdown`: reported as a diagnostic, not used to reject by itself.
 
 No third-party trading/statistics package was imported or copied. The module
@@ -68,12 +74,12 @@ primary-source citations. The 12 gates are:
 | 3 | `trial_disclosure` | `all_trials_disclosed=true`; `trial_sharpes` length equals `n_trials`; positive cross-trial Sharpe variance when `n_trials > 1`; CSCV row count equals `n_trials` |
 | 4 | `min_btl` | `backtest_years >= MinBTL(n_trials)` with target expected max Sharpe 1.0 |
 | 5 | `psr` | PSR >= 0.95 against benchmark Sharpe 0 |
-| 6 | `dsr` | DSR >= 0.95 against expected maximum across the disclosed family |
+| 6 | `dsr` | DSR >= 0.95 against expected maximum across the disclosed family; positive cross-trial Sharpe variance required when `n_trials > 1` |
 | 7 | `min_trl` | Observations >= MinTRL at 95% confidence |
-| 8 | `bootstrap_ci` | 95% lower bound for mean net return > 0 (circular block bootstrap, 2,000 resamples, seed 42) |
+| 8 | `bootstrap_ci` | 95% lower bound for mean net return > 0 (circular block bootstrap, 2,000 resamples, seed 42, block size 2..n//4 / at least 4 blocks) |
 | 9 | `cost_stress` | Costs included; round-trip bps > 0; stress multiplier >= 2.0; net mean > 0; gross mean > net mean; cost-stress mean > 0 and not above baseline net; break-even multiplier reported |
 | 10 | `benchmark` | Net mean and per-observation Sharpe strictly beat the benchmark |
-| 11 | `pbo` | CSCV PBO <= 0.05 with finite matrix, at least two configurations, even block count >= 4, and all symmetric splits <= 20,000 |
+| 11 | `pbo` | CSCV PBO <= 0.05 with finite matrix, at least two configurations, even block count >= 4 enforced by the gate, and all symmetric splits <= 20,000 |
 | 12 | `walk_forward` | At least two folds; purge bars >= label horizon; each gap >= purge + embargo; expanding train from index 0 with strictly increasing train end; contiguous test windows; last test end equals `n_observations` |
 
 Verdicts are fail-closed:
@@ -93,8 +99,11 @@ Verdicts are fail-closed:
   present in every verdict, including `PASS`.
 
 Unknown payload keys are ignored, but a `thresholds` key cannot override the
-fixed policy; a `bootstrap` object may only provide `block_size` and is
-rejected if it tries to pass custom confidence, resamples or seed.
+fixed policy; a `bootstrap` object may only provide `block_size` (default 2)
+and is rejected as `INCOMPLETE` if it tries to pass custom confidence,
+resamples or seed, or if `block_size < 2` or `block_size > n_observations // 4`.
+A CSCV matrix with fewer than 4 blocks fails the `pbo` gate instead of being
+evaluated with the generic 2-block minimum.
 
 ### 2.3 CLI - `scripts/validation_gate.py`
 
@@ -127,7 +136,7 @@ tests use temporary paths and never touch secrets.
 ### 2.4 Policy catalog and read-only Lean Ledger panel
 
 [`docs/validation-gate-policy-2026-12-24.json`](../validation-gate-policy-2026-12-24.json)
-is a curated metadata file with the 13 fixed thresholds, the sealed trial id
+is a curated metadata file with the 15 fixed thresholds, the sealed trial id
 and date, primary-source links, and `candidate_status` explicitly recording
 **0 evaluated / 0 passed / 0 rejected**. Its `status` is
 `"RESEARCH GATE — NO CANDIDATE PASSED"`.
@@ -149,26 +158,29 @@ evidence verdict, official counts and ticker are unchanged.
 ## 3. Reproducibility and tests
 
 - [`tests/test_validation_gate.py`](../../tests/test_validation_gate.py):
-  **39 tests** covering:
+  **45 tests** covering:
   - MinBTL reproduces the ~45-config / 5-year source example and rejects
     invalid inputs.
   - MinTRL increases with the benchmark threshold, is reported in observations
     and handles degenerate series.
   - PSR equals DSR for one trial; DSR penalises a wide 100-trial Sharpe family;
-    raw kurtosis and degenerate inputs are handled.
+    multi-trial DSR returns undefined when cross-trial variance is zero or
+    missing; raw kurtosis and degenerate inputs are handled.
   - CSCV PBO returns 0.0 for a dominant configuration, 1.0 for a reversing
     matrix and rejects invalid shapes/non-finite values/over-limit splits.
   - Circular block bootstrap is deterministic for a seed, handles flat series
-    and computes drawdown.
+    and computes drawdown; gate bounds reject `block_size` 0, 1, n//4+1 and n
+    (including the degenerate zero-width interval).
   - Policy summary is a fixed copy and matches all exported constants.
   - A synthetic test payload passes all 12 gates but remains paper-only with no
     live effect; that fixture is test data, not a strategy result.
   - `trial1` and sealed payloads are refused as `SEALED` without metrics.
   - Missing/malformed/non-finite evidence returns `INCOMPLETE`; every gate has
     failure tests; PBO at 0.05 passes and 0.050001 fails (strict > 0.05
-    rejection); walk-forward leakage metadata, protocol flags, trial
-    disclosure, MinBTL, DSR penalty, cost stress, benchmark and zero-mean
-    candidates are rejected.
+    rejection); 2-block CSCV is rejected; zero-variance multi-trial DSR is
+    rejected; walk-forward leakage metadata, protocol flags, trial disclosure,
+    MinBTL, DSR penalty, cost stress, benchmark and zero-mean candidates are
+    rejected.
   - CLI policy/evaluate exit codes 0/1/2, frozen path refusal, secret filename
     refusal and malformed JSON handling.
 - [`tests/test_leanboard.py`](../../tests/test_leanboard.py): **32 tests**
@@ -215,13 +227,14 @@ a promotion.
 ## 6. Verification
 
 - Targeted tests (`python -m pytest tests/test_leanboard.py
-  tests/test_validation_gate.py -o addopts="" -q`): **71 passed**.
-- Full suite: `python -m pytest -o addopts="" -q` - **855 passed** in 91.98s.
+  tests/test_validation_gate.py -o addopts="" -q`): **77 passed** (v1.1).
+- Full suite: `python -m pytest -o addopts="" -q` - **861 passed** in 91.41s
+  (v1.0 was 855 passed; v1.1 adds 6 parameterised gate cases).
 - `python scripts/validation_gate.py policy` - exit 0 and prints the fixed
-  paper-only policy.
+  paper-only policy at version 1.1.
 - Browser check (Playwright against local read-only Lean Ledger on port 8768,
   stopped afterward): at 1440, 900, 600 and 390 px the validation panel showed
-  13 threshold rows, `0 PASSED`, `0 / 0` candidates, sealed `trial1` until
+  15 threshold rows, `0 PASSED`, `0 / 0` candidates, sealed `trial1` until
   `2027-01-27 23:59:00`, the manual-review-only note, zero interactive
   controls, no horizontal overflow and no console/page errors.
 - Secret audit - clean.

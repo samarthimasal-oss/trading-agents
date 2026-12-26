@@ -231,12 +231,12 @@ payload.
 | `trial_disclosure` | All trials disclosed; `trial_sharpes` length equals `n_trials`; positive variance if `n_trials > 1`; CSCV rows equal `n_trials` |
 | `min_btl` | `backtest_years >= MinBTL(n_trials, target expected max Sharpe 1.0)` |
 | `psr` | PSR >= 0.95 against per-observation benchmark 0 |
-| `dsr` | DSR >= 0.95 against expected maximum across disclosed trials |
+| `dsr` | DSR >= 0.95 against expected maximum across disclosed trials; positive cross-trial variance required when `n_trials > 1` |
 | `min_trl` | Observations >= MinTRL at 95% confidence |
-| `bootstrap_ci` | Circular block-bootstrap 95% lower bound for mean net return > 0 (2,000 resamples, seed 42) |
+| `bootstrap_ci` | Circular block-bootstrap 95% lower bound for mean net return > 0 (2,000 resamples, seed 42, `block_size` 2..n//4 so at least 4 blocks; i.i.d. and zero-width cases refused) |
 | `cost_stress` | Costs included, positive round-trip bps, stress >= 2x, net > 0, gross > net, stressed mean > 0 and not above baseline net |
 | `benchmark` | Net mean and per-observation Sharpe strictly beat the benchmark |
-| `pbo` | CSCV PBO <= 0.05 with valid finite matrix |
+| `pbo` | CSCV PBO <= 0.05 with valid finite matrix, at least 2 configs and at least 4 even blocks |
 | `walk_forward` | Purged, embargoed, expanding, contiguous walk-forward metadata ending at `n_observations` |
 
 Verdicts are `PASS`, `REJECT`, `INCOMPLETE` and `SEALED`. Every result carries
@@ -268,9 +268,9 @@ reproducible research.
 4. **Report PSR, DSR, MinTRL and MinBTL together.** A Sharpe ratio alone is
    insufficient. Include skew, kurtosis, number of observations, trial count,
    trial-Sharpe variance, backtest years and MinTRL/MinBTL.
-5. **Use CSCV PBO <= 0.05, not a 0.5 comfort threshold.** The frozen module's
-   0.5 docstring is not the primary-source rejection threshold; the new gate
-   uses 0.05.
+5. **Use CSCV PBO <= 0.05, not a 0.5 comfort threshold, with at least 4 even
+   blocks.** The frozen module's 0.5 docstring is not the primary-source
+   rejection threshold; the new gate uses 0.05 and refuses 2-block matrices.
 6. **Treat MinBTL as necessary, not sufficient.** Five years only support
    about 45 independent configurations at target expected max Sharpe 1. More
    search means more data is required.
@@ -281,8 +281,11 @@ reproducible research.
    alternative after costs is not an improvement, even if its raw return is
    positive.
 9. **Run at least 2,000 circular block-bootstrap resamples with a fixed seed
-   and require the 95% lower bound for mean net return > 0.** Report the block
-   size and do not silently change seed or confidence in the payload.
+   and require the 95% lower bound for mean net return > 0.** Use
+   `2 <= block_size <= n_observations // 4` so at least four circular blocks
+   are resampled; block size 1 (i.i.d.) and block size >= n (zero-width
+   interval) are refused. Report the block size and never change seed or
+   confidence in the payload.
 10. **Validate walk-forward metadata before looking at performance.** Enforce
     expanding windows, purge >= label horizon, embargo gap >= purge + embargo,
     contiguous test windows and full-sample coverage.
